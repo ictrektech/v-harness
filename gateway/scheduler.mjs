@@ -59,7 +59,15 @@ export function schedulerModels(payload) {
     else if (!endpoints.length && !capabilities.length && normalized(row.kind) === 'unknown' && row.upstream_id) api = 'openai-completions';
     const id = row.qualified ?? row.id;
     if (!api || typeof id !== 'string' || !id) return [];
-    return [{ id, name: row.name ?? id, api, input: capabilities.includes('vision') ? ['text', 'image'] : ['text'] }];
+    // ModelInfer's DeepSeek V4 chat route accepts the OpenAI effort field.
+    // A generic thinking flag alone does not identify a provider's wire format.
+    const hasEffort = api === 'openai-completions' && capabilities.includes('thinking')
+      && typeof row.upstream_id === 'string' && row.upstream_id.startsWith('registered-modelinfer-')
+      && /^deepseek-v4(?:\.\d+)?-(?:flash|pro)(?:-|$)/i.test(String(row.id).split('/').at(-1));
+    return [{
+      id, name: row.name ?? id, api, input: capabilities.includes('vision') ? ['text', 'image'] : ['text'],
+      ...(hasEffort ? { reasoningEfforts: { off: 'none', low: 'low', high: 'high', max: 'max' } } : {}),
+    }];
   });
 }
 
@@ -86,6 +94,38 @@ export async function handleScheduler(req, res, path) {
   const token = await accessTokenFor(namespace);
   if (!token) return reply(401, { error: { message: 'VOS session expired; refresh v-harness' } });
   if (req.method === 'GET' && path === '/v1/models') return reply(200, { data: await catalog(token) });
+  if (req.method === 'GET' && path === '/v1/audio/models') {
+    const response = await fetch(`${ORIGIN}/api/v1/models`, {headers:{authorization:`Bearer ${token}`},signal:AbortSignal.timeout(15000)});
+    if (!response.ok) return reply(response.status, {error:{message:'V-Scheduler voice discovery failed'}});
+    const payload = await response.json();
+    const data = (payload.models ?? []).filter(row => typeof row.id === 'string' && row.upstream_id === 'app-v-voice'
+      && Array.isArray(row.endpoints) && row.endpoints.some(endpoint => normalized(endpoint) === 'audio/transcriptions'))
+      .map(row => ({id:row.qualified ?? row.id,name:row.name ?? row.id}));
+    return reply(200,{data});
+  }
+  if (req.method === 'GET' && path === '/v1/audio/placements') {
+    const response = await fetch(`${ORIGIN}/api/v1/voice/compute/placements`, {headers:{authorization:`Bearer ${token}`},signal:AbortSignal.timeout(15000)});
+    // Older V-Scheduler installations still support automatic Scheduler recognition.
+    if (response.status === 404) return reply(200,{items:[]});
+    if (!response.ok) return reply(response.status,{error:{message:'V-Voice compute discovery failed'}});
+    const payload = await response.json();
+    const items = (payload.items ?? []).filter(row => row.task_type === 'voice.transcribe'
+      && ['deployment_id','executor_id','node_id','model_id'].every(key => typeof row[key] === 'string' && row[key].length > 0 && row[key].length <= 256))
+      .map(({deployment_id,executor_id,node_id,model_id})=>({deployment_id,executor_id,node_id,model_id}));
+    return reply(200,{items});
+  }
+  if (req.method === 'POST' && ['/v1/audio/transcriptions','/v1/audio/compute/transcriptions'].includes(path)) {
+    const contentType = req.headers['content-type'] ?? '';
+    if (!contentType.startsWith('multipart/form-data;')) return reply(415,{error:{message:'Use multipart/form-data for speech'}});
+    const abort = new AbortController();
+    res.once('close',()=>abort.abort());
+    const url = path === '/v1/audio/transcriptions' ? `${ORIGIN}${path}` : `${ORIGIN}/api/v1/voice/compute/transcriptions`;
+    const response = await fetch(url, {method:'POST',headers:{authorization:`Bearer ${token}`,'content-type':contentType},body:req,duplex:'half',signal:AbortSignal.any([abort.signal,AbortSignal.timeout(120000)])});
+    res.writeHead(response.status,{'content-type':response.headers.get('content-type') ?? 'application/json','cache-control':'no-store'});
+    if(response.body)await pipeline(Readable.fromWeb(response.body),res);else res.end();
+    return;
+  }
+
   if (req.method !== 'POST' || !['/v1/chat/completions', '/v1/responses', '/v1/messages', '/text/v1/chat/completions'].includes(path)) {
     return reply(403, { error: { message: 'Inference route not allowed' } });
   }

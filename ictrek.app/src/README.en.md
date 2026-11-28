@@ -27,6 +27,8 @@ workspace, and private deliverables.
 
 You can run v-harness with a personal provider. V-Scheduler is an optional dependency.
 
+The v-harness installation manifest declares only V-Scheduler. V-Voice, Image Studio and other API integrations are not app dependencies. Install those services when using their features; their absence does not block v-harness installation, upgrades or personal models. This changes installation constraints only; feature API requests and responses are unchanged.
+
 1. Open Account menu → Settings → Models → Add model provider.
 2. Select **Third-party model provider**, choose a provider from the catalog, enter your API key and save. For a self-hosted or compatible endpoint, choose **Custom model API**, enter a provider ID, base URL, protocol, model IDs and any required key, then save. The endpoint must be reachable from v-harness.
 3. Under **Default model for new conversations**, select your personal model. To switch in the current conversation, use the model menu at the bottom right of the composer. Existing conversations keep their selected models. If your provider is missing, refresh the catalog and check the endpoint, protocol, model IDs and credentials.
@@ -35,20 +37,20 @@ You can run v-harness with a personal provider. V-Scheduler is an optional depen
 
 Open Plugins in the sidebar to find the preinstalled bundles. Open Settings → Built-in plugins to check their runtime status.
 
-- **Context** (`dsh-context@0.85.1`). Open Context in the conversation's right sidebar to inspect usage, composition and compaction history. [Usage guide](https://github.com/bowenliang123/dsh-context)
-- **Image Gen** (`dsh-image-gen@0.11.3`). Configure a provider and its credentials in the plugin settings, then ask for an image generation or edit in a conversation. [Provider configuration](https://github.com/shanliuling/dsh-image-gen)
-- **ModSearch** (`@liustack/modsearch@5.10.14`). In **Plugins → Installed**, enable the bundle. Open its settings, select a search engine, add a key if the engine requires one, then ask the agent to search the web. While enabled, ModSearch handles the workspace profile's web searches. [Engine setup](https://github.com/liustack/modsearch)
-- **Billion Context** (`billion-context@0.1.215`). In **Plugins → Installed**, enable the bundle, then start a conversation. It runs context management through a proxy inside your tenant. To return to the standard DSH compaction workflow, disable the whole bundle from the same page. [Upstream usage guide](https://github.com/ranxianglei/billion-context)
-- Both bundles start disabled. If the app prompts for a restart after enabling or disabling a bundle, click **Restart** and wait for v-harness to reopen.
-- **Mnemon** (`dsh-mnemon@0.5.47`). Open Memory System to inspect memory views and storage settings for your workspace. Follow the provider's instructions to connect an external memory space. [Usage guide](https://github.com/omdsh-dev/dsh-mnemon)
-- **Skills Manager** (`@michengai/dsh-skills-manager@1.4.11`). Open Plugins → Skills Manager to browse and manage skills in your tenant. [Usage guide](https://github.com/MichengAI/dsh-skills-manager)
-- **Agent teamwork**. Select a workspace and open a top-level conversation in v-harness. Click the model and reasoning-level button at the bottom right of the composer, then turn on **Enable agent teamwork**. The switch starts off in new conversations and applies to the current top-level conversation. Describe the work to divide, then open **Task board** in the conversation header to see subagents and shared tasks. Turning off teamwork after a model request requires confirmation.
-- **Agent Teams** (`@nanmicoder/dsh-agent-teams@0.1.30`). In a workspace conversation, enter `/agent-teams` and describe a task, or explicitly ask for Agent Teams. Review and approve the plan, then open the team panel to track member progress. Use a model that supports tool calls. [Usage guide](https://github.com/NanmiCoder/dsh-agent-teams)
+- **Context** (`dsh-context@0.87.2`). Open Context in the conversation's right sidebar to inspect usage, composition and compaction history. [Usage guide](https://github.com/bowenliang123/dsh-context)
+- **Image Gen** (`dsh-image-gen@0.12.3`). Configure a provider and its credentials in the plugin settings, then ask for an image generation or edit in a conversation. [Provider configuration](https://github.com/shanliuling/dsh-image-gen)
+- **ModSearch** (`@liustack/modsearch@5.10.17`). In **Plugins → Installed**, enable the bundle. Open its settings, select a search engine, add a key if the engine requires one, then ask the agent to search the web. While enabled, ModSearch handles the workspace profile's web searches. [Engine setup](https://github.com/liustack/modsearch)
+- **Billion Context** (`billion-context@0.1.216`). Enabled by default; start a conversation directly. It runs context management through a proxy inside your tenant. To return to the standard DSH compaction workflow, disable the whole bundle from the same page. [Upstream usage guide](https://github.com/ranxianglei/billion-context)
+- Billion Context starts enabled; ModSearch starts disabled. If the app prompts for a restart after enabling or disabling a bundle, click **Restart** and wait for v-harness to reopen.
+- **Mnemon** (`dsh-mnemon@0.5.56`). Open Memory System to inspect memory views and storage settings for your workspace. Follow the provider's instructions to connect an external memory space. [Usage guide](https://github.com/omdsh-dev/dsh-mnemon)
+- **Skills Manager** (`@michengai/dsh-skills-manager@1.5.5`). Open Plugins → Skills Manager to browse and manage skills in your tenant. [Usage guide](https://github.com/MichengAI/dsh-skills-manager)
+- **Agent teamwork**. Select a workspace and open a top-level conversation in v-harness. Click the model and reasoning-level button at the bottom right of the composer, select **Agent teamwork**, then turn on **Enable agent teamwork**. The switch starts off in new conversations and applies to the current top-level conversation. Describe the work to divide, then click **Show session panel** in the conversation header to see **Subagents** and **Shared tasks**. Turning off teamwork after a model request requires confirmation.
+- **Agent Teams** (`@nanmicoder/dsh-agent-teams@0.1.31`). In a workspace conversation, enter `/agent-teams` and describe a task, or explicitly ask for Agent Teams. Review and approve the plan, then open the team panel to track member progress. Use a model that supports tool calls. [Usage guide](https://github.com/NanmiCoder/dsh-agent-teams)
 - **Media Desk** (`dsh-media-desk@2.7.2`). Sign in to VOS, open v-harness, and select Media Desk in the sidebar. Add a note under Ideas, then open the card to generate a script, title, cover, illustrations, and storyboard. Schedule the draft in Calendar and enter or import metrics in Review. Drafting uses the v-harness default model unless you select another in Media Desk. For images, configure an image provider or select an available subscription image tool in Media Desk settings and generate a test image. You can explore with sample data or clear it before adding your own. [Upstream usage guide](https://github.com/woniuniuniu/dsh-media-desk/blob/main/README.en.md)
 - **IM Bot** (`@xmanrui/dsh-im@5.10.0`). Open Settings → IM Bot, choose a channel, and follow its QR code or credential setup. Assign a workspace and model, set conversation access, then send a test message from the chat app once connected. If the connection fails, check platform permissions, credentials, and network access. [Upstream channel guide](https://github.com/xmanrui/dsh-im)
 - Plugins run in the signed-in VOS user's isolated environment. Media Desk's `/media-desk/*` routes serve its own browser UI and ship with the plugin. IM platform connections are managed by each channel adapter.
-- **MCP Connector** (`dsh-mcp-connector@0.2.109`). Open MCP Connector from Plugins, add a server, then check its connection and tool list.
-- **Plugin Market** (`dshmarket@1.73.20`). Plugin Market defaults to the Global download region. Standard npm installs use the official registry. Change the download region in Plugin Market settings.
+- **MCP Connector** (`dsh-mcp-connector@0.2.122`). Open MCP Connector from Plugins, add a server, then check its connection and tool list.
+- **Plugin Market** (`dshmarket@1.84.2`). Plugin Market defaults to the Global download region. Standard npm installs use the official registry. Change the download region in Plugin Market settings.
 
 ### Assign roles in Agent Teams
 
@@ -98,3 +100,39 @@ Type a skill name such as `/archify` in a conversation, or describe the task. Th
 - **PGV** connects to PostgreSQL and pgvector at `pgv:5432`, shared Redis at `pgv-redis:6379`, and the Database Connector gateway at `http://pgv-viewer:8081/app/com.ictrek.pgv` on the same VOS device. Install and start PGV, provision the appropriate credentials, then use `/pgv` or ask for a specific operation such as “Check which extensions are installed in my PostgreSQL database.” Open **Settings → Product skills → VOS services** to manage it. PostgreSQL and Redis use their own credentials. Connector HTTP requires a PGV session established by the VOS account named `admin`. In PGV, open **Integration Guide → API & protocol reference** for the deployed HTTP contract. If PGV was installed or recreated after your Agent started, restart the tenant runtime to refresh the internal addresses.
 
 Find agent API authentication and session operations under **Settings → API documentation**. The new skills use the existing session interface.
+
+Select a V-Scheduler ModelInfer DeepSeek V4 chat model in Settings → Models, then choose its reasoning level in the conversation model picker. Off, Low, High and Max send `reasoning_effort` values `none`, `low`, `high` and `max` on Chat Completions. High is the default. The existing Agent session model catalog reports the available levels.
+
+## Compute nodes and model deployments
+
+Open **Settings → VOS operations**, authorize diagnostics, and review Machines and Application backends. The links **Manage compute nodes in V-Scheduler** and **Deploy backends and prepare models in Image Studio** open the owning app with your VOS identity. Node registration, hardware scans, runtime validation, deployment and model preparation require the owning service's administrator role.
+
+You can also ask the agent to manage these resources. For example, “List compute nodes, deploy an Image Studio backend on the node I select, prepare the model there, and report transfer and registration progress.” Provide any SSH credentials through a private JSON file. The agent uses your VOS identity through its tenant socket. A deployment receipt is followed by status checks. Model preparation reports source checks, file copy or shared storage, target verification and registration. Wait for **registered** before generating on that deployment. Interrupted preparations can be retried. Removing a remote model unregisters it and deletes that model's target files after the owning service checks active work.
+
+## OpenMotion and persistent files
+
+**OpenMotion 0.2.1** is preinstalled as `openmotion-dsh`, using the official local application's MCP tools and Skills. It is enabled by default. Ask for an OpenMotion project, an animation, or a video export. Its project data is stored in `$HOME/workspace/OpenMotion`. Media providers need their own configuration. Large renders require sufficient CPU, memory and disk space.
+
+Workflow:
+
+1. Select a workspace in v-harness. Under **Plugins → Installed → openmotion-dsh**, check that the switch is on. Restart the workspace if prompted.
+2. Ask “Use OpenMotion to open the template library,” or describe the subject, duration, aspect ratio and style. Once the agent calls the plugin, open its returned preview/Studio link. Opening plugin details alone does not open the editor. Preview links require your VOS account. Preserve the complete path, query and hash; refresh the workspace if sign-in expires. If the reply is a plain-text path, ask for a clickable Markdown link or open OpenMotion from Services. Template and project assets and APIs load through the same preview service; retain the original link when refreshing.
+3. Review the visuals and timeline in the preview, and request edits in chat. Preview before approving export. Follow OpenMotion’s setup instructions to configure providers when generating image, video, music or narration assets.
+4. After approval, ask the agent to export MP4 and save the project, assets and final video in the workspace. Projects use `$HOME/workspace/OpenMotion`. Download the returned files or back them up separately.
+
+Example: “Use OpenMotion to make a 10-second, 16:9 product introduction with text and geometric shapes. Show a storyboard and a working preview first. Wait for approval before exporting MP4, and save the project and video in the workspace.”
+
+Workspaces, designs, exported files, sessions and plugin settings under your tenant home are stored on the main VOS machine through `${VOS_APP_STORAGE_PATH}/data:/data`. Save deliverables under `$HOME/workspace`. The VOS app storage survives ordinary container replacement and app upgrades. Back up the app's storage before deleting its data or changing storage settings.
+
+
+## Voice input and enabled experimental features
+
+OpenMotion, Billion Context, Voice input, Custom plugin indexes, Auto authorization review, and Change requests & worktrees are enabled by default. Find the experimental features under **Plugins → Installed → Experimental plugins**. ModSearch remains disabled by default.
+
+Voice input selects **V-Voice · V-Scheduler**, reusing ASR models enabled in V-Voice with V-Scheduler user authorization and resource admission. The v-harness release image excludes the local SenseVoice plugin and its sherpa-onnx native dependencies; it does not download or load local recognition models. Install and start V-Voice and V-Scheduler, and prepare an ASR model in V-Voice. In Voice input settings, allow microphone access, select the input device and language, then record in the conversation composer. Check the transcription before sending the message. If unavailable, check the V-Voice model and scheduling resources and retry; refresh v-harness when sign-in expires. Upgrades migrate the former local SenseVoice selection to this service while retaining old model files.
+
+Under **Plugins → Installed → Voice input**, open **Recognition service / compute node**. `V-Voice · V-Scheduler` uses automatic routing; each `V-Voice · <model> · <node>` option selects that node’s registered deployment and executor. Ask an administrator to prepare the backend and model in V-Voice, then click **Refresh compute nodes** and select an available option. Selection is saved for your account and captured when recording starts. An unavailable node or a mismatched execution placement fails the transcription without switching nodes. Refresh, select an available option and record again. Node selection requires the paired release to expose `/api/v1/voice/compute/placements` and `/api/v1/voice/compute/transcriptions` through V-Scheduler; older releases expose only automatic recognition.
+
+Git, GitHub CLI (`gh`), and GitLab CLI (`glab`) are installed in the image for change requests and worktrees. Private repositories still require signing in inside the tenant. Enabling custom plugin indexes does not add index sources. Enabling Auto authorization review makes that access mode available without changing existing conversations' access modes.
+
+Dictation uses the existing `speech/catalog`, `speech/configure`, `speech/prepare`, and `speech/transcribe` Remote protocols and does not automatically submit an Agent message. Public session API v1 paths, authentication, requests and events remain unchanged.

@@ -35,6 +35,8 @@ Before downloading or retrying, **Model download source** offers Automatic and t
 
 -----
 
+Activation prompts use the shared modal description, so the heading and explanatory text form one group above the actions.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
@@ -55,6 +57,8 @@ Native MediaRecorder captures audio and Web Audio converts it to the Host PCM fo
 -----
 
 <a id="model-experience"></a>
+The VOS profile enables voice input and selects **V-Voice · V-Scheduler**. Its release image excludes the local SenseVoice plugin and sherpa-onnx native dependencies. Install and start V-Voice and V-Scheduler and prepare an ASR model in V-Voice; the browser still needs microphone permission. The default service uses automatic scheduling. **Recognition service / compute node** selects a registered V-Voice model and node; **Refresh compute nodes** updates the catalog. Selection is saved per account and captured when recording starts. Unavailable nodes or mismatched execution placements fail without falling back to another node. Older V-Voice releases offer only automatic recognition. Other profiles retain local SenseVoice setup.
+
 ## Model Experience
 
 None, as recordings and preparation remain outside model requests; ordinary user submission owns any later text.

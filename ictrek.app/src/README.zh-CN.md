@@ -27,6 +27,8 @@ VOS 版本以前缀跟随官方 DSH 版本，后缀 `.vos.xx` 记录本项目的
 
 可直接配置个人模型来运行 v-harness，V-Scheduler 为可选依赖。
 
+v-harness 的安装清单只声明 V-Scheduler，不声明 V-Voice、Image Studio 或其他应用依赖。调用这些应用的 API 属于按需集成：未安装时仅对应功能不可用，不应阻止 v-harness 安装、升级或使用个人模型。此变更只调整安装约束，不改变功能 API 的请求和响应。
+
 1. 打开「账号菜单 → 设置 → 模型 → 添加模型提供商」。
 2. 选择「第三方模型提供商」，从目录选择提供商，填入自己的 API 密钥并保存。使用自建或兼容服务时，选择「自定义模型 API」，填写提供商标识、API 地址、协议、模型 ID 和所需密钥，再保存。服务地址需能从 v-harness 所在环境访问。
 3. 在本页的「新对话默认模型」选择个人模型，或从当前会话输入框右下角的模型菜单切换。已有会话保留已选模型。列表未更新时点击「刷新模型列表」，并检查地址、协议、模型 ID 和凭据。
@@ -35,20 +37,20 @@ VOS 版本以前缀跟随官方 DSH 版本，后缀 `.vos.xx` 记录本项目的
 
 打开侧栏「插件」查看预装插件，前往「设置 → 内置插件」查看运行状态。
 
-- **Context**（`dsh-context@0.85.1`）。从会话右栏打开 Context，查看上下文用量、组成和压缩历史。 [使用说明](https://github.com/bowenliang123/dsh-context)
-- **Image Gen**（`dsh-image-gen@0.11.3`）。从插件设置配置可用的生图供应商和凭据，保存后在会话中请求生成或编辑图片。 [供应商配置](https://github.com/shanliuling/dsh-image-gen)
-- **ModSearch**（`@liustack/modsearch@5.10.14`）。在「插件 → 已安装」中启用插件。在插件设置中选择搜索引擎，按引擎要求填写 API 密钥，再在对话里让智能体搜索网页。启用后，当前用户的 Web 搜索由 ModSearch 接管。[搜索引擎配置](https://github.com/liustack/modsearch)
-- **Billion Context**（`billion-context@0.1.215`）。在「插件 → 已安装」中启用插件，再开始对话。它通过租户内部的代理管理会话上下文。要恢复 DSH 默认压缩方式，请在同一页面停用整个插件。[上游使用指南](https://github.com/ranxianglei/billion-context)
-- 这两个插件默认关闭。启用或停用后若提示重启，请点击「重启」并等待 v-harness 重新打开。
-- **Mnemon**（`dsh-mnemon@0.5.47`）。从插件面板查看 Memory System，检查当前工作区的记忆视图和存储设置。首次连接外部记忆空间时，按供应商说明配置凭据。 [使用说明](https://github.com/omdsh-dev/dsh-mnemon)
-- **Skills Manager**（`@michengai/dsh-skills-manager@1.4.11`）。打开「插件 → Skills Manager」，查看和管理租户的技能。 [使用说明](https://github.com/MichengAI/dsh-skills-manager)
-- **智能体团队协作**。在 v-harness 选择工作区并打开根会话，点击输入框右下角显示「模型名 + 推理等级」的按钮，在弹出的菜单中打开「启用智能体团队协作」。新会话默认关闭，开关只影响当前根会话。启用后描述分工，点击会话顶部的「任务板」可查看子智能体和共享任务。有模型请求记录的会话停用时需要确认。
-- **Agent Teams**（`@nanmicoder/dsh-agent-teams@0.1.30`）。在工作区会话中输入 `/agent-teams` 并描述任务，或明确要求使用 Agent Teams。检查分工计划并批准，再从团队面板查看成员进度。需要支持工具调用的模型。 [使用说明](https://github.com/NanmiCoder/dsh-agent-teams)
+- **Context**（`dsh-context@0.87.2`）。从会话右栏打开 Context，查看上下文用量、组成和压缩历史。 [使用说明](https://github.com/bowenliang123/dsh-context)
+- **Image Gen**（`dsh-image-gen@0.12.3`）。从插件设置配置可用的生图供应商和凭据，保存后在会话中请求生成或编辑图片。 [供应商配置](https://github.com/shanliuling/dsh-image-gen)
+- **ModSearch**（`@liustack/modsearch@5.10.17`）。在「插件 → 已安装」中启用插件。在插件设置中选择搜索引擎，按引擎要求填写 API 密钥，再在对话里让智能体搜索网页。启用后，当前用户的 Web 搜索由 ModSearch 接管。[搜索引擎配置](https://github.com/liustack/modsearch)
+- **Billion Context**（`billion-context@0.1.216`）。默认开启，可直接开始对话。它通过租户内部的代理管理会话上下文。要恢复 DSH 默认压缩方式，请在同一页面停用整个插件。[上游使用指南](https://github.com/ranxianglei/billion-context)
+- Billion Context 默认开启，ModSearch 默认关闭。启用或停用后若提示重启，请点击「重启」并等待 v-harness 重新打开。
+- **Mnemon**（`dsh-mnemon@0.5.56`）。从插件面板查看 Memory System，检查当前工作区的记忆视图和存储设置。首次连接外部记忆空间时，按供应商说明配置凭据。 [使用说明](https://github.com/omdsh-dev/dsh-mnemon)
+- **Skills Manager**（`@michengai/dsh-skills-manager@1.5.5`）。打开「插件 → Skills Manager」，查看和管理租户的技能。 [使用说明](https://github.com/MichengAI/dsh-skills-manager)
+- **智能体团队协作**。在 v-harness 选择工作区并打开根会话，点击输入框右下角显示「模型名 + 推理等级」的按钮，在弹出的菜单中点击「智能体团队协作」，再打开「开启智能体团队协作」。新会话默认关闭，开关只影响当前根会话。启用后描述分工，点击会话顶部的「显示会话面板」，在「子智能体」和「共享任务」查看成员与进度。有模型请求记录的会话停用时需要确认。
+- **Agent Teams**（`@nanmicoder/dsh-agent-teams@0.1.31`）。在工作区会话中输入 `/agent-teams` 并描述任务，或明确要求使用 Agent Teams。检查分工计划并批准，再从团队面板查看成员进度。需要支持工具调用的模型。 [使用说明](https://github.com/NanmiCoder/dsh-agent-teams)
 - **自媒体工作台**（`dsh-media-desk@2.7.2`）。登录 VOS 并打开 v-harness，从侧栏进入「自媒体工作台」。先在「灵感」记一条素材，再点开卡片生成脚本、标题、封面、配图和分镜。可在「排期」安排发布，并在「复盘」手动录入或导入数据。写稿沿用 v-harness 的默认模型，也可在工作台中另选模型。需要生成图片时，在工作台设置中配置图片服务或选择已接入的订阅生图工具，并先试画一张。首次打开时可使用示例数据，也可点「示例数据 · 清空」后开始记录。[上游使用说明](https://github.com/woniuniuniu/dsh-media-desk)
 - **IM 机器人**（`@xmanrui/dsh-im@5.10.0`）。进入「设置 → IM机器人」，选择渠道，按页面提示扫码或填写机器人凭据，再绑定工作区、选择模型并设置允许访问的会话。确认连接后，从相应聊天应用给机器人发一条测试消息。连接失败时检查平台权限、凭据和网络。各渠道接入方式见[上游使用说明](https://github.com/xmanrui/dsh-im)。
 - 插件在当前 VOS 用户的独立环境中运行。自媒体工作台的 `/media-desk/*` 是该插件网页使用的会话接口，随插件版本发布。IM 平台接入由各渠道适配器管理。
-- **MCP Connector**（`dsh-mcp-connector@0.2.109`）。在「插件」中打开 MCP Connector，添加服务并检查连接和工具列表。
-- **插件市场**（`dshmarket@1.73.20`）。插件市场默认使用「全球」下载区域，标准 npm 安装使用官方源。可在插件市场设置中手动调整下载区域。
+- **MCP Connector**（`dsh-mcp-connector@0.2.122`）。在「插件」中打开 MCP Connector，添加服务并检查连接和工具列表。
+- **插件市场**（`dshmarket@1.84.2`）。插件市场默认使用「全球」下载区域，标准 npm 安装使用官方源。可在插件市场设置中手动调整下载区域。
 
 ### 自定义 Agent Teams 的分工
 
@@ -98,3 +100,39 @@ VOS 系统管理员打开会话，点击「宿主机管理」，再点击「开�
 - **PGV** 可直连同一台 VOS 上的 PostgreSQL / pgvector（`pgv:5432`）、共享 Redis（`pgv-redis:6379`）和数据库连接器网关（`http://pgv-viewer:8081/app/com.ictrek.pgv`）。安装并启动 PGV，配置获准的服务凭据后，在会话中输入 `/pgv`，例如“检查我的 PostgreSQL 数据库安装了哪些扩展”。在 **设置 → 产品技能 → VOS 服务** 管理该技能。PostgreSQL 和 Redis 使用各自的凭据。连接器 HTTP 要求名为 `admin` 的 VOS 账号建立 PGV 会话，接口细节见 **PGV → 接入指南 → API 与协议参考**。如果 Agent 启动后才安装或重建 PGV，请重启租户运行实例以刷新内部地址。
 
 Agent API 的鉴权和会话用法见「设置 → API 文档」。新技能沿用现有会话接口。
+
+在「设置 → 模型」选择 V-Scheduler 提供的 ModelInfer DeepSeek V4 对话模型，再从新会话输入区的模型选择器选择思考级别。支持「关闭」「低」「高」「最高」，默认「高」。Chat Completions 的请求体分别通过 `reasoning_effort` 发送 `none`、`low`、`high`、`max`。可选级别随原有 Agent 会话模型目录返回。
+
+## 算力节点与模型部署
+
+打开「设置 → VOS 运维」，授权诊断后查看「机器」和「应用后端」。点击「在 V-Scheduler 管理算力节点」或「在 Image Studio 部署后端与准备模型」，可使用当前 VOS 身份进入对应应用。节点登记、硬件复验、容器验证、后端部署和模型准备需要对应服务的管理员权限。
+
+也可以在会话中让智能体操作。例如「列出算力节点，在我选定的节点部署 Image Studio 后端，准备模型并报告传输和注册进度」。SSH 凭据通过私有 JSON 文件提供。智能体通过租户 socket 使用当前 VOS 身份。收到部署回执后继续查询状态。模型准备依次显示源文件检查、复制或共享存储、目标校验与注册，达到「registered」后再使用该部署生成。中断的准备流程可重试。删除远端模型前，由对应服务检查在途任务，随后注销该模型并删除它在目标节点上的文件。
+
+## OpenMotion 与文件持久化
+
+预装 **OpenMotion 0.2.1**，插件名称为 `openmotion-dsh`，使用官方本地应用的 MCP 工具和 Skills。默认开启，可直接在对话中请求创建 OpenMotion 项目、动画或导出视频。项目数据写入 `$HOME/workspace/OpenMotion`。媒体供应商需要单独配置，较大的渲染需要足够的 CPU、内存和磁盘。
+
+使用步骤：
+
+1. 在 v-harness 选择工作区，在「插件 → 已安装 → openmotion-dsh」确认开关开启；如有重启提示，按提示重启工作区。
+2. 在对话里说「用 OpenMotion 打开模板库」或描述动画的主题、时长、画幅和风格。智能体调用插件后，点击它返回的预览/Studio 链接；仅打开插件详情页不会打开编辑器。预览链接仅供当前 VOS 账号访问；保留完整路径、参数和 # 片段，登录失效后刷新工作台再打开。 若回复只有纯文本路径，请让智能体返回可点击的 Markdown 链接，或从「服务」面板打开 OpenMotion。模板库与项目界面的资源和 API 均通过同一预览服务加载，刷新时保留原链接。
+3. 在预览中检查画面和时间轴，在对话里提出修改；先预览，再确认导出。生成图片、视频、配乐或配音素材时，先按 OpenMotion 的引导配置相应供应商。
+4. 确认后让智能体导出 MP4，把项目、素材和成片保存在工作区。项目目录为 `$HOME/workspace/OpenMotion`；从返回的文件链接下载或另行备份。
+
+可直接复制：「用 OpenMotion 做一个 10 秒、16:9 的产品介绍动画，先用文字和几何图形，给我分镜和可打开的预览；等我确认后再导出 MP4，把项目和视频保存到工作区。」
+
+租户主目录中的工作区、设计文件、导出文件、会话和插件设置通过 `${VOS_APP_STORAGE_PATH}/data:/data` 保存在主 VOS 机器上。交付文件请保存在 `$HOME/workspace`。普通容器重建和应用升级会沿用该存储。删除应用数据或修改存储设置前，请先备份应用存储。
+
+
+## 默认开启的语音与实验功能
+
+OpenMotion、Billion Context，以及「插件 → 已安装 → 实验性插件」中的语音输入、自定义插件索引、自动授权审查、变更请求与工作树均默认开启。ModSearch 保持默认关闭。
+
+语音输入默认选择 **V-Voice · V-Scheduler**，复用 V-Voice 已启用的 ASR 模型，识别请求经过 V-Scheduler 的用户权限和资源调度；v-harness 发布镜像不包含本地 SenseVoice 插件及其 sherpa-onnx 原生依赖，不下载或装载本地识别模型。先安装并启动 V-Voice 与 V-Scheduler，在 V-Voice 准备 ASR 模型。然后在语音输入详情页允许麦克风、选择输入设备和识别语言，在会话输入区录音，结束后核对转写文字，再发送消息。服务未就绪时检查 V-Voice 模型和调度资源，再重试；登录过期时刷新 v-harness。升级会把原本地 SenseVoice 选择迁移至该服务，保留旧模型文件。
+
+在「插件 → 已安装 → 语音输入」打开「识别服务 / 运算节点」下拉框。`V-Voice · V-Scheduler` 使用自动路由；带模型名和节点 ID 的 `V-Voice · <模型> · <节点>` 选项使用该节点已登记的部署和执行器。先由管理员在 V-Voice 准备后端与模型，点击「刷新运算节点」后再选择。选择按当前账号保存，录音开始时固定；节点失效或执行位置不匹配时本次识别失败，不切换到其他节点。刷新后重新选择可用项，再录音。节点功能要求配套版本通过 V-Scheduler 提供 `/api/v1/voice/compute/placements` 和 `/api/v1/voice/compute/transcriptions`；旧版只显示自动服务。
+
+变更请求与工作树所需 Git、GitHub CLI (`gh`) 和 GitLab CLI (`glab`) 已随镜像安装。访问私有仓库仍需在当前租户中完成相应账号登录；开启自定义插件索引不会自动添加索引源。默认启用自动授权审查只使该访问模式可选，不会改变已有会话的访问模式。
+
+语音转写使用已有 `speech/catalog`、`speech/configure`、`speech/prepare` 和 `speech/transcribe` Remote 协议，麦克风音频不会自动提交为 Agent 消息。公开会话 API v1 的路径、鉴权、请求和事件格式不变。

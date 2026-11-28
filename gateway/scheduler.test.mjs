@@ -12,10 +12,13 @@ const upstream = createServer(async (req, res) => {
     res.end(JSON.stringify({ models: [
       { id: 'native', qualified: `private/${owner}`, endpoints: ['chat_completions'] },
       { qualified: 'registered/embed', endpoints: ['embeddings'], capabilities: ['chat'] },
+      ...(owner === 'alice' ? [{id:'sensevoice-int8',qualified:'v-voice/sensevoice-int8',upstream_id:'app-v-voice',endpoints:['audio/transcriptions']}] : []),
     ] })); return;
   }
+  if(req.url==='/api/v1/voice/compute/placements'){res.end(JSON.stringify({items:req.headers.authorization==='Bearer alice-token'?[{deployment_id:'a'.repeat(32),executor_id:'remote-voice',node_id:'remote-node',model_id:'sensevoice-int8',task_type:'voice.transcribe',private_token:'must-not-leak'}]:[]}));return;}
   let body = '';
   for await (const chunk of req) body += chunk;
+  if(['/v1/audio/transcriptions','/api/v1/voice/compute/transcriptions'].includes(req.url)){seen.at(-1).body=body;res.end(JSON.stringify({text:'voice fixture'}));return;}
   seen.at(-1).body = JSON.parse(body);
   if (req.url === '/v1/completions') {
     if (seen.at(-1).body.stream) {
@@ -68,6 +71,18 @@ test('declared endpoints are authoritative; chat, responses, messages and comple
   assert.throws(() => schedulerModels({ data: [] }), /Invalid/);
 });
 
+test('ModelInfer DeepSeek V4 Chat Completions advertises its supported reasoning levels', () => {
+  const row = {
+    id: 'DeepSeek-V4.1-Flash-1017', qualified: 'registered/DeepSeek-V4.1-Flash-1017',
+    upstream_id: 'registered-modelinfer-fixture', capabilities: ['chat', 'thinking', 'vision'],
+    endpoints: ['responses', 'chat_completions'],
+  };
+  assert.deepEqual(schedulerModels({ models: [row] })[0].reasoningEfforts, { off: 'none', low: 'low', high: 'high', max: 'max' });
+  for (const variant of [
+    { upstream_id: 'manual' }, { capabilities: ['chat'] }, { endpoints: ['responses'] }, { id: 'another-model' },
+  ]) assert.equal(schedulerModels({ models: [{ ...row, ...variant }] })[0].reasoningEfforts, undefined);
+});
+
 test('each capability uses its own VOS identity and qualified model IDs', async () => {
   assert.notEqual(alice, bob);
   const a = await (await request('/v1/models', alice)).json();
@@ -96,4 +111,26 @@ test('text completion models support chat responses and split SSE frames', async
   const stream = await (await request('/text/v1/chat/completions', alice, { ...body, stream: true })).text();
   assert.match(stream, /"content":"hello"/);
   assert.match(stream, /data: \[DONE\]/);
+});
+
+test('voice discovery and multipart inference retain tenant identity', async () => {
+ const aliceModels=await request('/v1/audio/models',alice).then(r=>r.json());
+ assert.equal(aliceModels.data[0].id,'v-voice/sensevoice-int8');
+ assert.deepEqual((await request('/v1/audio/models',bob).then(r=>r.json())).data,[]);
+ assert.equal((await request('/v1/audio/models','invalid')).status,401);
+ assert.equal((await request('/v1/audio/transcriptions',alice,{})).status,415);
+ const body=new FormData();body.set('model','v-voice/sensevoice-int8');body.set('file',new Blob(['wave']),'recording.wav');
+ const result=await fetch(base+'/v1/audio/transcriptions',{method:'POST',headers:{authorization:'Bearer '+alice},body});
+ assert.deepEqual(await result.json(),{text:'voice fixture'});
+ assert.equal(seen.at(-1).authorization,'Bearer alice-token');
+ assert.ok(seen.at(-1).body.includes('v-voice/sensevoice-int8'));
+});
+
+test('voice placements expose only user-visible node identities and forward compute multipart',async()=>{
+ const placements=await request('/v1/audio/placements',alice).then(r=>r.json());
+ assert.deepEqual(placements.items,[{deployment_id:'a'.repeat(32),executor_id:'remote-voice',node_id:'remote-node',model_id:'sensevoice-int8'}]);
+ assert.deepEqual(await request('/v1/audio/placements',bob).then(r=>r.json()),{items:[]});
+ const body=new FormData();body.set('deployment_id','a'.repeat(32));body.set('executor_id','remote-voice');body.set('file',new Blob(['wave']),'recording.wav');
+ const r=await fetch(base+'/v1/audio/compute/transcriptions',{method:'POST',headers:{authorization:'Bearer '+alice},body});
+ assert.equal(r.status,200);assert.equal(seen.at(-1).authorization,'Bearer alice-token');assert.ok(seen.at(-1).body.includes('remote-voice'));
 });

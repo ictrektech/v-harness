@@ -12,7 +12,6 @@ APP_NAME="v-harness"
 APP_ID="com.ictrek.v-harness"
 ROUTER_PAGE_ID="v-harness"
 ROUTER_IFRAME_SRC="/app/com.ictrek.v-harness/?v=__APP_VERSION__"
-FRONTEND_BASE_PATH="/app/com.ictrek.v-harness"
 # A spreadsheet token only identifies the release table; reading it still needs
 # a tenant token derived from feishu_app_secret. Keeping the default lets a
 # fresh clone package without extra setup, matching v-office.
@@ -267,6 +266,9 @@ PY
 import sys, yaml
 with open(sys.argv[1], "r", encoding="utf-8") as f:
     manifest = yaml.safe_load(f) or {}
+dependencies = (manifest.get("dependencies") or {}).get("apps") or []
+if [item.get("id") for item in dependencies] != ["com.ictrek.v-scheduler"]:
+    raise SystemExit("v-harness declares only V-Scheduler as an app dependency; API integrations are not installation dependencies")
 profiles = manifest.get("profiles") or []
 names = [str(item.get("name")) for item in profiles if isinstance(item, dict)]
 if sorted(names) != ["amd-cpu", "arm-cpu"]:
@@ -323,8 +325,9 @@ verify_package() {
 
   local manifest_text compose_text routers_text
   manifest_text="$(tar xOf "$app_tarball" manifest.yml)"
-  grep -Fq "  basePath: ${FRONTEND_BASE_PATH}" <<< "$manifest_text" \
-    || die "manifest frontend.basePath must be ${FRONTEND_BASE_PATH}"
+  if grep -q '^frontend:' <<< "$manifest_text"; then
+    die "manifest entry pages must be declared in routers.yml"
+  fi
   grep -Fq "id: ${APP_ID}" <<< "$manifest_text" \
     || die "manifest id must be ${APP_ID}"
 

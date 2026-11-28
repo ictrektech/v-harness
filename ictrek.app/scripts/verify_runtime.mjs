@@ -17,6 +17,9 @@ const optionalBundles = bundled ? JSON.parse(await readFile(
 const profile = '/data/startup-smoke/.dsh/profiles/web';
 const fixtureFile = '/data/.vh/release-session-fixture.json';
 const runtimeModules = '/usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules';
+const runtimePackages = await readdir(runtimeModules);
+assert.ok(!runtimePackages.some(name => name.startsWith('sherpa-onnx')), 'local ASR native dependencies must not ship');
+assert.ok(!(await readdir(runtimeModules + '/@deepseek-ai')).includes('dsh-experimental-speech-to-text-sensevoice'), 'local SenseVoice plugin must not ship');
 
 assert.ok((await readFile('/usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-api-remotes/lib/client.js','utf8')).includes('selectDefaultModel'), 'browser Remote assembly must include default-model selection');
 assert.equal(execFileSync('npm', ['config', 'get', 'registry'], { encoding: 'utf8' }).trim(), 'https://registry.npmjs.org/');
@@ -41,7 +44,8 @@ const personalReply = 'Personal model fixture completed';
 const personalKey = 'isolated-personal-model-test';
 let personalRequests = 0;
 let schedulerAvailable = true;
-const upstream = createServer((req, res) => {
+let openMotionPreview;
+const upstream = createServer(async (req, res) => {
  const key = req.headers.authorization?.replace(/^Bearer /, '');
  const subject = tokens.get(key);
  res.setHeader('content-type', 'application/json');
@@ -58,9 +62,39 @@ const upstream = createServer((req, res) => {
      res.end('{}');
      return;
    }
-   res.end(JSON.stringify({ models: [{ id: model, endpoints: ['chat/completions'] }] }));
+   res.end(JSON.stringify({ models: [{ id: model, endpoints: ['chat/completions'] }, {id:'sensevoice-int8',qualified:'v-voice/sensevoice-int8',upstream_id:'app-v-voice',endpoints:['audio/transcriptions']}] }));
+ } else if(req.url === '/api/v1/voice/compute/placements') {
+   res.end(JSON.stringify({items:[{deployment_id:'a'.repeat(32),executor_id:'fixture-voice-worker',node_id:'fixture-remote-node',model_id:'sensevoice-int8',task_type:'voice.transcribe'}]}));
+ } else if(req.url === '/api/v1/voice/compute/transcriptions') {
+   const chunks=[];for await(const chunk of req)chunks.push(chunk);
+   assert.ok(Buffer.concat(chunks).includes(Buffer.from('fixture-voice-worker')));
+   res.end(JSON.stringify({deployment_id:'a'.repeat(32),executor_id:'fixture-voice-worker',node_id:'fixture-remote-node',transcription:{text:'remote voice fixture completed'}}));
+ } else if (req.url === '/v1/audio/transcriptions') {
+   assert.match(req.headers['content-type'],/multipart\/form-data; boundary=/);
+   const chunks=[];for await(const chunk of req)chunks.push(chunk);
+   assert.ok(Buffer.concat(chunks).includes(Buffer.from('v-voice/sensevoice-int8')));
+   res.end(JSON.stringify({text:'voice fixture completed'}));
  } else if (req.url === '/v1/chat/completions') {
-   req.resume();
+   const pieces=[];for await(const piece of req)pieces.push(piece);
+   const requestBody=JSON.parse(Buffer.concat(pieces).toString());
+   if(requestBody.tools?.length && JSON.stringify(requestBody.messages).includes('OpenMotionSmoke')) {
+     const result=requestBody.messages.find(message=>message.role==='tool' && message.tool_call_id==='motion-smoke');
+     let delta,finish;
+     if(result) {
+       const content=typeof result.content==='string'?result.content:JSON.stringify(result.content);
+       openMotionPreview=content.match(/\/__vh\/svc\/\d+[^"'\\\s]*/)?.[0];
+       assert.ok(openMotionPreview,content.slice(0,1500));
+       delta={role:'assistant',content:'OpenMotion preview ready'};finish='stop';
+     } else {
+       const tool=requestBody.tools.find(tool=>tool.function?.name.endsWith('openmotion_open_preview'));
+       assert.ok(tool,'OpenMotion preview must be model-visible');
+       delta={role:'assistant',tool_calls:[{index:0,id:'motion-smoke',type:'function',function:{name:tool.function.name,arguments:JSON.stringify({action:'open',target:'templates'})}}]};finish='tool_calls';
+     }
+     const chunk={id:'motion-fixture',object:'chat.completion.chunk',created:1,model};
+     res.setHeader('content-type','text/event-stream');
+     res.end([{...chunk,choices:[{index:0,delta,finish_reason:null}]},{...chunk,choices:[{index:0,delta:{},finish_reason:finish}]}].map(item=>'data: '+JSON.stringify(item)+'\n\n').join('')+'data: [DONE]\n\n');
+     return;
+   }
    const personal = key === personalKey;
    if (personal) personalRequests++;
    const chunk = { id: 'fixture', object: 'chat.completion.chunk', created: 1, model: personal ? personalModel : model };
@@ -104,6 +138,10 @@ try {
    const graph = JSON.parse(html.match(/globalThis\["__DSH_BOOT__"\] = ([^<]+)<\/script>/u)[1]);
    const inventory = await rpc('pluginManager/listPlugins', {});
    const bundles = await rpc('pluginManager/listBundles', {});
+   for(const name of ['@deepseek-ai/dsh-experimental-voice-input-bundle','@deepseek-ai/dsh-experimental-plugin-market-bundle','@deepseek-ai/dsh-experimental-auto-review','@deepseek-ai/dsh-experimental-forge-bundle']) {
+     const bundle=bundles.find(item=>item.name===name);
+     assert.equal(bundle?.enabled,true,name);assert.equal(bundle?.error,undefined,name);
+   }
    for (const [name, version] of Object.entries(bundled)) {
      const entry = bundles.find(item => item.name === name);
      assert.equal(entry?.version, version, name);
@@ -112,6 +150,13 @@ try {
      assert.equal(entry?.error, undefined, JSON.stringify(entry?.error));
      if (optional) {
        assert.ok(!inventory.some(item => item.moduleName === name && item.fiberPhase === 'active'), name);
+       continue;
+     }
+     if(name === 'openmotion-dsh') {
+       for(const id of ['mcp-openmotion','openmotion-skills']) {
+         const row=entry.rows.find(item=>item.rowId===id);
+         assert.ok(row?.entryId && inventory.some(item=>item.entryId===row.entryId && item.fiberPhase==='active'),id);
+       }
        continue;
      }
      const host = inventory.find(item => item.moduleName === name);
@@ -142,6 +187,22 @@ try {
    console.log('AGENT TEAMS AUTHENTICATED STATE AND ARTWORK THROUGH VOS PREFIX: PASS');
    console.log('PINNED PLUGINS, ACTIVE HOST FIBERS, BROWSER BUNDLES AND CORE SETTINGS: PASS');
  }
+ const speech = await rpc('speech/catalog', {});
+ assert.equal(speech.selection.providerId,'v-scheduler-voice');
+ assert.ok(speech.providers.some(provider=>provider.id==='v-scheduler-voice'));
+ assert.ok(!speech.providers.some(provider=>provider.id==='sensevoice-local'));
+ const wave=Buffer.alloc(32044);wave.write('RIFF');wave.writeUInt32LE(32036,4);wave.write('WAVE',8);wave.write('fmt ',12);wave.writeUInt32LE(16,16);wave.writeUInt16LE(1,20);wave.writeUInt16LE(1,22);wave.writeUInt32LE(16000,24);wave.writeUInt32LE(32000,28);wave.writeUInt16LE(2,32);wave.writeUInt16LE(16,34);wave.write('data',36);wave.writeUInt32LE(32000,40);
+ const transcript=await rpc('speech/transcribe',{request:{audioBase64:wave.toString('base64'),language:'auto'}});
+ assert.equal(transcript.text,'voice fixture completed');assert.equal(transcript.audioSeconds,1);
+ console.log('DEFAULT V-VOICE PROVIDER WITHOUT LOCAL MODEL INSTALLATION: PASS');
+ const roster = await rpc('speech/catalog',{});
+ const remoteVoice=roster.providers.find(provider=>provider.name.includes('fixture-remote-node'));
+ assert.ok(remoteVoice,'registered compute placement must be selectable');
+ await rpc('speech/configure',{patch:{providerId:remoteVoice.id}});
+ const remoteTranscript=await rpc('speech/transcribe',{request:{audioBase64:wave.toString('base64'),language:'en'}});
+ assert.equal(remoteTranscript.text,'remote voice fixture completed');
+ await rpc('speech/configure',{patch:{providerId:'v-scheduler-voice'}});
+ console.log('SELECTED V-VOICE COMPUTE NODE THROUGH LOADER AND SPEECH REMOTE: PASS');
  const workspace = await rpc('workspace/create', { request: { path: '/home/startup-smoke/workspace' } });
  assert.ok(workspace.workspace.workspaceId);
  console.log('WORKSPACE CONTROLLER CREATE: PASS');
@@ -198,6 +259,24 @@ try {
  assert.equal(events.filter(event => event.type === 'prompt-recorded' && event.requestId === requestId).length, 1);
  assert.ok(events.some(event => event.type === 'assistant-text' && event.text === replyText));
  assert.ok(events.some(event => event.type === 'turn-ended' && event.outcome === 'completed'), JSON.stringify(events));
+ const motionSession=await api('/sessions',{body:{workspaceId:workspace.workspace.workspaceId}}).then(r=>r.json());
+ await api('/sessions/'+motionSession.sessionId+'/prompts',{body:{requestId:randomUUID(),text:'OpenMotionSmoke: Open the OpenMotion template library. Do not generate media or export files.'}});
+ for(let i=0;i<100 && !openMotionPreview;i++)await new Promise(resolve=>setTimeout(resolve,1000));
+ assert.ok(openMotionPreview,'OpenMotion tool did not return an authenticated preview');
+ const motionUrl=new URL(openMotionPreview,base);
+ const preview=await fetch(motionUrl,{headers:{cookie}});
+ assert.equal(preview.status,200);const previewHtml=await preview.text();assert.match(previewHtml,/<html/i);
+ const motionRoot=motionUrl.pathname.match(/^\/__vh\/svc\/\d+/)[0];
+ const asset=previewHtml.match(/(?:src|href)=["']([^"']*\/editor-assets\/[^"']+\.js)["']/)?.[1];
+ assert.ok(asset,previewHtml.slice(0,2000));assert.ok(asset.startsWith(motionRoot+'/'));
+ assert.equal((await fetch(new URL(asset,base),{headers:{cookie}})).status,200);
+ const templates=await fetch(base+motionRoot+'/motion-api/templates',{headers:{cookie}});
+ assert.equal(templates.status,200);assert.ok(Array.isArray((await templates.json()).templates));
+ const mutation=await fetch(base+motionRoot+'/motion-api/nonexistent',{method:'POST',headers:{cookie,origin:base,'content-type':'application/json','sec-fetch-site':'same-origin'},body:'{}'});
+ assert.notEqual(mutation.status,403,'same-origin editing must reach OpenMotion');
+ const crossOrigin=await fetch(base+motionRoot+'/motion-api/nonexistent',{method:'POST',headers:{cookie,origin:'https://other.example','sec-fetch-site':'cross-site'},body:'{}'});
+ assert.equal(crossOrigin.status,403);
+ console.log('OPENMOTION AGENT TOOL, AUTHENTICATED PREVIEW, STUDIO ASSETS AND ORIGIN CHECKS: PASS');
  const isolated = await api(sessionPath + '/events', { token: 'isolated-other-token' });
  assert.equal(isolated.status, 404, await isolated.text());
  for (const language of ['zh', 'en']) {
@@ -278,6 +357,11 @@ try {
    assert.doesNotMatch(await readFile(logs + '/' + file, 'utf8'), /prompt section .* is already registered/);
  }
  console.log('GLOBAL MARKET DEFAULT AND BUNDLED PLUGINS: PASS');
+ const durable = '/data/startup-smoke/workspace/release-persistence';
+ await mkdir(durable, { recursive: true });
+ await writeFile(durable + '/design.md', 'Persistent design file\n');
+ await writeFile(durable + '/output.svg', '<svg xmlns="http://www.w3.org/2000/svg"><text>Persistent output</text></svg>');
+
  if (optionalBundles.length) {
    for (const name of optionalBundles) {
      const change = await rpc('pluginManager/setBundleEnabled', { name, enabled: true });
@@ -299,6 +383,11 @@ try {
    }
    assert.ok(ready, 'optional bundles did not boot');
    const inventory = await rpc('pluginManager/listPlugins', {});
+   const motion = (await rpc('pluginManager/listBundles', {})).find(item => item.name === 'openmotion-dsh');
+   for (const id of ['mcp-openmotion', 'openmotion-skills']) {
+     const row = motion?.rows.find(item => item.rowId === id);
+     assert.ok(row?.entryId && inventory.some(item => item.entryId === row.entryId && item.fiberPhase === 'active'), JSON.stringify({ id, row }));
+   }
    for (const name of ['@liustack/modsearch', 'billion-context', 'billion-context/dsh-compaction-gate']) {
      assert.ok(inventory.some(item => item.moduleName === name && item.fiberPhase === 'active'), name);
    }

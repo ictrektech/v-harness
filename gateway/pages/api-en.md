@@ -2,7 +2,7 @@
 
 Use your VOS account to start a conversation, submit work and read the result from a script. API sessions use your v-harness workspace and the default model selected under **Settings → Models**. Choose a V-Scheduler model available to your account, or configure a personal provider through Settings → Models → Add model provider. Inference through a personal provider uses the credentials stored by that tenant. A regular VOS account with access to v-harness can use these endpoints.
 
-The 0.2.2-rc.3 VOS runtime uses its installed storage service even when a plugin carries an older copy. Existing workspace and session IDs remain valid across the upgrade. The request, response and authentication contract below is unchanged.
+The 0.2.3-alpha.2 VOS runtime uses its installed storage service even when a plugin carries an older copy. Existing workspace and session IDs remain valid across the upgrade. The request, response and authentication contract below is unchanged.
 
 See the [application guide](https://twp99wyutbs.feishu.cn/docx/Iu0tdedumoMZ1LxMUSWckt7wn5v) for bundled plugins and DS Bot migration. Sessions, tasks, events and authentication use the endpoints below.
 
@@ -131,4 +131,58 @@ Archify, Mnemon, PPT Design Skill and Vox Director are available to the Agent th
 
 For PGV, send `{"requestId":"<unique-id>","text":"Use /pgv to check which extensions are installed in my configured PostgreSQL database."}` to the same prompt endpoint. The Agent uses credentials already provisioned to the workspace and connects to the PGV service. v-harness exposes this through the existing prompt and event endpoints. From a VOS app on `vos_default`, connect directly to `pgv:5432` (PostgreSQL) or `pgv-redis:6379` (Redis). For Database Connector HTTP, use the base `http://pgv-viewer:8081/app/com.ictrek.pgv` on a trusted internal network or `https://<vos-host>:1180/app/com.ictrek.pgv` with the VOS CA. Call `POST /api/vos/login` with matching `Origin` and JSON `{"access_token":"<VOS admin token>"}` to receive the `pgv_vos_session` cookie. Use that cookie for `GET /api/auth/check` and `GET /api/connection/list`, and revoke it with `POST /api/auth/logout` and matching `Origin`. PGV credentials and the v-harness Bearer token serve separate APIs. Find the complete PGV operation fields, responses and errors in **PGV → Integration Guide → API & protocol reference**.
 
-In **Plugins → Installed**, you can enable ModSearch to handle web searches and Billion Context to manage context for eligible model requests in your profile. The default is disabled for both bundles. API-created sessions use the same tenant’s settings and plugin selection as sessions created in the web UI. The VOS API v1 session, prompt and event contracts are unchanged. See the [VOS app guide](https://twp99wyutbs.feishu.cn/docx/Iu0tdedumoMZ1LxMUSWckt7wn5v) for setup.
+In **Plugins → Installed**, you can enable ModSearch to handle web searches and Billion Context to manage context for eligible model requests in your profile. Billion Context is enabled by default; ModSearch is disabled by default. API-created sessions use the same tenant’s settings and plugin selection as sessions created in the web UI. The VOS API v1 session, prompt and event contracts are unchanged. See the [VOS app guide](https://twp99wyutbs.feishu.cn/docx/Iu0tdedumoMZ1LxMUSWckt7wn5v) for setup.
+
+## Compute nodes and model deployments
+
+Open **Settings → VOS operations**, authorize diagnostics, and review Machines and Application backends. The links **Manage compute nodes in V-Scheduler** and **Deploy backends and prepare models in Image Studio** open the owning app with your VOS identity. Node registration, hardware scans, runtime validation, deployment and model preparation require the owning service's administrator role.
+
+You can also ask the agent to manage these resources. For example, “List compute nodes, deploy an Image Studio backend on the node I select, prepare the model there, and report transfer and registration progress.” Provide any SSH credentials through a private JSON file. The agent uses your VOS identity through its tenant socket. A deployment receipt is followed by status checks. Model preparation reports source checks, file copy or shared storage, target verification and registration. Wait for **registered** before generating on that deployment. Interrupted preparations can be retried. Removing a remote model unregisters it and deletes that model's target files after the owning service checks active work.
+
+## OpenMotion and persistent files
+
+**OpenMotion 0.2.1** is preinstalled as `openmotion-dsh`, using the official local application's MCP tools and Skills. It is enabled by default. Ask for an OpenMotion project, an animation, or a video export. Its project data is stored in `$HOME/workspace/OpenMotion`. Media providers need their own configuration. Large renders require sufficient CPU, memory and disk space.
+
+Workflow:
+
+1. Select a workspace in v-harness. Under **Plugins → Installed → openmotion-dsh**, check that the switch is on. Restart the workspace if prompted.
+2. Ask “Use OpenMotion to open the template library,” or describe the subject, duration, aspect ratio and style. Once the agent calls the plugin, open its returned preview/Studio link. Opening plugin details alone does not open the editor. Preview links require your VOS account. Preserve the complete path, query and hash; refresh the workspace if sign-in expires. If the reply is a plain-text path, ask for a clickable Markdown link or open OpenMotion from Services. Template and project assets and APIs load through the same preview service; retain the original link when refreshing.
+3. Review the visuals and timeline in the preview, and request edits in chat. Preview before approving export. Follow OpenMotion’s setup instructions to configure providers when generating image, video, music or narration assets.
+4. After approval, ask the agent to export MP4 and save the project, assets and final video in the workspace. Projects use `$HOME/workspace/OpenMotion`. Download the returned files or back them up separately.
+
+Example: “Use OpenMotion to make a 10-second, 16:9 product introduction with text and geometric shapes. Show a storyboard and a working preview first. Wait for approval before exporting MP4, and save the project and video in the workspace.”
+
+Workspaces, designs, exported files, sessions and plugin settings under your tenant home are stored on the main VOS machine through `${VOS_APP_STORAGE_PATH}/data:/data`. Save deliverables under `$HOME/workspace`. The VOS app storage survives ordinary container replacement and app upgrades. Back up the app's storage before deleting its data or changing storage settings.
+
+These integrations use tenant-private Unix sockets, with the current VOS token supplied by the gateway. Public VOS API v1 sessions, prompts and events retain their existing contract. The native compute API remains owned by [Image Studio](https://github.com/ictrektech/image-studio) and node management by [V-Scheduler](https://github.com/ictrektech/V-Scheduler/blob/main/docs/node-management.md).
+
+
+## Voice input and enabled experimental features
+
+OpenMotion, Billion Context, Voice input, Custom plugin indexes, Auto authorization review, and Change requests & worktrees are enabled by default. Find the experimental features under **Plugins → Installed → Experimental plugins**. ModSearch remains disabled by default.
+
+Voice input selects **V-Voice · V-Scheduler**, reusing ASR models enabled in V-Voice with V-Scheduler user authorization and resource admission. The v-harness release image excludes the local SenseVoice plugin and its sherpa-onnx native dependencies; it does not download or load local recognition models. Install and start V-Voice and V-Scheduler, and prepare an ASR model in V-Voice. In Voice input settings, allow microphone access, select the input device and language, then record in the conversation composer. Check the transcription before sending the message. If unavailable, check the V-Voice model and scheduling resources and retry; refresh v-harness when sign-in expires. Upgrades migrate the former local SenseVoice selection to this service while retaining old model files.
+
+Under **Plugins → Installed → Voice input**, open **Recognition service / compute node**. `V-Voice · V-Scheduler` uses automatic routing; each `V-Voice · <model> · <node>` option selects that node’s registered deployment and executor. Ask an administrator to prepare the backend and model in V-Voice, then click **Refresh compute nodes** and select an available option. Selection is saved for your account and captured when recording starts. An unavailable node or a mismatched execution placement fails the transcription without switching nodes. Refresh, select an available option and record again. Node selection requires the paired release to expose `/api/v1/voice/compute/placements` and `/api/v1/voice/compute/transcriptions` through V-Scheduler; older releases expose only automatic recognition.
+
+Git, GitHub CLI (`gh`), and GitLab CLI (`glab`) are installed in the image for change requests and worktrees. Private repositories still require signing in inside the tenant. Enabling custom plugin indexes does not add index sources. Enabling Auto authorization review makes that access mode available without changing existing conversations' access modes.
+
+Dictation uses the existing `speech/catalog`, `speech/configure`, `speech/prepare`, and `speech/transcribe` Remote protocols and does not automatically submit an Agent message. Public session API v1 paths, authentication, requests and events remain unchanged.
+
+### VOS speech Remote interface
+
+These same-origin browser routes use the base `/app/com.ictrek.v-harness/api/`, the tenant Cookie derived from VOS login, and Connection source checks. Discovery includes only V-Voice ASR models visible to the current user and never uses administrator service credentials. Send POST JSON such as `{"type":"client-request","rpcId":"<unique-id>","method":"speech/catalog","payload":{"args":{}}}`; the URL suffix and method use the same name below. Success is `{"type":"server-response","rpcId":"<same-id>","result":{"ok":true,"value":...}}`; failures have result.ok:false and result.error (code, message, details).
+
+| Method suffix | payload.args | Successful value |
+|---|---|---|
+| `speech/catalog` | Empty object | providers (id, name, location, languages, preparation), selection (providerId, language), maxAudioBytes (4194304 bytes), maxDurationSeconds (120 seconds) |
+| `speech/configure` | patch with optional providerId and language; omitted fields keep their values | No value; saves this user's selection |
+| `speech/prepare` | Required providerId; optional options; VOS needs no downloadSource | No value; checks service availability without downloading models |
+| `speech/cancelPreparation` | Required providerId | No value; cancels and awaits the current readiness check |
+| `speech/transcribe` | Required request.audioBase64; optional request.providerId and request.language | text (string, possibly empty), audioSeconds and inferenceSeconds (seconds) |
+
+The automatic-routing providerId is v-scheduler-voice. Protocol location is cloud, meaning an out-of-process service; this deployment actually uses V-Voice inside VOS. Language defaults to auto; accepted values are auto, zh, en, ja, ko, yue. preparation.phase is checking, ready, failed, or cancelled. checking includes startedAt (Unix milliseconds), failed includes message, and the other states omit those fields. Audio must be canonical base64 of complete 16 kHz mono 16-bit PCM WAV, within the catalog byte/time limits and V-Voice admission limits. Transcription waits at most 120 seconds. Cancellation aborts the request; V-Scheduler still confirms resource release.
+
+Excess encoded length returns speech/invalid-audio. WAV validation, unknown provider/language, missing ASR, recognition and admission failures return speech/transcription-failed with variable diagnostic details.reason. Missing VOS login returns HTTP 401; an untrusted source returns 403. Service failures use the Remote result, so also check result.ok. Check V-Voice and V-Scheduler before explicitly retrying an unavailable or busy service. There is no silent fallback to a local model.
+
+Node options reuse providers in `speech/catalog`: `id` is `v-scheduler-voice/<URL-encoded deployment_id>/<URL-encoded executor_id>` and `name` includes the model and node ID. Read this opaque ID from the current catalog rather than constructing it. `speech/configure` saves `patch.providerId`; `speech/transcribe` accepts an explicit `request.providerId` or uses the saved value. `speech/prepare` refreshes automatic models and placements. Request and response fields remain unchanged: transcription returns text, audioSeconds and inferenceSeconds. V-Voice validates execution placement; v-harness also checks deployment_id, executor_id and node_id before returning text. A removed node retains the old selection so the user can choose again; it never triggers automatic fallback.

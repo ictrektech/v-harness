@@ -22,6 +22,7 @@
 import { createHash } from 'node:crypto';
 import { open, readFile, unlink } from 'node:fs/promises';
 import { createServer, request as httpRequest } from 'node:http';
+import { openMotionHeaders } from './openmotion-service.mjs';
 import { connect } from 'node:net';
 import { join } from 'node:path';
 import { brotliDecompressSync, gunzipSync, inflateRawSync, inflateSync } from 'node:zlib';
@@ -85,6 +86,12 @@ import {
   forgetAlbumCapability,
   handleAlbumEgress,
 } from './album.mjs';
+import {
+  closeSchedulerAdminCapabilities,
+  ensureSchedulerAdminCapability,
+  forgetSchedulerAdminCapability,
+  handleSchedulerAdminEgress,
+} from './scheduler-admin.mjs';
 import {
   closeImageStudioCapabilities,
   ensureImageStudioCapability,
@@ -276,6 +283,7 @@ const EGRESS_HANDLERS = {
   album: handleAlbumEgress,
   photocraft: handlePhotocraft,
   'image-studio': handleImageStudioEgress,
+  'v-scheduler': handleSchedulerAdminEgress,
   weknora: handleWeknoraEgress,
   'vh-services': (_namespace, req, res, contract) => handleServicesEgress(egressTenant(contract), req, res),
 };
@@ -1199,13 +1207,21 @@ async function proxyServiceRequest(req, res, url) {
     return;
   }
   const path = `${match[2] ?? '/'}${url.search}`;
+  const headers = serviceHeaders(req, target.port);
+  if (resolveService(session.subject, port)?.name === 'OpenMotion') {
+    headers.host = `${target.host}:${String(target.port)}`;
+    if (!openMotionHeaders(req, headers)) {
+      json(res, 403, { error: 'cross-site request rejected' });
+      return;
+    }
+  }
   await new Promise((resolve) => {
     const upstream = httpRequest({
       host: target.host,
       port: target.port,
       method: req.method,
       path,
-      headers: serviceHeaders(req, target.port),
+      headers,
     }, (upstreamRes) => {
       /** @type {Record<string, string | string[]>} */
       const responseHeaders = {};
@@ -1255,6 +1271,14 @@ async function proxyServiceUpgrade(req, socket, head) {
     return;
   }
   const headers = serviceHeaders(req, target.port);
+  if (resolveService(session.subject, port)?.name === 'OpenMotion') {
+    headers.host = `${target.host}:${String(target.port)}`;
+    if (!openMotionHeaders(req, headers)) {
+      socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+  }
   headers.connection = 'Upgrade';
   headers.upgrade = String(req.headers.upgrade ?? 'websocket');
 
@@ -2130,6 +2154,7 @@ async function startCapabilities(record, control = {}) {
       weknora: ensureWeknoraCapability,
       album: ensureAlbumCapability,
       'image-studio': ensureImageStudioCapability,
+      'v-scheduler': ensureSchedulerAdminCapability,
       photocraft: ensurePhotocraftCapability,
       // Kept here for symmetry; `vh-services` is not delegable, so this entry
       // always binds and its egress path never honours a delegated key.
@@ -2141,6 +2166,7 @@ async function startCapabilities(record, control = {}) {
       weknora: forgetWeknoraCapability,
       album: forgetAlbumCapability,
       'image-studio': forgetImageStudioCapability,
+      'v-scheduler': forgetSchedulerAdminCapability,
       photocraft: forgetPhotocraftCapability,
       'vh-services': forgetServicesCapability,
     },
@@ -2162,6 +2188,7 @@ const forgetByCapability = {
   weknora: forgetWeknoraCapability,
   album: forgetAlbumCapability,
   'image-studio': forgetImageStudioCapability,
+  'v-scheduler': forgetSchedulerAdminCapability,
   photocraft: forgetPhotocraftCapability,
   'vh-services': forgetServicesCapability,
   docker: forgetDockerCapability,
@@ -3027,7 +3054,7 @@ function shutdown(signal) {
   server.close();
   void gatewayLockHandle.close().catch(() => {});
   const deadline = setTimeout(() => process.exit(1), 8_000);
-  void Promise.allSettled([stopAll(), closeOfficeCapabilities(), closeWeknoraCapabilities(), closeAlbumCapabilities(), closeImageStudioCapabilities(), closePhotocraftCapabilities(), closeServicesCapabilities(), closeDockerCapabilities()]).finally(() => {
+  void Promise.allSettled([stopAll(), closeOfficeCapabilities(), closeWeknoraCapabilities(), closeAlbumCapabilities(), closeImageStudioCapabilities(), closeSchedulerAdminCapabilities(), closePhotocraftCapabilities(), closeServicesCapabilities(), closeDockerCapabilities()]).finally(() => {
     clearTimeout(deadline);
     process.exit(0);
   });
