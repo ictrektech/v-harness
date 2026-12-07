@@ -24,6 +24,7 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 
 import * as album from './album.mjs';
+import * as vlens from './v-lens.mjs';
 import * as imageStudio from './image-studio.mjs';
 import * as schedulerAdmin from './scheduler-admin.mjs';
 import * as photocraft from './photocraft.mjs';
@@ -51,6 +52,7 @@ import { forgetTokens, rememberTokens } from './vos-token-store.mjs';
 const MODULES = [
   { name: 'voffice', module: office },
   { name: 'album', module: album },
+  { name: 'v-lens', module: vlens },
   { name: 'photocraft', module: photocraft },
   { name: 'image-studio', module: imageStudio },
   { name: 'v-scheduler', module: schedulerAdmin },
@@ -212,7 +214,7 @@ describe('capability registry', () => {
     assert.equal(new Set(sockets).size, sockets.length);
     assert.deepEqual(
       names,
-      ['voffice', 'album', 'photocraft', 'v-scheduler', 'image-studio', 'weknora', 'vh-services'],
+      ['voffice', 'album', 'v-lens', 'photocraft', 'v-scheduler', 'image-studio', 'weknora', 'vh-services'],
     );
   });
 

@@ -14,6 +14,7 @@ import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs
 export const CAPABILITY_SOCKETS = {
   voffice: 'voffice.sock',
   album: 'album.sock',
+  'v-lens': 'v-lens.sock',
   photocraft: 'photocraft.sock',
   'image-studio': 'image-studio.sock',
   weknora: 'weknora.sock',
