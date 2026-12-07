@@ -367,7 +367,7 @@ COPY bin/ /opt/v-harness/bin/
 COPY bin/install-mnemon.sh /tmp/install-mnemon.sh
 ARG SKILL_PYPI_INDEX=https://mirrors.huaweicloud.com/repository/pypi/simple
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ffmpeg python3-pil libreoffice-impress poppler-utils \
+ && apt-get install -y --no-install-recommends ffmpeg python3-pil python3-openpyxl libreoffice-impress poppler-utils \
  && rm -rf /var/lib/apt/lists/* \
  && /bin/sh /tmp/install-mnemon.sh \
  && rm /tmp/install-mnemon.sh \
