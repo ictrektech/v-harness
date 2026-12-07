@@ -39,12 +39,15 @@ export async function buildModelCatalog(
               ? {}
               : { defaultEffort: resolved.reasoning.defaultEffort }),
           }
+        const badge = model.badge ?? (resolved.inputModalities?.includes('image') === true
+          ? { text: { en: 'Vision', zh: '视觉' }, tone: 'info' as const }
+          : undefined)
         return {
           id: model.id,
           name: model.name,
           ...(model.description === undefined ? {} : { description: model.description }),
           ...(reasoning === undefined ? {} : { reasoning }),
-          ...(model.badge === undefined ? {} : { badge: model.badge }),
+          ...(badge === undefined ? {} : { badge }),
         }
       }))
       return {
