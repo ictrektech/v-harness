@@ -89,3 +89,7 @@ The VOS operations permission label in the composer follows the active interface
 ### Batch cleanup
 
 Ask the Agent to collect all cleanup targets in one proposal. The confirmation window follows the VOS interface language and lists every target. Select **Confirm this operation** or **Skip** once for the batch. The result shows which objects were removed. VOS operations accepts recognized retired containers in `created` or `exited` state. The API reference describes batch limits and errors.
+
+### V-Office Editors MCP on VOS
+
+The built-in `mroffice` skill uses the tenant capability socket to call the current user’s MR Office MCP server. Install V-Office Editors on the same device and sign in through VOS. Run `node /opt/v-harness/skills/mroffice/scripts/mroffice.mjs list` to discover tool schemas.

@@ -94,3 +94,7 @@ pnpm dsh web
 [MIT](LICENSE)
 
 第三方依赖及其许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+### VOS 文档编辑 MCP
+
+内置 `mroffice` 技能通过租户能力套接字调用当前 VOS 用户的 MR Office MCP。在同一设备安装 V-Office Editors 并通过 VOS 登录。运行 `node /opt/v-harness/skills/mroffice/scripts/mroffice.mjs list` 查看工具参数。
