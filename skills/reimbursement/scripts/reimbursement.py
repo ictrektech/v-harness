@@ -228,6 +228,35 @@ def _recognise(path: Path) -> dict:
     return data.get("invoice") or {}
 
 
+MANDATORY_FIELDS: tuple[str, ...] = ("invoice_number", "issue_date", "total_with_tax")
+
+
+def _missing_mandatory(fields: dict) -> list[str]:
+    """Required fields this read did not produce."""
+    return [name for name in MANDATORY_FIELDS if not str(fields.get(name) or "").strip()]
+
+
+def _recognise_with_retry(path: Path) -> dict:
+    """Recognise one invoice, retrying once when the header is unreadable.
+
+    A local read sometimes drops the invoice number and date.  Writing the row
+    anyway would fill the form with today's date, which is a wrong document
+    rather than a failed one, so one retry is spent before reporting it.
+    """
+    fields = _recognise(path)
+    missing = _missing_mandatory(fields)
+    if not missing:
+        return fields
+    fields = _recognise(path)
+    missing = _missing_mandatory(fields)
+    if missing:
+        raise WorkflowError(
+            "v-lens-unrecognized",
+            f"{path.name}：本地识别未取到 {'、'.join(missing)}，请确认票面清晰或改用云端识别",
+        )
+    return fields
+
+
 def _pages(path: Path) -> int:
     if path.suffix.lower() == ".pdf":
         try:
@@ -323,7 +352,7 @@ def cmd_add(args) -> dict:
         if args.fields_file:
             fields = json.loads(Path(args.fields_file).read_text(encoding="utf-8"))
         elif _recognition() == "local":
-            fields = _recognise(source)
+            fields = _recognise_with_retry(source)
         else:
             raise WorkflowError("cloud-fields-required", "当前是云端识别：先读图，把字段 JSON 用 --fields-file 传入")
         material_id = f"m{len(manifest['materials']) + 1}"

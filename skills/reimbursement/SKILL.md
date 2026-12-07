@@ -45,7 +45,7 @@ python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py <命令> [�
    **用户话里说的 > config 默认 > 上一笔的值** 的顺序取，取到就不提；
    两边都取不到时 `init` 回执 `pending` 会带上，**不要反问**，继续收票。
 2. 每收到一张票，**当轮就 `add`**（IM 原图在 `.dsh-im/inbound/`，会过期）。
-   - `local`：`add <文件>`，CLI 调 V-Lens。
+   - `local`：`add <文件>`，CLI 调 V-Lens；一次没取到发票号/开票日期/价税合计时 CLI 自动重读一次，仍缺就报错、不入库。
    - `cloud`：先 `read_image` 看图片，PDF 用 `office_render` 渲染后看；把字段写入 JSON，再 `add <文件> --fields-file <json>`。多张票在同一轮里并行读图、逐张 `add`。
    - 回执只报关键信息：“第 3 张：中国电信，¥108.93，普通发票。”
 3. 用户说“发完了”后，把**所有待定项合并成一条确认消息**，一次说清：
@@ -104,6 +104,7 @@ python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py <命令> [�
 ## 错误
 
 - `v-lens-unavailable`：本地识别端点不可用，告诉用户检查 V-Lens 或改用云端开关。
+- `v-lens-unrecognized`：重读一次仍缺发票号/开票日期/价税合计，**不要入库、不要用今天兜底**；说清是哪张票、缺哪几项，让用户决定重拍或改云端识别。
 - `cloud-fields-required`：云端模式下没给字段 JSON，先读图再传。
 - `invalid-subject`：科目不在模板列表，给候选让用户选。
 - `too-many-rows`：超过 20 行，先拆单。
