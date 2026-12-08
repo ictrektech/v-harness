@@ -12,6 +12,7 @@ test -s "$skill_root/pgv/references/connector.md"
 psql --version
 redis-cli --version
 test ! -e "$skill_root/browser-skill"
+test ! -e "$skill_root/mroffice"
 ! command -v bsk >/dev/null 2>&1
 
 node "$skill_root/archify/bin/archify.mjs" demo "$scratch"

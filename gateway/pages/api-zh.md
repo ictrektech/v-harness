@@ -6,6 +6,8 @@
 
 预装插件及 DS Bot 迁移见[应用说明](https://twp99wyutbs.feishu.cn/docx/DTWGdRXGhoblP5xue4Gcf8Bpnsc)。会话、任务、事件和鉴权继续使用本文定义的接口。
 
+自 VOS 版 `0.2.3-alpha.2.vos.09` 起，内置 MROffice 技能及租户套接字的 `POST /mroffice/mcp`、`DELETE /mroffice/mcp` 路由已移除。访问这些套接字路由会收到 HTTP 403，`error` 为 `route-not-allowed`。Agent API 仍使用下方接口。
+
 ## 获取 VOS 访问令牌
 
 访问同一台 VOS 设备的 `https://<vos-host>:1180/v1000/oauth2/.well-known/openid-configuration`。外部集成使用 VOS 管理员注册的 OAuth2 客户端和回调地址。嵌入 v-harness 的集成可以使用安装时注册的公开客户端 `com.ictrek.v-harness`。

@@ -33,7 +33,6 @@ import { accessTokenFor } from './vos-token-store.mjs';
 const DEFAULT_BASE = 'http://172.17.0.1:1182/api/com.ictrek.v-office';
 const OFFICE_BASE = new URL((process.env.VH_OFFICE_BASE ?? DEFAULT_BASE).replace(/\/+$/, ''));
 const OFFICE_PREFIX = OFFICE_BASE.pathname.replace(/\/+$/, '');
-const MROFFICE_BASE = new URL(process.env.VH_MROFFICE_MCP_URL ?? 'http://mroffice:3410/mcp');
 export const SOCKET_NAME = 'voffice.sock';
 const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
 const UPSTREAM_TIMEOUT_MS = 300_000;
@@ -170,8 +169,7 @@ function byteLimiter(limit) {
 async function forward(namespace, req, res) {
   const url = new URL(req.url ?? '/', 'http://localhost');
   const method = req.method ?? 'GET';
-  const mroffice = url.pathname === '/mroffice/mcp' && !url.search && ['POST', 'DELETE'].includes(method);
-  if (!mroffice && !isAllowed(method, url.pathname)) {
+  if (!isAllowed(method, url.pathname)) {
     json(res, 403, { error: 'route-not-allowed', message: '该路径不在 V-Office 能力范围内' });
     return;
   }
@@ -187,12 +185,6 @@ async function forward(namespace, req, res) {
 
   /** @type {Record<string, string>} */
   const headers = { accept: 'application/json' };
-  if (mroffice) {
-    headers.accept = 'application/json, text/event-stream';
-    for (const name of ['mcp-session-id', 'mcp-protocol-version']) {
-      if (req.headers[name]) headers[name] = String(req.headers[name]);
-    }
-  }
   if (req.headers['content-type']) headers['content-type'] = String(req.headers['content-type']);
   if (req.headers['content-length']) headers['content-length'] = String(req.headers['content-length']);
   if (token) headers.authorization = `Bearer ${token}`;
@@ -209,22 +201,21 @@ async function forward(namespace, req, res) {
     }
   }
 
-  const destination = mroffice ? MROFFICE_BASE : OFFICE_BASE;
   await new Promise((resolve) => {
     const upstream = httpRequest({
-      protocol: destination.protocol,
-      hostname: destination.hostname,
-      port: destination.port || undefined,
+      protocol: OFFICE_BASE.protocol,
+      hostname: OFFICE_BASE.hostname,
+      port: OFFICE_BASE.port || undefined,
       method,
       // Query strings carry the sources/editor-link parameters (`?path=`,
       // `?if-match-token=`, `?name=`); dropping them breaks those routes.
-      path: mroffice ? MROFFICE_BASE.pathname : `${OFFICE_PREFIX}${url.pathname}${url.search}`,
+      path: `${OFFICE_PREFIX}${url.pathname}${url.search}`,
       headers,
     }, (upstreamRes) => {
       /** @type {Record<string, string>} */
       const responseHeaders = {};
       for (const [name, value] of Object.entries(upstreamRes.headers)) {
-        if (value === undefined || (!RESPONSE_HEADERS.has(name) && !(mroffice && name === 'mcp-session-id'))) continue;
+        if (value === undefined || !RESPONSE_HEADERS.has(name)) continue;
         responseHeaders[name] = Array.isArray(value) ? value.join(', ') : value;
       }
       res.writeHead(upstreamRes.statusCode ?? 502, responseHeaders);
@@ -238,7 +229,7 @@ async function forward(namespace, req, res) {
     });
     upstream.on('error', (error) => {
       console.error(`v-office upstream failed (${method} ${url.pathname}):`, error.message);
-      if (!res.headersSent) json(res, 502, { error: mroffice ? 'mroffice-unreachable' : 'v-office-unreachable' });
+      if (!res.headersSent) json(res, 502, { error: 'v-office-unreachable' });
       else res.destroy();
       resolve();
     });

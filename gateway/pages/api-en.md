@@ -6,6 +6,8 @@ The 0.2.3-alpha.2 VOS runtime uses its installed storage service even when a plu
 
 See the [application guide](https://twp99wyutbs.feishu.cn/docx/Iu0tdedumoMZ1LxMUSWckt7wn5v) for bundled plugins and DS Bot migration. Sessions, tasks, events and authentication use the endpoints below.
 
+VOS build `0.2.3-alpha.2.vos.09` removed the bundled MROffice skill and its `POST /mroffice/mcp` and `DELETE /mroffice/mcp` tenant socket routes. These socket requests return HTTP 403 with `error: route-not-allowed`. Existing Agent API requests continue to use the endpoints below.
+
 ## Get a VOS access token
 
 On the same VOS device, read the issuer metadata at `https://<vos-host>:1180/v1000/oauth2/.well-known/openid-configuration`. For an external integration, use an OAuth2 client registered by your VOS administrator with the integration's callback URL. For an integration embedded in v-harness, the installed public client is `com.ictrek.v-harness`.
