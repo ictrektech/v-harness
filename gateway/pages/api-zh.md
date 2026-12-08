@@ -6,6 +6,8 @@
 
 预装插件及 DS Bot 迁移见[应用说明](https://twp99wyutbs.feishu.cn/docx/DTWGdRXGhoblP5xue4Gcf8Bpnsc)。会话、任务、事件和鉴权继续使用本文定义的接口。
 
+在「设置 → IM机器人」管理 DSH-IM 渠道。如果多个渠道都显示初始化失败，请展开「诊断详情」，把参考号交给管理员核查已安装的 v-harness 版本和启动日志。DSH-IM 启动修复不改变公开 Agent API v1。
+
 自 VOS 版 `0.2.3-alpha.2.vos.09` 起，内置 MROffice 技能及租户套接字的 `POST /mroffice/mcp`、`DELETE /mroffice/mcp` 路由已移除。访问这些套接字路由会收到 HTTP 403，`error` 为 `route-not-allowed`。Agent API 仍使用下方接口。
 
 ## 获取 VOS 访问令牌

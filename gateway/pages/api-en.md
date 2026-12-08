@@ -6,6 +6,8 @@ The 0.2.3-alpha.2 VOS runtime uses its installed storage service even when a plu
 
 See the [application guide](https://twp99wyutbs.feishu.cn/docx/Iu0tdedumoMZ1LxMUSWckt7wn5v) for bundled plugins and DS Bot migration. Sessions, tasks, events and authentication use the endpoints below.
 
+Manage DSH-IM channels under **Settings → IM bots**. If several channels report an initialization error, expand **Diagnostic details** and give your administrator the reference ID so they can check the installed v-harness version and startup logs. DSH-IM startup fixes leave the public Agent API v1 unchanged.
+
 VOS build `0.2.3-alpha.2.vos.09` removed the bundled MROffice skill and its `POST /mroffice/mcp` and `DELETE /mroffice/mcp` tenant socket routes. These socket requests return HTTP 403 with `error: route-not-allowed`. Existing Agent API requests continue to use the endpoints below.
 
 ## Get a VOS access token
