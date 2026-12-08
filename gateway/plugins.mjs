@@ -42,6 +42,15 @@ const AGENT_BUNDLE_NAME = 'vh-agent-plugins'
 
 /** Registry packages installed at image build and declared in each Web profile. */
 const PROFILE_PLUGINS = Object.keys(registryPlugins)
+
+/**
+ * Registry-plugin names the npm registry does not actually carry: they are
+ * staged into the payload and must ride the shared layer, outside pnpm's
+ * manifest. Declaring one in the profile makes every profile-scoped pnpm run
+ * fail at resolution ("not in the npm registry"), which is what froze the
+ * plugin updater on profiles that listed one.
+ */
+const PAYLOAD_ONLY_PLUGINS = new Set(['openmotion-dsh'])
 const RETIRED_BOT = 'ds-bot'
 
 /** The plugin that serves tenant capability sockets inside dsh. */
@@ -129,6 +138,7 @@ async function profileDependencies() {
   /** @type {Record<string, string>} */
   const dependencies = {}
   for (const name of PROFILE_PLUGINS) {
+    if (PAYLOAD_ONLY_PLUGINS.has(name)) continue
     try {
       const manifest = JSON.parse(await readFile(join(AGENT_PLUGIN_ROOT, 'node_modules', name, 'package.json'), 'utf8'))
       if (typeof manifest.version === 'string') dependencies[name] = manifest.version
@@ -216,6 +226,7 @@ export async function capabilitiesPluginShipped() {
  */
 export async function syncPlugins(user) {
   let complete = true
+  let agentPluginsCopied = false
   try {
     await ensureProfile(user)
   } catch (error) {
@@ -235,22 +246,43 @@ export async function syncPlugins(user) {
     console.error(`client plugin sync failed for ${user.linuxName}:`, error.message)
   }
   try {
-    for (const failure of await syncAgentPlugins(user)) {
+    const { failures, copied } = await syncAgentPlugins(user)
+    for (const failure of failures) {
       complete = false
       console.error(failure)
     }
+    agentPluginsCopied = copied
   } catch (error) {
     complete = false
     console.error(`agent plugin sync failed for ${user.linuxName}:`, error.message)
   }
+  let bundlesChanged = false
   try {
     // A profile that predates a bundle must still receive it: pre-creation
     // returns early for an existing manifest, so this is the only path that
     // upgrades a tenant who already signed in.
-    if (!(await mountProfileBundles(user))) complete = false
+    const mounted = await mountProfileBundles(user)
+    bundlesChanged = mounted.changed
+    if (!mounted.ok) complete = false
   } catch (error) {
     complete = false
     console.error(`bundle mount failed for ${user.linuxName}:`, error.message)
+  }
+  // The stages above may have moved manifest versions the profile's lockfile
+  // cannot know about. dsh's plugin updater refuses to operate while the
+  // lockfile and node_modules disagree — it cannot prove where the installed
+  // package came from, so a failed update could not be rolled back. Refresh
+  // the lockfile last, once the manifest is final; node_modules is untouched.
+  if ((agentPluginsCopied || bundlesChanged) && process.env.VH_LOCKFILE_REFRESH !== 'off') {
+    try {
+      const profile = join(user.home, '.dsh', 'profiles', 'web')
+      await refreshProfileLockfile(profile)
+      await chownTo(join(profile, 'pnpm-lock.yaml'), user.uid, user.linuxName)
+    } catch (error) {
+      // A failed refresh only leaves the updater's own refusal in place; the
+      // next boot retries. It must not turn capability delegation off.
+      console.error(`profile lockfile refresh failed for ${user.linuxName}:`, error.message)
+    }
   }
   return complete
 }
@@ -490,8 +522,10 @@ export async function syncClientPlugins(user) {
  *   linuxName: string,
  *   uid: number,
  * }} user - the tenant whose profile to update.
- * @returns {Promise<string[]>} one message per stage that did not complete; an
- *   empty list means every package the payload declares reached the profile.
+ * @returns {Promise<{failures: string[], copied: boolean}>} one message per
+ *   stage that did not complete, and whether any package tree was written.
+ *   An empty failure list means every package the payload declares reached
+ *   its target.
  *   The caller decides whether an incomplete stage withholds delegation.
  */
 async function syncAgentPlugins(user) {
@@ -500,9 +534,9 @@ async function syncAgentPlugins(user) {
     manifest = JSON.parse(await readFile(join(AGENT_PLUGIN_ROOT, 'manifest.json'), 'utf8'))
   } catch (error) {
     if (error?.code !== 'ENOENT') {
-      return [`agent plugin sync skipped: cannot read manifest: ${String(error.message)}`]
+      return { failures: [`agent plugin sync skipped: cannot read manifest: ${String(error.message)}`], copied: false }
     }
-    return []
+    return { failures: [], copied: false }
   }
   const failures = []
   const profile = join(user.home, '.dsh', 'profiles', 'web')
@@ -532,14 +566,18 @@ async function syncAgentPlugins(user) {
     // Mnemon's sources, strategies and providers import its SDK as a peer.
     // Stage them beside the parent package so they resolve the same instance
     // before the first pnpm install. pnpm retains these transitive dependencies.
-    const declared = PROFILE_PLUGINS.includes(name) || mnemonExtensions.has(name)
+    const declared = (PROFILE_PLUGINS.includes(name) && !PAYLOAD_ONLY_PLUGINS.has(name)) || mnemonExtensions.has(name)
     const root = declared ? profileModules : layer
     const target = join(root, relative)
     // The carrier and every manifest plugin are refreshed when the image's
     // build moved — the stamp records which build the copy came from, so an
     // unchanged image costs a stat walk instead of a copy on every boot.
+    // A payload-only package the profile still declares is mid-migration: its
+    // manifest entry goes away this boot, so stage the layer copy now instead
+    // of trusting a stamp recorded for the old profile-scoped copy.
+    const migrating = !declared && PAYLOAD_ONLY_PLUGINS.has(name) && declaredDeps[name] !== undefined
     const stamp = await treeStamp(join(payloadModules, relative))
-    const stale = stamps[relative] !== stamp || !(await exists(join(target, 'package.json')))
+    const stale = migrating || stamps[relative] !== stamp || !(await exists(join(target, 'package.json')))
     if (stale) {
       try {
         await replaceDirectory(join(payloadModules, relative), target)
@@ -551,7 +589,7 @@ async function syncAgentPlugins(user) {
         failures.push(`agent plugin sync failed for ${name} in ${user.linuxName}: ${String(error.message)}`)
       }
     }
-    if (!declared) await clearLegacyCopy(profile, relative, declaredDeps)
+    if (!declared) await clearLegacyCopy(profile, relative, migrating ? {} : declaredDeps)
   }
   // One recursive chown per tree, and one ledger write, instead of a process
   // and a file write per package. dsh has not spawned yet, so there is no
@@ -567,7 +605,29 @@ async function syncAgentPlugins(user) {
     if (await exists(join(payloadModules, name))) continue
     failures.push(`agent plugin missing from payload: ${name} (tenant ${user.linuxName}, root ${AGENT_PLUGIN_ROOT})`)
   }
-  return failures
+  return { failures, copied: copiedProfile || copiedLayer }
+}
+
+/** How long the lockfile-only refresh may run before it counts as failed. */
+const LOCKFILE_REFRESH_TIMEOUT_MS = 120_000
+
+/**
+ * Regenerate one profile's pnpm lockfile against its manifest, without
+ * touching node_modules.
+ * @param {string} profile - the tenant profile directory.
+ * @returns {Promise<void>} resolves once pnpm has written the lockfile.
+ */
+function refreshProfileLockfile(profile) {
+  return new Promise((resolve, reject) => {
+    execFile('pnpm', ['install', '--lockfile-only', '--reporter=silent'], {
+      cwd: profile,
+      timeout: LOCKFILE_REFRESH_TIMEOUT_MS,
+      killSignal: 'SIGKILL',
+    }, (error, _stdout, stderr) => {
+      if (error) reject(new Error(stderr.trim().split('\n').at(-1) || error.message))
+      else resolve()
+    })
+  })
 }
 
 /**
@@ -624,15 +684,15 @@ function isPayloadLink(spec) {
  * @param {{ linuxName: string }} user - the tenant, for diagnostics.
  * @param {readonly string[]} names - bundle package names that must be listed.
  * @param {Record<string, string>} declared - dependencies that must be present.
- * @returns {Promise<boolean>} whether the manifest already listed everything or
- *   was written; `false` when it could not be read or updated.
+ * @returns {Promise<{ok: boolean, changed: boolean}>} whether the manifest is
+ *   correct now, and whether this call wrote it.
  */
 async function mountBundles(profile, user, names, declared) {
   const manifestPath = join(profile, 'package.json')
   try {
     const manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
     const bundles = manifest?.dsh?.profile?.bundles
-    if (!Array.isArray(bundles)) return true
+    if (!Array.isArray(bundles)) return { ok: true, changed: false }
     const retained = bundles.filter(name => name !== RETIRED_BOT)
     let changed = retained.length !== bundles.length
     manifest.dsh.profile.bundles = retained
@@ -652,6 +712,14 @@ async function mountBundles(profile, user, names, declared) {
       dependencies[name] = spec
       changed = true
     }
+    // A dependency an earlier revision wrongly declared for an unpublished
+    // payload package fails every pnpm run; drop it and let the copy move to
+    // the shared layer on the next agent-plugin sync.
+    for (const name of PAYLOAD_ONLY_PLUGINS) {
+      if (dependencies[name] === undefined) continue
+      delete dependencies[name]
+      changed = true
+    }
     if (changed) {
       manifest.dependencies = dependencies
       await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
@@ -659,10 +727,10 @@ async function mountBundles(profile, user, names, declared) {
     // Remove the retired code in both lookup locations. Plugin-owned data stays in the tenant home.
     await rm(join(profile, 'node_modules', RETIRED_BOT), { recursive: true, force: true })
     await rm(join(profile, '..', 'node_modules', RETIRED_BOT), { recursive: true, force: true })
-    return true
+    return { ok: true, changed }
   } catch (error) {
     console.error(`bundle mount failed for ${user.linuxName}:`, error.message)
-    return false
+    return { ok: false, changed: false }
   }
 }
 
@@ -673,7 +741,7 @@ async function mountBundles(profile, user, names, declared) {
  *   linuxName: string,
  *   uid: number,
  * }} user - the tenant whose profile to update.
- * @returns {Promise<boolean>} whether the profile lists them.
+ * @returns {Promise<{ok: boolean, changed: boolean}>} whether the profile lists them.
  */
 async function mountProfileBundles(user) {
   return mountBundles(

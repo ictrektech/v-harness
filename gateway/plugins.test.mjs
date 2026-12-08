@@ -7,6 +7,18 @@ import { join } from 'node:path';
 import registryPlugins from './agent-plugins/registry-plugins.json' with { type: 'json' };
 import optionalBundles from './agent-plugins/optional-bundles.json' with { type: 'json' };
 
+// The lockfile refresh shells out to pnpm against the live registry; these
+// tests cover the sync contract, not registry reachability.
+process.env.VH_LOCKFILE_REFRESH = 'off';
+
+/** Payload plugins the npm registry does not carry, mirroring gateway/plugins.mjs. */
+const PAYLOAD_ONLY = new Set(['openmotion-dsh']);
+
+/** The dependency set a profile may declare: registry plugins only. */
+const declarablePlugins = Object.fromEntries(
+  Object.entries(registryPlugins).filter(([name]) => !PAYLOAD_ONLY.has(name)),
+);
+
 const experimentalBundles = ['@deepseek-ai/dsh-experimental-voice-input-bundle', '@deepseek-ai/dsh-experimental-plugin-market-bundle', '@deepseek-ai/dsh-experimental-auto-review', '@deepseek-ai/dsh-experimental-forge-bundle'];
 const defaultBundles = [...experimentalBundles, ...Object.keys(registryPlugins).filter(name => !optionalBundles.includes(name))];
 
@@ -73,15 +85,20 @@ test('a new profile declares the published payload plugins as dependencies', asy
   assert.equal(await syncPlugins(user), true);
 
   const manifest = JSON.parse(await readFile(join(user.profile, 'package.json'), 'utf8'));
-  assert.deepEqual(manifest.dependencies, registryPlugins);
-  assert.deepEqual(optionalBundles, ['@liustack/modsearch']);
+  assert.deepEqual(manifest.dependencies, declarablePlugins);
+  assert.equal('openmotion-dsh' in manifest.dependencies, false);
   assert.ok(manifest.dsh.profile.bundles.includes('openmotion-dsh'));
   assert.ok(manifest.dsh.profile.bundles.includes('billion-context'));
   assert.deepEqual(manifest.dsh.profile.bundles, [
     '@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', 'vh-agent-plugins', ...defaultBundles,
   ]);
   for (const name of Object.keys(registryPlugins)) {
-    assert.equal(existsSync(join(user.profile, 'node_modules', name, 'package.json')), true, name);
+    // Payload-only plugins ride the shared layer: a declared copy would make
+    // every profile-scoped pnpm run fail at resolution.
+    const expected = PAYLOAD_ONLY.has(name)
+      ? join(user.home, '.dsh', 'profiles', 'node_modules', name)
+      : join(user.profile, 'node_modules', name);
+    assert.equal(existsSync(join(expected, 'package.json')), true, name);
   }
   assert.equal(existsSync(join(user.profile, 'node_modules', 'ds-bot')), false);
   assert.equal(existsSync(join(user.profile, 'node_modules', 'dsh-mnemon-source-runtime', 'package.json')), true);
@@ -111,7 +128,7 @@ test('an existing profile drops DS Bot and keeps other user plugins and Bot data
   const path = join(user.profile, 'package.json');
   const upgraded = await readFile(path, 'utf8');
   const manifest = JSON.parse(upgraded);
-  assert.deepEqual(manifest.dependencies, { 'dsh-pet': '0.4.4', ...registryPlugins });
+  assert.deepEqual(manifest.dependencies, { 'dsh-pet': '0.4.4', ...declarablePlugins });
   assert.deepEqual(manifest.dsh.profile.bundles, [
     '@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', 'dsh-pet', 'billion-context', 'vh-agent-plugins', ...defaultBundles.filter(name => name !== 'billion-context'),
   ]);
