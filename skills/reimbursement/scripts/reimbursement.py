@@ -372,6 +372,52 @@ def _history_defaults() -> dict:
     return defaults
 
 
+def _extract_embedded_fields(path: Path) -> dict:
+    """Fields from an official XBRL attachment (rai_issuer_*.xml).
+
+    Railway e-tickets embed this XML and usually render without a usable text
+    layer; one pdfdetach pass yields exact fields — no OCR, no rendering.
+    Returns {} when the PDF carries no such attachment.
+    """
+    tmp = Path(tempfile.mkdtemp(prefix="vh-rai-"))
+    try:
+        result = subprocess.run(
+            ["pdfdetach", "-saveall", "-o", str(tmp), str(path)],
+            capture_output=True, text=True, timeout=30, check=False,
+        )
+        xmls = sorted(tmp.glob("rai_issuer_*.xml"))
+        if not xmls:
+            return {}
+        xml = xmls[0].read_text(encoding="utf-8")
+
+        def rai(name: str) -> str:
+            m = re.search(rf"<rai:{name}[^>]*>([^<]*)</rai:{name}>", xml)
+            return m.group(1).strip() if m else ""
+
+        number = rai("ElectronicInvoiceRailwayETicketNumber")
+        if not number:
+            return {}
+        fare = rai("Fare") or rai("TotalAmount")
+        departure, destination = rai("DepartureStation"), rai("DestinationStation")
+        item = "、".join(part for part in (
+            rai("TypeOfVoucher"),
+            f"{departure}—{destination}" if departure and destination else "",
+            f"{rai('TrainNumber')}次" if rai("TrainNumber") else "",
+        ) if part)
+        return {
+            "invoice_number": number,
+            "invoice_type": "普通发票",
+            "issue_date": rai("DateOfIssue").replace("-", "."),
+            "seller_name": "中国国家铁路集团有限公司",
+            "item_name": item or rai("TypeOfVoucher"),
+            "total_with_tax": fare,
+            "amount": fare,
+            "tax_amount": "0.00",
+        }
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def cmd_text(args) -> dict:
     """One-call PDF text-layer probe: agents parse clean text directly when it
     carries the invoice fields, instead of rendering and reading an image."""
@@ -422,7 +468,14 @@ def cmd_add(args) -> dict:
         elif args.fields:
             fields = json.loads(args.fields)
         elif _recognition() == "local":
-            fields = _recognise_with_retry(source)
+            # Railway e-tickets carry their own XBRL: exact fields in one
+            # pdfdetach pass, before spending a V-Lens call that would miss
+            # the header anyway.
+            embedded = _extract_embedded_fields(source)
+            if embedded and not _missing_mandatory(embedded):
+                fields = embedded
+            else:
+                fields = _recognise_with_retry(source)
         else:
             raise WorkflowError("cloud-fields-required", "当前是云端识别：先读图/取字段，把字段 JSON 用 --fields '<json>' 或 --fields-file <文件> 传入")
         material_id = f"m{len(manifest['materials']) + 1}"
@@ -560,6 +613,44 @@ def cmd_config(args) -> dict:
     }
 
 
+def cmd_extract(args) -> dict:
+    """One-call field extraction from an embedded official ticket XML."""
+    fields = _extract_embedded_fields(Path(args.file).expanduser())
+    if not fields:
+        raise WorkflowError("no-embedded-xml", "PDF 没有内嵌 rai_issuer XML；按 SKILL.md 走 office_render")
+    return {"ok": True, "fields": fields}
+
+
+def cmd_status(args) -> dict:
+    """Everything an agent needs before touching invoices: config, apps, and
+    the latest application's form — one call instead of three probes."""
+    config = _config()
+    apps = []
+    for app_dir in _apps():
+        try:
+            manifest = _load(app_dir)
+        except (json.JSONDecodeError, OSError) as error:
+            apps.append({"id": app_dir.name, "error": str(error)})
+            continue
+        apps.append({
+            "id": manifest["id"],
+            "status": manifest.get("status"),
+            "applicant": manifest.get("applicant"),
+            "category": manifest.get("category"),
+            "materials": len(manifest.get("materials") or []),
+            "rows": len((manifest.get("form") or {}).get("rows") or []),
+            "pending": (manifest.get("form") or {}).get("pending") or [],
+            "updated_at": manifest.get("updated_at"),
+        })
+    return {
+        "ok": True,
+        "config": config,
+        "config_path": str(CONFIG_PATH),
+        "recognition": _recognition(),
+        "apps": apps,
+    }
+
+
 def cmd_subjects(args) -> dict:
     """The subject list the template validates against, for agents that must
     pick one without reading the workbook."""
@@ -610,6 +701,14 @@ def main(argv: list[str] | None = None) -> int:
     text = sub.add_parser("text", help="只探测 PDF 文本层；读不到时由调用方按 SKILL.md 走内嵌 XML 或渲染")
     text.add_argument("file")
     text.set_defaults(handler=cmd_text)
+
+    extract = sub.add_parser("extract", help="解包内嵌官方 XML（铁路电子客票）直接出字段")
+    extract.add_argument("file")
+    extract.set_defaults(handler=cmd_extract)
+
+    status = sub.add_parser("status", help="一条看全：识别配置 + 全部申请 + 待定项")
+    status.add_argument("--app")
+    status.set_defaults(handler=cmd_status)
 
     show = sub.add_parser("show")
     show.add_argument("--app")
