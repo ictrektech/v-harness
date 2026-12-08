@@ -18,8 +18,8 @@ fetch_binary() {
     sha256=$2
     binary=$3
     archive="$scratch/$binary.tar.gz"
-    if ! curl -fsSL --connect-timeout 10 --max-time 120 --retry 1 "$url" -o "$archive"; then
-        curl -fsSL --connect-timeout 10 --max-time 120 --retry 1 "${SKILL_GITHUB_MIRROR:-https://ghfast.top}/$url" -o "$archive"
+    if ! curl -fL --connect-timeout 10 --max-time 600 --retry 5 --retry-all-errors "$url" -o "$archive"; then
+        curl -fL --connect-timeout 10 --max-time 600 --retry 5 --retry-all-errors "${SKILL_GITHUB_MIRROR:-https://ghfast.top}/$url" -o "$archive"
     fi
     printf '%s  %s\n' "$sha256" "$archive" | sha256sum -c -
     tar -xzf "$archive" -C "$scratch" "$binary"
