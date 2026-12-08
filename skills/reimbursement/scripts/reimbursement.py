@@ -561,7 +561,7 @@ def main(argv: list[str] | None = None) -> int:
     subjects = sub.add_parser("subjects", help="打印模板允许的报销科目清单")
     subjects.set_defaults(handler=cmd_subjects)
 
-    text = sub.add_parser("text", help="一次探测 PDF 文本层：有文本直接解析，无文本走内嵌 XML 或渲染")
+    text = sub.add_parser("text", help="只探测 PDF 文本层；读不到时由调用方按 SKILL.md 走内嵌 XML 或渲染")
     text.add_argument("file")
     text.set_defaults(handler=cmd_text)
 

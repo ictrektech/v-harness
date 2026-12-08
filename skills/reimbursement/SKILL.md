@@ -50,7 +50,7 @@ python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py <命令> [�
    - `cloud`：**按下面四步走，不评估、不替代、不跳步**：
      1. 同一轮里：所有 PDF 各跑一次 `text <文件>`，所有图片并行 `read_image`。
      2. PDF 的 `text` 输出里能读到「发票号码」「价税合计」这类字样 → **直接从文本解析字段，不渲染、不读图、不 OCR**。
-     3. 输出为空或读不到这些字样（12306 等字体未嵌入的票）→ 先解包内嵌官方 XML（`rai_issuer-*.xml`）；没有 XML 再 `skill(office)` + `office_render` 渲染后读图。到此为止，没有第四条路。
+     3. 输出为空或读不到这些字样（12306 等字体未嵌入的票）→ 先解包内嵌官方 XML（`rai_issuer_*.xml`）；没有 XML 再 `skill(office)` + `office_render` 渲染后读图。到此为止，没有第四条路。
      4. 字段齐了，下一轮把所有 `add --fields '<json>'` 内联一次发完，免写临时文件。
    - 读图前先判断票据类型（见下节“电子发票读图”）。
    - 回执只报关键信息：“第 3 张：中国电信，¥108.93，普通发票。”每张票必须发一句进度回执，禁止静默连续调用。
@@ -60,10 +60,11 @@ python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py <命令> [�
    - 页数（缺省用 pdfinfo 自动算）与原借款。
    一条消息一个决策点，用户一条回复全部解决；之后用 `update` 逐项落账。不要收票过程中逐项反问。
 
+
 ## 电子发票读图
 
 - 带文本层的 PDF（大部分增值税发票）：`text` 命令直接读，零渲染、零 OCR。
-- **`text` 输出读不到「发票号码」「价税合计」= 字体没嵌入**（12306 铁路电子客票等）：不要转 OCR。这类票 attach 了官方 XML（`rai_issuer-*.xml`），解包一次就能拿到发票号、日期、站点、车次、票价、税额——比 OCR 准且成本最低。
+- **`text` 输出读不到「发票号码」「价税合计」= 字体没嵌入**（12306 铁路电子客票等）：不要转 OCR。这类票 attach 了官方 XML（`rai_issuer_*.xml`），解包一次就能拿到发票号、日期、站点、车次、票价、税额——比 OCR 准且成本最低。
 - 图片票直接 `read_image`。
 - 高铁票/行程单不是发票：V-Lens 对它们只出日期等零星字段，金额等字段让模型读图或问用户补。
 - `office_render` 只在 text 无文本层且没有内嵌 XML 时使用，使用前先 `skill(office)`。
