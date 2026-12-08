@@ -357,7 +357,10 @@ RUN --network=none expected="$(node -p 'require("/tmp/vh-toolchain.json").packag
 # Tool downloads that never change with the source go BEFORE the COPY layers:
 # a COPY whose content changed invalidates every later layer, and these two
 # downloads (GitLab CLI, apt packages) used to re-run on every gateway edit.
-# 下载进 cache 挂载并断点续传：网络抖动中断后，下次构建从断点继续，不重头下。
+# GitLab CLI for the enabled change-request provider; official pinned release.
+# gitlab.com 的 HTTP/2 在本网络下会被限速到几 KB/s 并中途断流（curl exit 18，
+# 一次耗时 15 分钟以上），所以强制 HTTP/1.1、包缓存在 BuildKit cache 里断点续传，
+# 并让低于 20 KB/s 的传输在 30 秒后断开重试；已有且摘要匹配的包直接复用。
 RUN --mount=type=cache,id=vh-glab,target=/var/cache/vh-download \
     set -eu; arch="$(dpkg --print-architecture)"; \
     case "$arch" in \
@@ -365,7 +368,12 @@ RUN --mount=type=cache,id=vh-glab,target=/var/cache/vh-download \
       arm64) digest=a529fd254824b0f3f8d2350080c9b46633b67ff3e2b11455836d7a680c498b09 ;; \
       *) exit 1 ;; esac; \
     archive="/var/cache/vh-download/glab_1.133.0_linux_${arch}.tar.gz"; \
-    curl -fL --retry 5 --retry-all-errors --retry-max-time 600 --connect-timeout 20 -C - -o "$archive" "https://gitlab.com/gitlab-org/cli/-/releases/v1.133.0/downloads/glab_1.133.0_linux_${arch}.tar.gz" || true; \
+    if [ ! -s "$archive" ] || ! echo "$digest  $archive" | sha256sum -c - >/dev/null 2>&1; then \
+      curl -fsSL --http1.1 --retry 12 --retry-all-errors --retry-delay 3 \
+        --connect-timeout 20 --speed-limit 20480 --speed-time 30 \
+        -C - -o "$archive" \
+        "https://gitlab.com/gitlab-org/cli/-/releases/v1.133.0/downloads/glab_1.133.0_linux_${arch}.tar.gz" || true; \
+    fi; \
     echo "$digest  $archive" | sha256sum -c -; \
     tar -xzf "$archive" -C /tmp bin/glab; \
     install -m 0755 /tmp/bin/glab /usr/local/bin/glab; \
