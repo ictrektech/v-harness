@@ -344,6 +344,22 @@ def _history_defaults() -> dict:
     return defaults
 
 
+def cmd_text(args) -> dict:
+    """One-call PDF text-layer probe: agents parse clean text directly when it
+    carries the invoice fields, instead of rendering and reading an image."""
+    source = Path(args.file).expanduser()
+    if not source.is_file():
+        raise WorkflowError("file-not-found", f"找不到文件：{source}")
+    if source.suffix.lower() != ".pdf":
+        raise WorkflowError("not-pdf", "text 只用于 PDF；图片票直接 read_image")
+    try:
+        result = subprocess.run(["pdftotext", "-layout", str(source), "-"], capture_output=True, text=True, timeout=30, check=False)
+    except FileNotFoundError as error:
+        raise WorkflowError("pdftotext-missing", "容器里没有 pdftotext；按 SKILL.md 走内嵌 XML 或 office_render") from error
+    text = (result.stdout or "").strip()
+    return {"ok": True, "file": source.name, "chars": len(text), "text": text[:4000]}
+
+
 def cmd_add(args) -> dict:
     source = Path(args.file).expanduser()
     if not source.is_file():
@@ -357,6 +373,8 @@ def cmd_add(args) -> dict:
                 return {"ok": True, "app": manifest["id"], "material": material["id"], "duplicate": True}
         if args.fields_file:
             fields = json.loads(Path(args.fields_file).read_text(encoding="utf-8"))
+        elif args.fields:
+            fields = json.loads(args.fields)
         elif _recognition() == "local":
             fields = _recognise_with_retry(source)
         else:
@@ -524,6 +542,7 @@ def main(argv: list[str] | None = None) -> int:
     add.add_argument("file")
     add.add_argument("--app")
     add.add_argument("--fields-file")
+    add.add_argument("--fields", help="字段 JSON 内联，免落盘")
     add.add_argument("--kind", default="invoice", choices=["invoice", "attachment"])
     add.add_argument("--message-id")
     add.set_defaults(handler=cmd_add)
@@ -541,6 +560,10 @@ def main(argv: list[str] | None = None) -> int:
 
     subjects = sub.add_parser("subjects", help="打印模板允许的报销科目清单")
     subjects.set_defaults(handler=cmd_subjects)
+
+    text = sub.add_parser("text", help="一次探测 PDF 文本层：有文本直接解析，无文本走内嵌 XML 或渲染")
+    text.add_argument("file")
+    text.set_defaults(handler=cmd_text)
 
     show = sub.add_parser("show")
     show.add_argument("--app")
