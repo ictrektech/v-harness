@@ -77,6 +77,8 @@ pnpm dsh web
 
 面向 agent：请遵循 [AGENTS.md](AGENTS.md)。
 
+VOS 镜像内置仓库锁定的 pnpm 版本。构建时会验证网关和非 root 用户均能离线运行 pnpm。镜像也为内置的 DSH-IM 5.10.0 应用了 Cordis 兼容性修复。
+
 ## 引用
 
 ```bibtex
