@@ -35,6 +35,7 @@ import type { ModelsOperations } from './operations.ts'
 import type { SettingsSchemaOperations } from './schema-operations.ts'
 import { ProviderEditor, type ProviderEditorProps } from './ProviderEditor.tsx'
 import type { en } from './locales.ts'
+import { OcrModelsCard } from './OcrModelsCard.tsx'
 import { SchedulerSection, type SchedulerController } from './SchedulerSection.tsx'
 import styles from './ModelsSection.module.css'
 
@@ -727,6 +728,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
             )
             : null}
       </div>
+      <OcrModelsCard t={t} />
       {renderSlot('settings.models.footer', {})}
       <Modal
         open={deleteTarget !== undefined}

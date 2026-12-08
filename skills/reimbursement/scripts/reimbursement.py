@@ -1,0 +1,549 @@
+#!/usr/bin/env python3
+"""Reimbursement workflow: materials, recognised fields, form rows, one xlsx.
+
+Recognition choice belongs to the user's setting, not to this script: ``local``
+asks V-Lens for the fields, ``cloud`` expects the Session model to supply them.
+Failures are reported back to the caller; this script never escalates or falls
+back on its own.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import hashlib
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import urllib.parse
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover
+    fcntl = None
+
+SKILL_ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path.cwd() / "reimbursements"
+TEMPLATE = SKILL_ROOT / "assets" / "费用报销单模板一.xlsx"
+SOCKET_PATH = Path(os.environ.get("VH_VLENS_SOCK") or (Path.home() / ".dsh" / "v-lens.sock"))
+ENDPOINT = "/api/invoices/extract"
+CONFIG_PATH = Path(os.environ.get("DSH_HOME") or (Path.home() / ".dsh")) / "reimbursement.json"
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fill_form  # noqa: E402
+
+
+class WorkflowError(Exception):
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+def _now() -> str:
+    return dt.datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def _slug(value: str) -> str:
+    cleaned = re.sub(r"[^\w\u4e00-\u9fff-]+", "-", value.strip()).strip("-")
+    return cleaned[:24] or "user"
+
+
+def _sanitize(name: str) -> str:
+    cleaned = re.sub(r"[\x00-\x1f/\\]", "_", Path(name).name)
+    return cleaned[:160] or "file"
+
+
+def _atomic(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle, temp = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as stream:
+            stream.write(text)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp, path)
+    finally:
+        if os.path.exists(temp):
+            os.unlink(temp)
+
+
+def _config() -> dict:
+    try:
+        value = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+        return value if isinstance(value, dict) else {}
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+
+
+def _recognition() -> str:
+    value = str(_config().get("recognition") or "cloud").strip().lower()
+    return value if value in {"local", "cloud"} else "cloud"
+
+
+def _model() -> str:
+    value = str(_config().get("model") or "auto").strip()
+    return value or "auto"
+
+
+class _Lock:
+    def __init__(self, app_dir: Path) -> None:
+        self.path = app_dir / ".lock"
+        self.handle = None
+
+    def __enter__(self):
+        if fcntl is not None:
+            self.handle = open(self.path, "a+", encoding="utf-8")  # noqa: SIM115
+            fcntl.flock(self.handle.fileno(), fcntl.LOCK_EX)
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        if self.handle is not None:
+            fcntl.flock(self.handle.fileno(), fcntl.LOCK_UN)
+            self.handle.close()
+
+
+def _apps() -> list[Path]:
+    if not ROOT.exists():
+        return []
+    return sorted(
+        (path for path in ROOT.iterdir() if path.is_dir() and (path / "manifest.json").exists()),
+        key=lambda path: path.stat().st_mtime,
+        reverse=True,
+    )
+
+
+def _resolve_app(explicit: str | None) -> Path:
+    if explicit:
+        app_dir = ROOT / explicit
+        if not (app_dir / "manifest.json").exists():
+            raise WorkflowError("app-not-found", f"找不到报销申请：{explicit}")
+        return app_dir
+    apps = _apps()
+    if not apps:
+        raise WorkflowError("no-app", "还没有报销申请，先 init")
+    return apps[0]
+
+
+def _load(app_dir: Path) -> dict:
+    return json.loads((app_dir / "manifest.json").read_text(encoding="utf-8"))
+
+
+def _save(app_dir: Path, manifest: dict) -> None:
+    manifest["updated_at"] = _now()
+    _atomic(app_dir / "manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _money(value) -> str:
+    try:
+        return str(Decimal(str(value or "0").replace(",", "")).quantize(Decimal("0.01")))
+    except (InvalidOperation, ValueError) as exc:
+        raise WorkflowError("invalid-amount", f"金额无效：{value!r}") from exc
+
+
+def _date(value) -> str:
+    text = str(value or "").strip()
+    for pattern in ("%Y-%m-%d", "%Y.%m.%d", "%Y/%m/%d", "%Y年%m月%d日"):
+        try:
+            date = dt.datetime.strptime(text, pattern).date()
+            return f"{date.year}.{date.month}.{date.day}"
+        except ValueError:
+            continue
+    return text
+
+
+def _summary(fields: dict) -> str:
+    item = re.sub(r"\*[^*\n]+\*", "", str(fields.get("item_name") or "")).strip()
+    return re.sub(r"\s+", " ", item)[:80]
+
+
+def _row(fields: dict, applicant: str) -> dict:
+    special = str(fields.get("invoice_type") or "").strip() in {"专用发票", "增值税专用发票"}
+    amount = _money(fields.get("total_with_tax") or fields.get("amount"))
+    return {
+        "date": _date(fields.get("issue_date")) or dt.date.today().strftime("%Y.%m.%d"),
+        "applicant": applicant,
+        "summary": _summary(fields),
+        "amount": amount,
+        "tax": _money(fields.get("tax_amount")) if special else "0.00",
+        "subject": "",
+        "project": "",
+        "special_invoice": special,
+        "is_red": bool(fields.get("is_red")) or amount.startswith("-"),
+    }
+
+
+def _recognise(path: Path) -> dict:
+    if not SOCKET_PATH.exists():
+        raise WorkflowError("v-lens-unavailable", "本地识别端点不可用，请检查 V-Lens 或改用云端模型")
+    boundary = "----vh" + hashlib.sha256(os.urandom(16)).hexdigest()[:16]
+    media = "application/pdf" if path.suffix.lower() == ".pdf" else "image/jpeg"
+    body = b"".join(
+        [
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{urllib.parse.quote(path.name)}\"\r\n"
+            f"Content-Type: {media}\r\n\r\n".encode(),
+            path.read_bytes(),
+            f"\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\n{_model()}\r\n".encode(),
+            f"--{boundary}--\r\n".encode(),
+        ]
+    )
+    request = (
+        f"POST {ENDPOINT} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n"
+        f"Content-Type: multipart/form-data; boundary={boundary}\r\n"
+        f"Content-Length: {len(body)}\r\n\r\n"
+    ).encode() + body
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+        client.settimeout(180)
+        client.connect(str(SOCKET_PATH))
+        client.sendall(request)
+        chunks = []
+        while True:
+            chunk = client.recv(65536)
+            if not chunk:
+                break
+            chunks.append(chunk)
+    head, _, payload = b"".join(chunks).partition(b"\r\n\r\n")
+    status = int(head.split(b" ")[1]) if b" " in head else 0
+    try:
+        data = json.loads(payload.decode("utf-8"))
+    except json.JSONDecodeError as exc:
+        raise WorkflowError("v-lens-invalid", f"V-Lens 返回了非 JSON 响应（HTTP {status}）") from exc
+    if status != 200:
+        raise WorkflowError("v-lens-failed", str(data.get("detail") or f"V-Lens HTTP {status}"))
+    return data.get("invoice") or {}
+
+
+MANDATORY_FIELDS: tuple[str, ...] = ("invoice_number", "issue_date", "total_with_tax")
+
+
+def _missing_mandatory(fields: dict) -> list[str]:
+    """Required fields this read did not produce."""
+    return [name for name in MANDATORY_FIELDS if not str(fields.get(name) or "").strip()]
+
+
+def _recognise_with_retry(path: Path) -> dict:
+    """Recognise one invoice, retrying once when the header is unreadable.
+
+    A local read sometimes drops the invoice number and date.  Writing the row
+    anyway would fill the form with today's date, which is a wrong document
+    rather than a failed one, so one retry is spent before reporting it.
+    """
+    fields = _recognise(path)
+    missing = _missing_mandatory(fields)
+    if not missing:
+        return fields
+    fields = _recognise(path)
+    missing = _missing_mandatory(fields)
+    if missing:
+        raise WorkflowError(
+            "v-lens-unrecognized",
+            f"{path.name}：本地识别未取到 {'、'.join(missing)}，请确认票面清晰或改用云端识别",
+        )
+    return fields
+
+
+def _pages(path: Path) -> int:
+    if path.suffix.lower() == ".pdf":
+        try:
+            result = subprocess.run(["pdfinfo", str(path)], capture_output=True, text=True, timeout=10, check=False)
+            match = re.search(r"^Pages:\s+(\d+)$", result.stdout, re.MULTILINE)
+            if match:
+                return max(1, int(match.group(1)))
+        except (FileNotFoundError, subprocess.SubprocessError):
+            pass
+    return 1
+
+
+def cmd_init(args) -> dict:
+    applicant = (args.applicant or "").strip()
+    if not applicant:
+        raise WorkflowError("missing-applicant", "缺少报销人")
+    config = _config()
+    department = (args.department or "").strip() or str(config.get("department") or "").strip()
+    category = (args.category or "").strip() or str(config.get("category") or "").strip()
+    history = _history_defaults()
+    if not department:
+        department = history["department"]
+    if not category:
+        category = history["category"]
+    pending = [key for key, value in (("department", department), ("category", category)) if not value]
+    app_id = f"{dt.date.today():%Y%m%d}-{_slug(applicant)}-{hashlib.sha256(os.urandom(8)).hexdigest()[:6]}"
+    app_dir = ROOT / app_id
+    if app_dir.exists():
+        raise WorkflowError("app-exists", f"报销申请已存在：{app_id}")
+    (app_dir / "materials").mkdir(parents=True)
+    (app_dir / "out").mkdir(parents=True)
+    manifest = {
+        "id": app_id,
+        "created_at": _now(),
+        "updated_at": _now(),
+        "status": "collecting",
+        "applicant": applicant,
+        "department": (args.department or "").strip(),
+        "category": (args.category or "").strip(),
+        "materials": [],
+        "form": {
+            "department": department or None,
+            "category": category or None,
+            "pending": pending,
+            "applicant": applicant,
+            "filler": (args.filler or applicant).strip(),
+            "fill_date": dt.date.today().isoformat(),
+            "pages": None,
+            "loan": "0.00",
+            "rows": [],
+        },
+        "exports": [],
+    }
+    _save(app_dir, manifest)
+    return {
+        "ok": True,
+        "app": app_id,
+        "recognition": _recognition(),
+        "department": department or None,
+        "category": category or None,
+        "pending": pending,
+    }
+
+
+def _history_defaults() -> dict:
+    """Department/category from the most recent reimbursement, so repeat
+    filers inherit their last used values."""
+    defaults = {"department": "", "category": ""}
+    for app_dir in _apps():
+        try:
+            form = _load(app_dir).get("form") or {}
+        except (json.JSONDecodeError, OSError, KeyError):
+            continue
+        for key in defaults:
+            if not defaults[key]:
+                defaults[key] = str(form.get(key) or "").strip()
+        if all(defaults.values()):
+            break
+    return defaults
+
+
+def cmd_add(args) -> dict:
+    source = Path(args.file).expanduser()
+    if not source.is_file():
+        raise WorkflowError("file-not-found", f"找不到文件：{source}")
+    app_dir = _resolve_app(args.app)
+    with _Lock(app_dir):
+        manifest = _load(app_dir)
+        sha = _sha256(source)
+        for material in manifest["materials"]:
+            if material["sha256"] == sha or (args.message_id and material.get("message_id") == args.message_id):
+                return {"ok": True, "app": manifest["id"], "material": material["id"], "duplicate": True}
+        if args.fields_file:
+            fields = json.loads(Path(args.fields_file).read_text(encoding="utf-8"))
+        elif _recognition() == "local":
+            fields = _recognise_with_retry(source)
+        else:
+            raise WorkflowError("cloud-fields-required", "当前是云端识别：先读图，把字段 JSON 用 --fields-file 传入")
+        material_id = f"m{len(manifest['materials']) + 1}"
+        stored = app_dir / "materials" / f"{sha[:16]}_{_sanitize(source.name)}"
+        shutil.copyfile(source, stored)
+        material = {
+            "id": material_id,
+            "file": str(stored.relative_to(app_dir)),
+            "sha256": sha,
+            "message_id": args.message_id,
+            "kind": args.kind,
+            "fields": fields,
+        }
+        manifest["materials"].append(material)
+        if args.kind == "invoice":
+            manifest["form"]["rows"].append(_row(fields, manifest["form"]["applicant"]))
+        manifest["status"] = "needs_review"
+        _save(app_dir, manifest)
+        return {"ok": True, "app": manifest["id"], "material": material_id, "rows": len(manifest["form"]["rows"])}
+
+
+def cmd_update(args) -> dict:
+    app_dir = _resolve_app(args.app)
+    with _Lock(app_dir):
+        manifest = _load(app_dir)
+        form = manifest["form"]
+        for item in args.header or []:
+            key, _, value = item.partition("=")
+            if key not in {"department", "category", "applicant", "filler", "fill_date", "pages", "loan"}:
+                raise WorkflowError("unknown-field", f"不支持的表头字段：{key}")
+            form[key] = value or None
+            if key in {"department", "category"} and value.strip():
+                form["pending"] = [item for item in form.get("pending", []) if item != key]
+        if args.row is not None:
+            index = args.row - 1
+            if index < 0 or index >= len(form["rows"]):
+                raise WorkflowError("row-out-of-range", f"没有第 {args.row} 行")
+            for item in args.field or []:
+                key, _, value = item.partition("=")
+                if key not in form["rows"][index]:
+                    raise WorkflowError("unknown-field", f"不支持的明细字段：{key}")
+                form["rows"][index][key] = value
+        for raw in args.remove_row or []:
+            index = raw - 1
+            if index < 0 or index >= len(form["rows"]):
+                raise WorkflowError("row-out-of-range", f"没有第 {raw} 行")
+            del form["rows"][index]
+        _save(app_dir, manifest)
+        return {"ok": True, "app": manifest["id"], "form": form}
+
+
+def cmd_list(args) -> dict:
+    items = []
+    for app_dir in _apps():
+        manifest = _load(app_dir)
+        items.append(
+            {
+                "id": manifest["id"],
+                "status": manifest.get("status"),
+                "applicant": manifest.get("applicant"),
+                "category": manifest.get("category"),
+                "rows": len(manifest["form"]["rows"]),
+                "updated_at": manifest.get("updated_at"),
+            }
+        )
+    return {"ok": True, "items": items}
+
+
+def cmd_show(args) -> dict:
+    return {"ok": True, "manifest": _load(_resolve_app(args.app))}
+
+
+def cmd_fill(args) -> dict:
+    app_dir = _resolve_app(args.app)
+    with _Lock(app_dir):
+        manifest = _load(app_dir)
+        form = manifest["form"]
+        if not form["rows"]:
+            raise WorkflowError("no-rows", "还没有明细行")
+        if not form.get("category"):
+            raise WorkflowError("missing-category", "还没有确认类别（init 时记在 pending 里，先向用户合并确认）")
+        pages = form.get("pages") or sum(_pages(app_dir / material["file"]) for material in manifest["materials"])
+        payload = {
+            "department": form.get("department") or manifest.get("department") or "",
+            "category": form.get("category") or "",
+            "applicant": form.get("applicant") or manifest.get("applicant") or "",
+            "filler": form.get("filler") or form.get("applicant") or "",
+            "fill_date": form.get("fill_date") or dt.date.today().isoformat(),
+            "pages": pages,
+            "loan": form.get("loan") or "0.00",
+            "rows": form["rows"],
+        }
+        input_path = app_dir / "input.json"
+        _atomic(input_path, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
+        output = app_dir / "out" / f"{_sanitize(payload['applicant'])}_{_sanitize(payload['category'])}_{dt.date.today():%Y%m%d}_费用报销单.xlsx"
+        if output.exists():
+            stem, suffix = output.stem, output.suffix
+            version = 2
+            while output.exists():
+                output = app_dir / "out" / f"{stem}_v{version}{suffix}"
+                version += 1
+        try:
+            receipt = fill_form.fill(input_path, output, TEMPLATE)
+        except fill_form.FormError as error:
+            raise WorkflowError(error.code, error.message) from error
+        manifest["status"] = "filled"
+        manifest["form"]["pages"] = pages
+        manifest["exports"].append({"path": str(output.relative_to(app_dir)), "created_at": _now(), "sha256": _sha256(output)})
+        _save(app_dir, manifest)
+        return {"ok": True, "app": manifest["id"], "path": str(output), "receipt": receipt}
+
+
+def cmd_config(args) -> dict:
+    current = _config()
+    if args.recognition:
+        value = args.recognition.lower()
+        if value not in {"local", "cloud"}:
+            raise WorkflowError("invalid-recognition", "recognition 只能是 local 或 cloud")
+        current["recognition"] = value
+    if args.model:
+        current["model"] = args.model.strip() or "auto"
+    for key in ("department", "category"):
+        value = getattr(args, key)
+        if value is not None:
+            current[key] = value.strip() or None
+    if any(getattr(args, key) is not None for key in ("recognition", "model", "department", "category")):
+        _atomic(CONFIG_PATH, json.dumps(current, ensure_ascii=False) + "\n")
+    return {
+        "ok": True,
+        "recognition": _recognition(),
+        "model": _model(),
+        "department": current.get("department"),
+        "category": current.get("category"),
+        "path": str(CONFIG_PATH),
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser()
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    config = sub.add_parser("config")
+    config.add_argument("--recognition", choices=["local", "cloud"])
+    config.add_argument("--model")
+    config.add_argument("--department", help="默认报销部门；空字符串清除")
+    config.add_argument("--category", help="默认类别；空字符串清除")
+    config.set_defaults(handler=cmd_config)
+
+    init = sub.add_parser("init")
+    init.add_argument("--applicant", required=True)
+    init.add_argument("--department")
+    init.add_argument("--category")
+    init.add_argument("--filler")
+    init.set_defaults(handler=cmd_init)
+
+    add = sub.add_parser("add")
+    add.add_argument("file")
+    add.add_argument("--app")
+    add.add_argument("--fields-file")
+    add.add_argument("--kind", default="invoice", choices=["invoice", "attachment"])
+    add.add_argument("--message-id")
+    add.set_defaults(handler=cmd_add)
+
+    update = sub.add_parser("update")
+    update.add_argument("--app")
+    update.add_argument("--header", action="append")
+    update.add_argument("--row", type=int)
+    update.add_argument("--field", action="append")
+    update.add_argument("--remove-row", type=int, action="append")
+    update.set_defaults(handler=cmd_update)
+
+    listing = sub.add_parser("list")
+    listing.set_defaults(handler=cmd_list)
+
+    show = sub.add_parser("show")
+    show.add_argument("--app")
+    show.set_defaults(handler=cmd_show)
+
+    fill = sub.add_parser("fill")
+    fill.add_argument("--app")
+    fill.set_defaults(handler=cmd_fill)
+
+    args = parser.parse_args(argv)
+    try:
+        result = args.handler(args)
+    except WorkflowError as error:
+        print(json.dumps({"ok": False, "code": error.code, "errors": [error.message]}, ensure_ascii=False))
+        return 2
+    print(json.dumps(result, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

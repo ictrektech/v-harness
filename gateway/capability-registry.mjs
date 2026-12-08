@@ -48,6 +48,7 @@ const MAX_CONTRACT_BYTES = 64 * 1024;
 export const CAPABILITIES = [
   { name: 'voffice', socket: 'voffice.sock', egress: true, delegable: true },
   { name: 'album', socket: 'album.sock', egress: true, delegable: true },
+  { name: 'v-lens', socket: 'v-lens.sock', egress: true, delegable: true },
   { name: 'photocraft', socket: 'photocraft.sock', egress: true, delegable: true },
   { name: 'v-scheduler', socket: 'v-scheduler.sock', egress: true, delegable: false },
   { name: 'image-studio', socket: 'image-studio.sock', egress: true, delegable: true },

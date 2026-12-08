@@ -65,8 +65,13 @@ test('declared endpoints are authoritative; chat, responses, messages and comple
     { qualified: 'unknown' },
     { qualified: 'upstream-unknown', kind: 'unknown', upstream_id: 'ictrek' },
     { qualified: 'upstream-embedding', kind: 'embedding', upstream_id: 'ml-server' },
+    { qualified: 'ocr-only', kind: 'chat', endpoints: ['ocr'], capabilities: ['ocr', 'vision'] },
+    { qualified: 'ocr-chat', kind: 'chat', endpoints: ['chat/completions'], capabilities: ['chat', 'vision'] },
+    { qualified: 'tts', kind: 'tts', capabilities: ['chat'] },
+    { qualified: 'v-lens-upstream', kind: 'chat', endpoints: ['chat/completions'], upstream_name: 'v-lens-ocr' },
+    { qualified: 'ocr-cap', kind: 'chat', endpoints: ['chat/completions'], capabilities: ['chat', 'ocr'] },
   ] });
-  assert.deepEqual(models.map(row => row.id), ['a', 'b', 'c', 'd', 'e', 'kind-chat', 'upstream-unknown']);
+  assert.deepEqual(models.map(row => row.id), ['a', 'b', 'c', 'd', 'e', 'kind-chat', 'upstream-unknown', 'ocr-chat']);
   assert.equal(models[3].api, 'text-completions');
   assert.throws(() => schedulerModels({ data: [] }), /Invalid/);
 });

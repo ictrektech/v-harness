@@ -20,11 +20,11 @@
  */
 
 import { createHash } from 'node:crypto';
-import { open, readFile, unlink } from 'node:fs/promises';
+import { chmod, chown, mkdir, open, readFile, unlink, writeFile } from 'node:fs/promises';
 import { createServer, request as httpRequest } from 'node:http';
 import { openMotionHeaders } from './openmotion-service.mjs';
 import { connect } from 'node:net';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { brotliDecompressSync, gunzipSync, inflateRawSync, inflateSync } from 'node:zlib';
 
 import { IdentityGate, mayServe } from './identity-gate.mjs';
@@ -86,6 +86,13 @@ import {
   forgetAlbumCapability,
   handleAlbumEgress,
 } from './album.mjs';
+import {
+  closeVlensCapabilities,
+  ensureVlensCapability,
+  fetchOcrModels,
+  forgetVlensCapability,
+  handleVlensEgress,
+} from './v-lens.mjs';
 import {
   closeSchedulerAdminCapabilities,
   ensureSchedulerAdminCapability,
@@ -281,6 +288,7 @@ function egressTenant(contract) {
 const EGRESS_HANDLERS = {
   voffice: handleOfficeEgress,
   album: handleAlbumEgress,
+  'v-lens': handleVlensEgress,
   photocraft: handlePhotocraft,
   'image-studio': handleImageStudioEgress,
   'v-scheduler': handleSchedulerAdminEgress,
@@ -1729,6 +1737,77 @@ async function handleControl(req, res, url) {
     return;
   }
 
+  // Invoice-recognition settings: one switch plus one OCR model. This is
+  // deliberately separate from the Session model catalog, so choosing a local
+  // OCR engine never changes which model runs the conversation.
+  if (url.pathname === '/__vh/reimbursement/ocr') {
+    const record = await requireUser(req, res);
+    if (!record) return;
+    const home = userPaths(STATE_ROOT, record.account ?? record.linuxName).home;
+    const path = join(home, '.dsh', 'reimbursement.json');
+    let stored = { recognition: 'cloud', model: 'auto' };
+    try {
+      const parsed = JSON.parse(await readFile(path, 'utf8'));
+      if (parsed !== null && typeof parsed === 'object') {
+        stored = {
+          recognition: parsed.recognition === 'cloud' ? 'cloud' : 'local',
+          model: typeof parsed.model === 'string' && parsed.model !== '' ? parsed.model : 'auto',
+        };
+      }
+    } catch (error) {
+      if (error?.code !== 'ENOENT') console.error('reimbursement config unreadable:', error?.message ?? error);
+    }
+    if (req.method === 'GET') {
+      let models = [{ id: 'auto', name: '自动选择', role: 'auto', ready: true }];
+      let available = true;
+      try {
+        const payload = await fetchOcrModels(record.namespace);
+        if (Array.isArray(payload?.models) && payload.models.length > 0) models = payload.models;
+      } catch (error) {
+        available = false;
+        console.warn(`reimbursement OCR model list unavailable (${record.namespace}):`, error?.message ?? error);
+      }
+      json(res, 200, {
+        enabled: stored.recognition !== 'cloud',
+        model: stored.model,
+        models,
+        available,
+      });
+      return;
+    }
+    if (req.method !== 'PUT') {
+      json(res, 405, { error: 'method-not-allowed' });
+      return;
+    }
+    if (req.headers['sec-fetch-site'] === 'cross-site') {
+      json(res, 403, { error: 'cross-site request rejected' });
+      return;
+    }
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (error) {
+      json(res, 400, { error: 'invalid-body', message: '请求体不是合法的 JSON 对象' });
+      return;
+    }
+    if (typeof body.enabled !== 'boolean'
+      || typeof body.model !== 'string' || body.model.length > 200
+      || /[\u0000-\u001f]/.test(body.model)) {
+      json(res, 400, { error: 'invalid-selection', message: 'enabled 必须是布尔值，model 必须是模型 ID' });
+      return;
+    }
+    const config = {
+      recognition: body.enabled ? 'local' : 'cloud',
+      model: body.model.trim() || 'auto',
+    };
+    await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+    await writeFile(path, `${JSON.stringify(config, undefined, 2)}\n`, { mode: 0o600 });
+    await chmod(path, 0o600);
+    if (record.uid !== undefined) await chown(path, record.uid, record.uid);
+    json(res, 200, { ok: true, enabled: body.enabled, model: config.model });
+    return;
+  }
+
   // One management action on one service: start/stop it, or reload its
   // connection. The page holds no VOS token, so the gateway signs the upstream
   // call with the session user's own; MCPHub decides whether that user may act
@@ -2153,6 +2232,7 @@ async function startCapabilities(record, control = {}) {
       voffice: ensureOfficeCapability,
       weknora: ensureWeknoraCapability,
       album: ensureAlbumCapability,
+      'v-lens': ensureVlensCapability,
       'image-studio': ensureImageStudioCapability,
       'v-scheduler': ensureSchedulerAdminCapability,
       photocraft: ensurePhotocraftCapability,
@@ -2165,6 +2245,7 @@ async function startCapabilities(record, control = {}) {
       voffice: forgetOfficeCapability,
       weknora: forgetWeknoraCapability,
       album: forgetAlbumCapability,
+      'v-lens': forgetVlensCapability,
       'image-studio': forgetImageStudioCapability,
       'v-scheduler': forgetSchedulerAdminCapability,
       photocraft: forgetPhotocraftCapability,
@@ -2187,6 +2268,7 @@ const forgetByCapability = {
   voffice: forgetOfficeCapability,
   weknora: forgetWeknoraCapability,
   album: forgetAlbumCapability,
+  'v-lens': forgetVlensCapability,
   'image-studio': forgetImageStudioCapability,
   'v-scheduler': forgetSchedulerAdminCapability,
   photocraft: forgetPhotocraftCapability,
@@ -3054,7 +3136,7 @@ function shutdown(signal) {
   server.close();
   void gatewayLockHandle.close().catch(() => {});
   const deadline = setTimeout(() => process.exit(1), 8_000);
-  void Promise.allSettled([stopAll(), closeOfficeCapabilities(), closeWeknoraCapabilities(), closeAlbumCapabilities(), closeImageStudioCapabilities(), closeSchedulerAdminCapabilities(), closePhotocraftCapabilities(), closeServicesCapabilities(), closeDockerCapabilities()]).finally(() => {
+  void Promise.allSettled([stopAll(), closeOfficeCapabilities(), closeWeknoraCapabilities(), closeAlbumCapabilities(), closeVlensCapabilities(), closeImageStudioCapabilities(), closeSchedulerAdminCapabilities(), closePhotocraftCapabilities(), closeServicesCapabilities(), closeDockerCapabilities()]).finally(() => {
     clearTimeout(deadline);
     process.exit(0);
   });

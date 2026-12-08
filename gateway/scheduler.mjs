@@ -40,12 +40,22 @@ export function restoreSchedulerKey(namespace, key) {
 
 const normalized = value => String(value).trim().toLowerCase().replace(/^\/?(?:v1\/)?/, '').replaceAll('-', '_');
 
+/** Model kinds that cannot serve a Session request. */
+const NON_CHAT_KINDS = new Set(['embedding', 'rerank', 'tts', 'asr', 'ocr', 'image_generation', 'video_structure', 'decision']);
+
 /** Select a supported wire API from declared endpoints, then capabilities. */
 export function schedulerModels(payload) {
   if (!payload || !Array.isArray(payload.models)) throw new Error('Invalid V-Scheduler model catalog');
   return payload.models.flatMap(row => {
     const endpoints = (row.endpoints ?? []).map(normalized);
     const capabilities = (row.capabilities ?? []).map(normalized);
+    const kind = normalized(row.kind);
+    // OCR, embedding, rerank, speech and media models belong to their own
+    // settings; the conversation model picker must not offer them.
+    if (NON_CHAT_KINDS.has(kind)) return [];
+    const upstream = `${row.upstream_id ?? ''} ${row.upstream_name ?? ''} ${row.upstream_source ?? ''}`.toLowerCase();
+    if (upstream.includes('v-lens') || upstream.includes('ocr')) return [];
+    if (capabilities.includes('ocr') || endpoints.includes('ocr')) return [];
     let api;
     if (endpoints.some(e => ['chat', 'chat/completions', 'chat_completions'].includes(e))) api = 'openai-completions';
     else if (endpoints.some(e => ['responses', 'response'].includes(e))) api = 'openai-responses';
