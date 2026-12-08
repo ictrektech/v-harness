@@ -124,11 +124,17 @@ def _resolve_app(explicit: str | None) -> Path:
     if explicit:
         app_dir = ROOT / explicit
         if not (app_dir / "manifest.json").exists():
-            raise WorkflowError("app-not-found", f"找不到报销申请：{explicit}")
+            raise WorkflowError(
+                "app-not-found",
+                f"找不到报销申请：{explicit}（注意：所有命令须在 ~/workspace 根目录执行，当前目录是 {Path.cwd()}）",
+            )
         return app_dir
     apps = _apps()
     if not apps:
-        raise WorkflowError("no-app", "还没有报销申请，先 init")
+        raise WorkflowError(
+            "no-app",
+            f"还没有报销申请，先 init（注意：命令须在 ~/workspace 根目录执行，当前目录是 {Path.cwd()}；换目录执行会看不到已有的申请，不要重复 init）",
+        )
     return apps[0]
 
 
@@ -490,6 +496,12 @@ def cmd_config(args) -> dict:
     }
 
 
+def cmd_subjects(args) -> dict:
+    """The subject list the template validates against, for agents that must
+    pick one without reading the workbook."""
+    return {"ok": True, "subjects": fill_form.subjects(TEMPLATE)}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="command", required=True)
@@ -526,6 +538,9 @@ def main(argv: list[str] | None = None) -> int:
 
     listing = sub.add_parser("list")
     listing.set_defaults(handler=cmd_list)
+
+    subjects = sub.add_parser("subjects", help="打印模板允许的报销科目清单")
+    subjects.set_defaults(handler=cmd_subjects)
 
     show = sub.add_parser("show")
     show.add_argument("--app")

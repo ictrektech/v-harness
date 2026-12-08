@@ -148,6 +148,7 @@ class WorkflowTests(unittest.TestCase):
         self.fields.write_text(
             json.dumps(
                 {
+                    "invoice_number": "26442000000123456789",
                     "invoice_type": "普通发票",
                     "issue_date": "2026-12-01",
                     "item_name": "*信息技术服务*宽带充值",

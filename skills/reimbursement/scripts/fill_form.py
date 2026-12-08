@@ -104,6 +104,12 @@ def _list_validation(ws, cell: str) -> list[str]:
     return []
 
 
+def subjects(template_path: Path = DEFAULT_TEMPLATE) -> list[str]:
+    """The subject list the template's detail rows validate against."""
+    workbook = openpyxl.load_workbook(template_path)
+    return _list_validation(workbook[SHEET], "K5")
+
+
 def _validate(payload: dict, ws) -> tuple[list[dict], dict, list[str]]:
     categories = _list_validation(ws, "M2")
     subjects = _list_validation(ws, "K5")
