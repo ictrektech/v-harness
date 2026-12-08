@@ -23,8 +23,9 @@ from xml.sax.saxutils import escape
 import openpyxl
 
 DEFAULT_TEMPLATE = Path(__file__).resolve().parent.parent / "assets" / "费用报销单模板一.xlsx"
-SHEET = "报销单模板一"
-HELP_SHEET = "报销单填写说明"
+# The template ships three sheets; the middle one is the form this skill fills
+# (the other two are a spare copy and a paste example).
+SHEET = "报销单模板一 (3)"
 MAX_ROWS = 20
 ROW_FIRST = 5
 ROW_LAST = 24
@@ -311,8 +312,8 @@ def _write_package(template_path: Path, out_path: Path, payload: dict, rows: lis
 def fill(input_path: Path, out_path: Path, template_path: Path = DEFAULT_TEMPLATE, check_only: bool = False) -> dict:
     payload = json.loads(input_path.read_text(encoding="utf-8"))
     workbook = openpyxl.load_workbook(template_path)
-    if SHEET not in workbook.sheetnames or HELP_SHEET not in workbook.sheetnames:
-        raise FormError("template-invalid", "模板工作表缺失")
+    if SHEET not in workbook.sheetnames:
+        raise FormError("template-invalid", "模板缺少工作表 " + SHEET)
     ws = workbook[SHEET]
     rows, totals, warnings = _validate(payload, ws)
     receipt = {

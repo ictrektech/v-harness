@@ -64,10 +64,10 @@ class FillTests(unittest.TestCase):
         workbook = openpyxl.load_workbook(TEMPLATE)
         self.assertEqual(
             workbook.sheetnames,
-            ["报销单填写说明", "报销单模板一", "报销单模板一 (3)", "合并粘贴示例"],
+            ["报销单模板一", "报销单模板一 (3)", "合并粘贴示例"],
         )
-        sheet = workbook["报销单模板一"]
-        self.assertEqual(sheet.print_area, "'报销单模板一'!$A$1:$M$34")
+        sheet = workbook["报销单模板一 (3)"]
+        self.assertEqual(sheet.print_area, "'报销单模板一 (3)'!$A$1:$M$34")
         self.assertEqual(sheet.page_setup.orientation, "landscape")
         self.assertEqual(sheet["I25"].value, "=SUM(I5:I24)")
         self.assertEqual(type(sheet["B28"].value).__name__, "ArrayFormula")
@@ -81,7 +81,7 @@ class FillTests(unittest.TestCase):
         )
         self.assertEqual(receipt["totals"]["amount"], "153.93")
         self.assertEqual(receipt["totals"]["pages_upper"], "贰拾")
-        sheet = openpyxl.load_workbook(output)["报销单模板一"]
+        sheet = openpyxl.load_workbook(output)["报销单模板一 (3)"]
         self.assertEqual(sheet["M1"].value, "软件开发部")
         self.assertEqual(sheet["M2"].value, "管理")
         self.assertIn("贰拾", sheet["L3"].value)
@@ -95,7 +95,7 @@ class FillTests(unittest.TestCase):
     def test_special_invoice_fills_tax_only(self):
         receipt, output = self.run_fill(payload(rows=[row(amount="113", tax="13", special_invoice=True)]))
         self.assertEqual(receipt["totals"]["tax"], "13.00")
-        self.assertEqual(openpyxl.load_workbook(output)["报销单模板一"]["J5"].value, 13.0)
+        self.assertEqual(openpyxl.load_workbook(output)["报销单模板一 (3)"]["J5"].value, 13.0)
 
     def test_saved_file_keeps_none_fill_for_voffice(self):
         # openpyxl drops patternType="none" from the shared fill; LibreOffice
@@ -116,7 +116,7 @@ class FillTests(unittest.TestCase):
             changed = {name for name in template.namelist() if template.read(name) != saved.read(name)}
         self.assertEqual(
             changed,
-            {"xl/workbook.xml", "xl/worksheets/sheet2.xml"},
+            {"xl/worksheets/sheet3.xml"},
         )
 
     def test_rejects_invalid_rows(self):
@@ -230,7 +230,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(manifest["status"], "filled")
         exported = self.root / manifest["id"] / manifest["exports"][0]["path"]
         self.assertTrue(exported.is_file())
-        self.assertEqual(openpyxl.load_workbook(exported)["报销单模板一"]["K5"].value, "办公费")
+        self.assertEqual(openpyxl.load_workbook(exported)["报销单模板一 (3)"]["K5"].value, "办公费")
 
     def test_cloud_mode_requires_fields(self):
         reimbursement.main(["init", "--applicant", "张三", "--category", "管理"])
