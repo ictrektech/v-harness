@@ -61,14 +61,6 @@ python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py <命令> [�
    - 页数（缺省用 pdfinfo 自动算）与原借款。
    一条消息一个决策点，用户一条回复全部解决；之后用 `update` 逐项落账。不要收票过程中逐项反问。
 
-
-## 电子发票读图
-
-- 带文本层的 PDF（大部分增值税发票）：`text` 命令直接读，零渲染、零 OCR。
-- **`text` 输出读不到「发票号码」「价税合计」= 字体没嵌入**（12306 铁路电子客票等）：不要转 OCR。这类票 attach 了官方 XML（`rai_issuer_*.xml`），解包一次就能拿到发票号、日期、站点、车次、票价、税额——比 OCR 准且成本最低。
-- 图片票直接 `read_image`。
-- 高铁票/行程单不是发票：V-Lens 对它们只出日期等零星字段，金额等字段让模型读图或问用户补。
-- `office_render` 只在 text 无文本层且没有内嵌 XML 时使用，使用前先 `skill(office)`。
 4. `fill`：有错误就逐条告诉用户；成功把 xlsx 交给用户。
 5. 交付：`present` 文件；再上传 V-Office 取在线编辑链接：
    ```bash
@@ -77,6 +69,16 @@ python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py <命令> [�
    ```
    把返回的 `url` 原样给用户；说明审批/签字区留空、A4 横向打印。
 6. 用户改数据时用 `update` 后重新 `fill`，不要手改已生成的 xlsx。
+
+
+
+## 电子发票读图
+
+- 带文本层的 PDF（大部分增值税发票）：`text` 命令直接读，零渲染、零 OCR。
+- **`text` 输出读不到「发票号码」「价税合计」= 字体没嵌入**（12306 铁路电子客票等）：不要转 OCR。这类票 attach 了官方 XML（`rai_issuer_*.xml`），解包一次就能拿到发票号、日期、站点、车次、票价、税额——比 OCR 准且成本最低。
+- 图片票直接 `read_image`。
+- 高铁票/行程单不是发票：V-Lens 对它们只出日期等零星字段，金额等字段让模型读图或问用户补。
+- `office_render` 只在 text 无文本层且没有内嵌 XML 时使用，使用前先 `skill(office)`。
 
 ## 云端字段 JSON
 
@@ -128,7 +130,8 @@ python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py <命令> [�
 
 - `v-lens-unavailable`：本地识别端点不可用，告诉用户检查 V-Lens 或改用云端开关。**开关归用户：agent 禁止自行 `config --recognition` 切换**。
 - `v-lens-unrecognized`：CLI 已自动重读一次（共两次调用）仍缺发票号/开票日期/价税合计，**不要入库、不要用今天兜底**；说清是哪张票、缺哪几项，让用户决定重拍或改云端识别。
-- `cloud-fields-required`：云端模式下没给字段 JSON，先读图再传。
+- `cloud-fields-required`：云端模式下没给字段 JSON，先读图/取字段，用 `--fields '<json>'` 或 `--fields-file` 传入。
+- `duplicate-in-other-app`：同一文件已收进另一笔申请；核对是否重复报销，确要重收再处理那笔。
 - `no-app` / `app-not-found`：多半是执行目录不对——CLI 会带当前目录提示；回 `~/workspace` 根目录重跑，不要重新 init。
 - `invalid-subject`：科目不在模板列表，给候选让用户选。
 - `too-many-rows`：超过 20 行，先拆单。

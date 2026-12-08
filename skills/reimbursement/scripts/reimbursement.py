@@ -393,9 +393,23 @@ def cmd_add(args) -> dict:
     if not source.is_file():
         raise WorkflowError("file-not-found", f"找不到文件：{source}")
     app_dir = _resolve_app(args.app)
+    sha = _sha256(source)
+    # 同一份票可能已收进另一笔申请；跨单拦截，避免重复报销。
+    for other in sorted(ROOT.glob("*/manifest.json")):
+        if other.parent == app_dir:
+            continue
+        try:
+            other_manifest = json.loads(other.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            continue
+        for material in other_manifest.get("materials") or []:
+            if material.get("sha256") == sha:
+                raise WorkflowError(
+                    "duplicate-in-other-app",
+                    f"该文件已收进申请 {other.parent.name}（材料 {material.get('id')}）；重复发票需要拆单时先核对面额，确认无误再继续",
+                )
     with _Lock(app_dir):
         manifest = _load(app_dir)
-        sha = _sha256(source)
         for material in manifest["materials"]:
             if material["sha256"] == sha or (args.message_id and material.get("message_id") == args.message_id):
                 return {"ok": True, "app": manifest["id"], "material": material["id"], "duplicate": True}
@@ -410,7 +424,7 @@ def cmd_add(args) -> dict:
         elif _recognition() == "local":
             fields = _recognise_with_retry(source)
         else:
-            raise WorkflowError("cloud-fields-required", "当前是云端识别：先读图，把字段 JSON 用 --fields-file 传入")
+            raise WorkflowError("cloud-fields-required", "当前是云端识别：先读图/取字段，把字段 JSON 用 --fields '<json>' 或 --fields-file <文件> 传入")
         material_id = f"m{len(manifest['materials']) + 1}"
         stored = app_dir / "materials" / f"{sha[:16]}_{_sanitize(source.name)}"
         shutil.copyfile(source, stored)
