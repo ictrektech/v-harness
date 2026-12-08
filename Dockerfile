@@ -357,16 +357,19 @@ RUN --network=none expected="$(node -p 'require("/tmp/vh-toolchain.json").packag
 # Tool downloads that never change with the source go BEFORE the COPY layers:
 # a COPY whose content changed invalidates every later layer, and these two
 # downloads (GitLab CLI, apt packages) used to re-run on every gateway edit.
-RUN set -eu; arch="$(dpkg --print-architecture)"; \
+# 下载进 cache 挂载并断点续传：网络抖动中断后，下次构建从断点继续，不重头下。
+RUN --mount=type=cache,id=vh-glab,target=/var/cache/vh-download \
+    set -eu; arch="$(dpkg --print-architecture)"; \
     case "$arch" in \
       amd64) digest=b17f858b8d700f1607f8ec02fe092a455da6a8dd18dac3eb6ccb09db1befd4bf ;; \
       arm64) digest=a529fd254824b0f3f8d2350080c9b46633b67ff3e2b11455836d7a680c498b09 ;; \
       *) exit 1 ;; esac; \
-    curl -fL --retry 5 --retry-all-errors --retry-max-time 300 --connect-timeout 20 "https://gitlab.com/gitlab-org/cli/-/releases/v1.133.0/downloads/glab_1.133.0_linux_${arch}.tar.gz" -o /tmp/glab.tar.gz; \
-    echo "$digest  /tmp/glab.tar.gz" | sha256sum -c -; \
-    tar -xzf /tmp/glab.tar.gz -C /tmp bin/glab; \
+    archive="/var/cache/vh-download/glab_1.133.0_linux_${arch}.tar.gz"; \
+    curl -fL --retry 5 --retry-all-errors --retry-max-time 600 --connect-timeout 20 -C - -o "$archive" "https://gitlab.com/gitlab-org/cli/-/releases/v1.133.0/downloads/glab_1.133.0_linux_${arch}.tar.gz" || true; \
+    echo "$digest  $archive" | sha256sum -c -; \
+    tar -xzf "$archive" -C /tmp bin/glab; \
     install -m 0755 /tmp/bin/glab /usr/local/bin/glab; \
-    rm -rf /tmp/glab.tar.gz /tmp/bin
+    rm -rf /tmp/bin
 
 COPY gateway/ /opt/v-harness/gateway/
 COPY gateway/vos.patch.yml /usr/local/share/v-harness/vos.patch.yml
