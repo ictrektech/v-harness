@@ -64,7 +64,7 @@ class FillTests(unittest.TestCase):
         workbook = openpyxl.load_workbook(TEMPLATE)
         self.assertEqual(
             workbook.sheetnames,
-            ["报销单模板一", "报销单模板一 (3)", "合并粘贴示例"],
+            ["报销单模板一 (3)", "报销单模板一", "合并粘贴示例"],
         )
         sheet = workbook["报销单模板一 (3)"]
         self.assertEqual(sheet.print_area, "'报销单模板一 (3)'!$A$1:$M$34")

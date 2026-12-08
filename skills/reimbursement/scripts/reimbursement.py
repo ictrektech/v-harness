@@ -441,8 +441,9 @@ def cmd_add(args) -> dict:
     app_dir = _resolve_app(args.app)
     sha = _sha256(source)
     # 同一份票可能已收进另一笔申请；跨单拦截，避免重复报销。
+    # .archive 下的作废单不算数。
     for other in sorted(ROOT.glob("*/manifest.json")):
-        if other.parent == app_dir:
+        if other.parent == app_dir or other.parent.name.startswith("."):
             continue
         try:
             other_manifest = json.loads(other.read_text(encoding="utf-8"))
@@ -452,7 +453,7 @@ def cmd_add(args) -> dict:
             if material.get("sha256") == sha:
                 raise WorkflowError(
                     "duplicate-in-other-app",
-                    f"该文件已收进申请 {other.parent.name}（材料 {material.get('id')}）；重复发票需要拆单时先核对面额，确认无误再继续",
+                    f"该文件已收进申请 {other.parent.name}（材料 {material.get('id')}）；要重开一笔先 discard 旧单，确需两笔都收再核对面额",
                 )
     with _Lock(app_dir):
         manifest = _load(app_dir)
@@ -621,6 +622,19 @@ def cmd_extract(args) -> dict:
     return {"ok": True, "fields": fields}
 
 
+def cmd_discard(args) -> dict:
+    """Void one application: move it into ROOT/.archive so its tickets no
+    longer block a fresh add, without destroying anything."""
+    app_dir = _resolve_app(args.app)
+    archive = ROOT / ".archive"
+    archive.mkdir(exist_ok=True)
+    target = archive / app_dir.name
+    if target.exists():
+        raise WorkflowError("archive-exists", f"归档里已有同名申请：{target}")
+    shutil.move(str(app_dir), str(target))
+    return {"ok": True, "discarded": app_dir.name, "archive": str(target)}
+
+
 def cmd_status(args) -> dict:
     """Everything an agent needs before touching invoices: config, apps, and
     the latest application's form — one call instead of three probes."""
@@ -709,6 +723,10 @@ def main(argv: list[str] | None = None) -> int:
     status = sub.add_parser("status", help="一条看全：识别配置 + 全部申请 + 待定项")
     status.add_argument("--app")
     status.set_defaults(handler=cmd_status)
+
+    discard = sub.add_parser("discard", help="作废一笔申请：移入 .archive，票据不再拦截新单")
+    discard.add_argument("--app")
+    discard.set_defaults(handler=cmd_discard)
 
     show = sub.add_parser("show")
     show.add_argument("--app")
