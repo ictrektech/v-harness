@@ -178,7 +178,35 @@ def _summary(fields: dict) -> str:
     return re.sub(r"\s+", " ", item)[:80]
 
 
+def _check_invoice_fields(fields: dict) -> None:
+    """Reject self-inconsistent reads before they become a plausible-looking row.
+
+    A wrong invoice number or an amount that does not sum up would silently
+    produce a wrong document; failing here points the reader at the ticket
+    instead of at a filled form.
+    """
+    number = str(fields.get("invoice_number") or "").replace(" ", "")
+    if number and not (number.isdigit() and len(number) in {8, 20}):
+        raise WorkflowError(
+            "invoice-number-invalid",
+            f"发票号码位数不对：{number}（应为 8 位纸质票号或 20 位数电票号），请核对票面或重拍",
+        )
+    total = fields.get("total_with_tax")
+    net = fields.get("amount")
+    tax = fields.get("tax_amount")
+    if total and net and tax:
+        try:
+            if abs(Decimal(str(net)) + Decimal(str(tax)) - Decimal(str(total))) > Decimal("0.02"):
+                raise WorkflowError(
+                    "amount-mismatch",
+                    f"金额不自洽：不含税 {net} + 税额 {tax} ≠ 价税合计 {total}，请核对票面",
+                )
+        except InvalidOperation as error:
+            raise WorkflowError("amount-mismatch", f"金额不是数字：{error}") from error
+
+
 def _row(fields: dict, applicant: str) -> dict:
+    _check_invoice_fields(fields)
     special = str(fields.get("invoice_type") or "").strip() in {"专用发票", "增值税专用发票"}
     amount = _money(fields.get("total_with_tax") or fields.get("amount"))
     return {
@@ -371,7 +399,11 @@ def cmd_add(args) -> dict:
         for material in manifest["materials"]:
             if material["sha256"] == sha or (args.message_id and material.get("message_id") == args.message_id):
                 return {"ok": True, "app": manifest["id"], "material": material["id"], "duplicate": True}
-        if args.fields_file:
+        # Attachments are stored as-is: no recognition, no field requirements.
+        # 行程单、准驾证这类非发票走 --kind attachment，就不该被 OCR 拦下。
+        if args.kind == "attachment":
+            fields = {}
+        elif args.fields_file:
             fields = json.loads(Path(args.fields_file).read_text(encoding="utf-8"))
         elif args.fields:
             fields = json.loads(args.fields)

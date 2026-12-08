@@ -26,11 +26,12 @@ python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py <命令> [�
 
 | 命令 | 用途 |
 |---|---|
-| `config [--recognition local\|cloud] [--model <id\|auto>] [--department 部门] [--category 类别]` | 查看或修改识别开关、OCR 模型、默认报销部门/类别（空字符串清除） |
+| `config [--recognition local\|cloud] [--model <id\|auto>] [--department 部门] [--category 类别]` | 查看或修改识别开关、OCR 模型、默认报销部门/类别（空字符串清除）。`auto` = 用 V-Lens 部署端默认模型（V_SCHEDULER_OCR_MODEL），CLI 原样透传；只有要固定某个模型才传 id。**识别开关和模型归用户管，agent 禁止自行切换** |
 | `init --applicant 张三 [--department 部门] [--category 管理]` | 开一笔报销 |
 | `add <文件> --fields-file <字段.json>` | 云端识别结果入库 |
-| `add <文件>` | 本地模式：调用 V-Lens 识别并入库 |
-| `add <文件> --kind attachment` | 只收附件，不生成明细行 |
+| `add <文件> --fields '<字段.json>'` | 字段内联入库；**local 模式下传了 `--fields` 就不走 OCR**——铁路票从内嵌 XML 解出字段、或人工补字段后用这条入库 |
+| `add <文件>` | 本地模式：调用 V-Lens 识别并入库（最多两次调用：首次 + 缺关键字段时重读一次） |
+| `add <文件> --kind attachment` | 只收附件存档：**不做识别、不要求任何字段**（行程单这类非发票走它，不会被识别失败拦住） |
 | `update --row N --field subject=办公费` | 改某一行 |
 | `update --header pages=3` | 改表头（department/category/applicant/filler/fill_date/pages/loan） |
 | `update --remove-row N` | 删行 |
@@ -125,11 +126,13 @@ python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py <命令> [�
 
 ## 错误
 
-- `v-lens-unavailable`：本地识别端点不可用，告诉用户检查 V-Lens 或改用云端开关。
-- `v-lens-unrecognized`：重读一次仍缺发票号/开票日期/价税合计，**不要入库、不要用今天兜底**；说清是哪张票、缺哪几项，让用户决定重拍或改云端识别。
+- `v-lens-unavailable`：本地识别端点不可用，告诉用户检查 V-Lens 或改用云端开关。**开关归用户：agent 禁止自行 `config --recognition` 切换**。
+- `v-lens-unrecognized`：CLI 已自动重读一次（共两次调用）仍缺发票号/开票日期/价税合计，**不要入库、不要用今天兜底**；说清是哪张票、缺哪几项，让用户决定重拍或改云端识别。
 - `cloud-fields-required`：云端模式下没给字段 JSON，先读图再传。
 - `no-app` / `app-not-found`：多半是执行目录不对——CLI 会带当前目录提示；回 `~/workspace` 根目录重跑，不要重新 init。
 - `invalid-subject`：科目不在模板列表，给候选让用户选。
 - `too-many-rows`：超过 20 行，先拆单。
 - `unexpected-tax` / `missing-tax`：专票/普票税额列填错。
+- `invoice-number-invalid`：发票号码位数不对（应为 8 位纸质票号或 20 位数电票号），让用户核对票面或重拍。
+- `amount-mismatch`：不含税 + 税额 ≠ 价税合计，让用户核对票面字段。
 - `template-invalid`：模板结构变了，停止生成并报告。
