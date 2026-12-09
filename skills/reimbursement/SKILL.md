@@ -37,7 +37,7 @@ status
 - **local**：`add <文件> --app <id>`。CLI 一条命令到底：铁路票自动解内嵌 XML；普通发票走 V-Lens；缺关键字段报错不入库。
 - **cloud**：PDF 各跑一次 `text <文件>`，图片并行 `read_image`。
   能读到「发票号码」「价税合计」→ 直接解析；读不到 → `extract <文件>` 解内嵌 XML；都没有才 `skill(office)` + `office_render`。
-  字段齐了，下一轮把所有 `add --app <id> --fields '<json>'` 一次发完。字段 JSON 只允许这些键：
+  字段齐了，下一轮把所有 `add <文件> --app <id> --fields '<json>'` 一次发完。字段 JSON 只允许这些键：
 
   ```json
   {
