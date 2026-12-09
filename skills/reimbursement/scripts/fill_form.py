@@ -370,16 +370,10 @@ def _summary_values(rows: list[dict], totals: dict) -> dict[str, str | float]:
     values: dict[str, str | float] = {}
     amount = totals["amount"]
     tax = totals["tax"]
-    loan = totals["loan"]
     values["I25"] = float(amount)
     values["J25"] = float(tax) if tax else ""
-    if not loan or loan == amount:
-        values["A26"] = "应退(补)款"
-    elif loan >= amount:
-        values["A26"] = "应退款"
-    else:
-        values["A26"] = "应补款"
-    values["C26"] = float(abs(loan - amount)) if loan else ""
+    values["A26"] = totals["settlement"]
+    values["C26"] = float(totals["settlement_amount"])
 
     subject_order: list[str] = []
     subject_totals: dict[str, Decimal] = {}
