@@ -27,6 +27,8 @@ python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py status
 - `apps[].missing`：这笔单还缺什么（`department`、`category`、`row-1-subject`）
 - `writable.config`：`false` 表示配置目录只读，不要执行 `config`，部门/类别改用 `init --department/--category` 传
 
+还没有单时 `apps` 是空数组，`missing` 要等 `init` 之后才有。
+
 ## 第二步：建单、提取发票
 
 先建单。把 `<报销人>` 换成用户说的或票面姓名，取不到就问，不要从旧单里拿：
@@ -53,7 +55,7 @@ python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py init --appl
   python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py add <文件> --app <ID>
   ```
 
-- **cloud**：PDF 各跑一次 `text <文件>`，图片并行 `read_image`；读到「发票号码」「价税合计」就直接解析，读不到再 `extract <文件>`，都没有才 `skill(office)` + `office_render`。字段齐了，逐张执行：
+- **cloud**：PDF 用 `text <文件>` 取文本；图片用你自己的图像读取工具看（`read_image` 是 agent 工具，不是 `reimbursement.py` 的子命令，别去 CLI 里执行）。读到「发票号码」「价税合计」就直接解析，读不到再 `extract <文件>`，都没有才用 `office` 技能打开。字段齐了，逐张执行：
 
   ```bash
   python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py add <文件> --app <ID> --fields '{"invoice_number":"12345678","invoice_type":"普通发票","issue_date":"2026-12-01","seller_name":"商家名","item_name":"*住宿服务*住宿费","total_with_tax":"400.00","tax_amount":"0.00","amount":"400.00","is_red":false}'
@@ -62,6 +64,8 @@ python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py init --appl
   字段 JSON 只允许这些键：`invoice_number`、`invoice_type`（专用发票/普通发票/红字发票，铁路票按普通发票）、`issue_date`、`seller_name`、`item_name`、`total_with_tax`、`tax_amount`（普票填 `"0.00"`）、`amount`、`is_red`。
 
   其中 `invoice_number`、`item_name`、`total_with_tax`、`amount` 必须从票面读到；`issue_date`、`seller_name` 读不到就用当天和空，不要编。
+
+  `add` 报 `missing-item-name`：票面商品名没读出来。问用户这几张票是什么费用（住宿/餐饮/办公用品/打车…），把用户原话写进 `item_name` 再 `add`，不要用占位符编。
 
   `text <文件>`、`extract <文件>`、`subjects` 都不带 `--app`，直接执行。
 
@@ -85,7 +89,9 @@ python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py init --appl
 
 ## 第四步：问缺失
 
-按 `status` 的 `missing` 和第三步判不出的科目，合并成**一条**消息问用户：
+按 `status` 的 `missing`、票面读不出的字段、第三步判不出的科目，合并成**一条**消息问用户：
+
+- 票面读不出的 `item_name`、`seller_name`、金额：直接问，不要用占位符
 
 - 报销部门：先取 config 默认，取不到问
 - 类别：只取 config 默认，没有就问，不沿用上一笔
