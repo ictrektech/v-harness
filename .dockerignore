@@ -49,5 +49,6 @@ gateway/*.test.mjs
 # Install output and build artifacts are regenerated in the stage.
 **/node_modules
 **/dist
+**/lib
 **/.turbo
 **/*.tsbuildinfo

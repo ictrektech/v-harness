@@ -65,6 +65,11 @@ RUN pnpm install --frozen-lockfile --ignore-scripts --registry="${NPM_REGISTRY}"
 # compilation instead of a full Host build.
 RUN node --import tsx/esm scripts/generate-typert.ts
 
+# `lib` is gitignored build output and stays out of the build context, so a
+# local `tsc`/`build` run on one host cannot invalidate every later layer.
+# Rebuild every artifact (code, fonts, CSS, worker entry points) here.
+RUN pnpm run build:artifacts
+
 # Compile the plugin's project graph, then bundle it. The bundle is the
 # browser artifact gateway/plugins.mjs ships into each user's profile.
 RUN pnpm exec tsc -b packages/client/ui-knowledge/tsconfig.json \
