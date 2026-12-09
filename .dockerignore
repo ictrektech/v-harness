@@ -50,4 +50,4 @@ gateway/*.test.mjs
 **/node_modules
 **/dist
 **/.turbo
-**/.tsbuildinfo
+**/*.tsbuildinfo
