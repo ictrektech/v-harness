@@ -362,6 +362,25 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(sheet["K5"].value, "差旅费")
         self.assertEqual(sheet["K6"].value, "固定资产")
 
+    def test_add_requires_item_name(self):
+        self.assertEqual(reimbursement.main(["init", "--applicant", "张三"]), 0)
+        app = self.app_id()
+        self.assertEqual(
+            reimbursement.main(
+                [
+                    "add",
+                    str(self.invoice),
+                    "--app",
+                    app,
+                    "--fields",
+                    '{"invoice_number":"12345678","total_with_tax":"100.00","amount":"100.00"}',
+                ]
+            ),
+            2,
+        )
+        manifest = json.loads(next(self.root.glob("*/manifest.json")).read_text(encoding="utf-8"))
+        self.assertEqual(manifest["form"]["rows"], [])
+
     def test_status_reads_fields_from_form(self):
         self.assertEqual(reimbursement.main(["init", "--applicant", "张三", "--category", "管理"]), 0)
         app = self.app_id()

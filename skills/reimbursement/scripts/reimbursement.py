@@ -182,6 +182,11 @@ def _check_invoice_fields(fields: dict) -> None:
     produce a wrong document; failing here points the reader at the ticket
     instead of at a filled form.
     """
+    if not str(fields.get("item_name") or "").strip():
+        raise WorkflowError(
+            "missing-item-name",
+            "缺少商品名（item_name），无法生成摘要；补上 item_name 再 add",
+        )
     number = str(fields.get("invoice_number") or "").replace(" ", "")
     if number and not (number.isdigit() and len(number) in {8, 20}):
         raise WorkflowError(
