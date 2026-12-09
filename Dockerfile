@@ -34,6 +34,14 @@ FROM ${BASE_IMAGE} AS plugins
 ARG GIT_COMMIT=0000000
 ENV DSH_CLIENT_COMMIT_HASH=${GIT_COMMIT}
 
+# build:artifacts compiles the native addon, which needs a C compiler.
+RUN if [ -n "${APT_MIRROR}" ]; then \
+      sed -i "s|deb.debian.org|${APT_MIRROR}|g" /etc/apt/sources.list.d/debian.sources; \
+    fi \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends build-essential python3 musl-tools \
+ && rm -rf /var/lib/apt/lists/*
+
 ARG NPM_REGISTRY=https://registry.npmmirror.com
 ARG APT_MIRROR=mirrors.huaweicloud.com
 
@@ -139,13 +147,7 @@ RUN pnpm exec tsc -b packages/client/locale/tsconfig.json \
 # Managed VOS model discovery and settings use local Host and Client builds.
 # These land in the same /build/plugins tree the runtime stage copies, so the
 # overlay loop below finds every package it names.
-RUN if [ -n "${APT_MIRROR}" ]; then \
-      sed -i "s|deb.debian.org|${APT_MIRROR}|g" /etc/apt/sources.list.d/debian.sources; \
-    fi \
- && apt-get update \
- && apt-get install -y --no-install-recommends build-essential python3 musl-tools \
- && rm -rf /var/lib/apt/lists/* \
- && pnpm exec tsx native/system/scripts/build.ts
+RUN pnpm exec tsx native/system/scripts/build.ts
 
 RUN pnpm exec tsx scripts/compile-referenced-projects.ts host-libraries \
  && pnpm exec tsc -b packages/client/ui-settings-models/tsconfig.json \
