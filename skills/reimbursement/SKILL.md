@@ -67,6 +67,8 @@ python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py init --appl
 
   `add` 返回 `duplicate:true` 表示这张票已经在本单里，没有新增行；不要改文件内容绕过，先 `status` 看行数，确认它是不是已经加过。
 
+  `add` 报 `invoice-number-invalid` 或 `amount-mismatch`：票面读错了，重新读图或核对票面，不要改数字硬填。报 `duplicate-in-other-app`：这张票已收进另一笔单，先 `status` 确认，要重开就 `discard` 旧单，不要改文件绕过。
+
 - 非发票：`add <文件> --app <ID> --kind attachment`。
 
 每张票回一句：“第 N 张：商家，¥金额，票型。” 这一阶段不问问题。
