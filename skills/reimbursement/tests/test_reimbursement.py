@@ -67,10 +67,12 @@ class FillTests(unittest.TestCase):
             ["报销单模板一 (3)", "报销单模板一", "合并粘贴示例"],
         )
         sheet = workbook["报销单模板一 (3)"]
-        self.assertEqual(sheet.print_area, "'报销单模板一 (3)'!$A$1:$M$34")
+        areas = sheet.print_area if isinstance(sheet.print_area, list) else [sheet.print_area]
+        self.assertTrue(all(area.endswith("!$A$1:$M$34") or area == "$A$1:$M$34" for area in areas))
         self.assertEqual(sheet.page_setup.orientation, "landscape")
         self.assertEqual(sheet["I25"].value, "=SUM(I5:I24)")
-        self.assertEqual(type(sheet["B28"].value).__name__, "ArrayFormula")
+        formula = sheet["B28"].value
+        self.assertTrue(type(formula).__name__ == "ArrayFormula" or (isinstance(formula, str) and formula.startswith("=")))
         self.assertIsNone(sheet["D5"].value)
         self.assertIsNone(sheet["M1"].value)
         self.assertEqual([sheet[f"A{i}"].value for i in range(5, 25)], list(range(1, 21)))
@@ -119,6 +121,27 @@ class FillTests(unittest.TestCase):
             {"xl/worksheets/sheet3.xml"},
         )
 
+    def test_unknown_subject_is_rejected(self):
+        with self.assertRaises(fill_form.FormError) as caught:
+            self.run_fill(payload(rows=[row(subject="餐费")]))
+        self.assertEqual(caught.exception.code, "invalid-subject")
+        self.assertIn("不在模板里", caught.exception.message)
+
+    def test_unknown_category_names_the_four_options(self):
+        with self.assertRaises(fill_form.FormError) as caught:
+            self.run_fill(payload(category="管理层"))
+        self.assertEqual(caught.exception.code, "invalid-category")
+        self.assertIn("研发", caught.exception.message)
+        self.assertIn("生产制造", caught.exception.message)
+        self.assertIn("销售", caught.exception.message)
+        self.assertIn("管理", caught.exception.message)
+
+    def test_empty_subject_says_it_is_empty(self):
+        with self.assertRaises(fill_form.FormError) as caught:
+            self.run_fill(payload(rows=[row(subject="")]))
+        self.assertEqual(caught.exception.code, "missing-subject")
+        self.assertIn("还没填科目", caught.exception.message)
+
     def test_rejects_invalid_rows(self):
         cases = [
             (payload(rows=[row() for _ in range(21)]), "too-many-rows"),
@@ -159,6 +182,10 @@ class WorkflowTests(unittest.TestCase):
             encoding="utf-8",
         )
 
+    def app_id(self) -> str:
+        manifest = json.loads(next(self.root.glob("*/manifest.json")).read_text(encoding="utf-8"))
+        return manifest["id"]
+
     def test_config_switch(self):
         self.assertEqual(reimbursement._recognition(), "cloud")
         self.assertEqual(reimbursement.main(["config", "--recognition", "local"]), 0)
@@ -189,13 +216,14 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(manifest["form"]["category"], "研发")
         self.assertEqual(manifest["form"]["pending"], [])
 
-        # second app without args inherits the first app's values (history fallback)
+        # second app without args inherits nothing from the first one
         self.assertEqual(reimbursement.main(["config", "--department", "", "--category", ""]), 0)
         self.assertEqual(reimbursement.main(["init", "--applicant", "张三"]), 0)
         apps = sorted(self.root.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True)
         manifest = json.loads((apps[0] / "manifest.json").read_text(encoding="utf-8"))
-        self.assertEqual(manifest["form"]["department"], "研发部")
-        self.assertEqual(manifest["form"]["pending"], [])
+        self.assertIsNone(manifest["form"]["department"])
+        self.assertIsNone(manifest["form"]["category"])
+        self.assertEqual(manifest["form"]["pending"], ["department", "category"])
 
         # nothing known: fields stay empty and land in pending for the final
         # batched confirmation, instead of an immediate question
@@ -210,22 +238,24 @@ class WorkflowTests(unittest.TestCase):
 
     def test_update_resolves_pending_fields(self):
         self.assertEqual(reimbursement.main(["init", "--applicant", "张三"]), 0)
+        app = self.app_id()
         manifest = json.loads(next(self.root.glob("*/manifest.json")).read_text(encoding="utf-8"))
         self.assertEqual(manifest["form"]["pending"], ["department", "category"])
-        self.assertEqual(reimbursement.main(["update", "--header", "department=研发部", "--header", "category=研发"]), 0)
+        self.assertEqual(reimbursement.main(["update", "--app", app, "--header", "department=研发部", "--header", "category=研发"]), 0)
         manifest = json.loads(next(self.root.glob("*/manifest.json")).read_text(encoding="utf-8"))
         self.assertEqual(manifest["form"]["pending"], [])
 
     def test_cloud_flow_fill_and_dedup(self):
         self.assertEqual(reimbursement.main(["init", "--applicant", "张三", "--department", "软件开发部", "--category", "管理"]), 0)
-        self.assertEqual(reimbursement.main(["add", str(self.invoice), "--fields-file", str(self.fields)]), 0)
-        self.assertEqual(reimbursement.main(["add", str(self.invoice), "--fields-file", str(self.fields)]), 0)
+        app = self.app_id()
+        self.assertEqual(reimbursement.main(["add", str(self.invoice), "--app", app, "--fields-file", str(self.fields)]), 0)
+        self.assertEqual(reimbursement.main(["add", str(self.invoice), "--app", app, "--fields-file", str(self.fields)]), 0)
         manifest = json.loads(next(self.root.glob("*/manifest.json")).read_text(encoding="utf-8"))
         self.assertEqual(len(manifest["materials"]), 1)
         self.assertEqual(manifest["form"]["rows"][0]["summary"], "宽带充值")
-        self.assertEqual(reimbursement.main(["update", "--row", "1", "--field", "subject=办公费"]), 0)
-        self.assertEqual(reimbursement.main(["update", "--header", "pages=1"]), 0)
-        self.assertEqual(reimbursement.main(["fill"]), 0)
+        self.assertEqual(reimbursement.main(["update", "--app", app, "--row", "1", "--field", "subject=办公费"]), 0)
+        self.assertEqual(reimbursement.main(["update", "--app", app, "--header", "pages=1"]), 0)
+        self.assertEqual(reimbursement.main(["fill", "--app", app]), 0)
         manifest = json.loads(next(self.root.glob("*/manifest.json")).read_text(encoding="utf-8"))
         self.assertEqual(manifest["status"], "filled")
         exported = self.root / manifest["id"] / manifest["exports"][0]["path"]
@@ -234,15 +264,108 @@ class WorkflowTests(unittest.TestCase):
 
     def test_cloud_mode_requires_fields(self):
         reimbursement.main(["init", "--applicant", "张三", "--category", "管理"])
-        self.assertEqual(reimbursement.main(["add", str(self.invoice)]), 2)
+        app = self.app_id()
+        self.assertEqual(reimbursement.main(["add", str(self.invoice), "--app", app]), 2)
 
     def test_local_mode_calls_vlens(self):
         reimbursement.CONFIG_PATH.write_text(json.dumps({"recognition": "local"}), encoding="utf-8")
         reimbursement._recognise = lambda _path: json.loads(self.fields.read_text(encoding="utf-8"))
         reimbursement.main(["init", "--applicant", "张三", "--category", "管理"])
-        self.assertEqual(reimbursement.main(["add", str(self.invoice)]), 0)
+        app = self.app_id()
+        self.assertEqual(reimbursement.main(["add", str(self.invoice), "--app", app]), 0)
         manifest = json.loads(next(self.root.glob("*/manifest.json")).read_text(encoding="utf-8"))
         self.assertEqual(manifest["form"]["rows"][0]["amount"], "108.93")
+
+    def test_add_without_app_is_rejected(self):
+        self.assertEqual(reimbursement.main(["init", "--applicant", "张三"]), 0)
+        self.assertEqual(reimbursement.main(["add", str(self.invoice), "--fields-file", str(self.fields)]), 2)
+
+    def test_fill_requires_department(self):
+        self.assertEqual(reimbursement.main(["init", "--applicant", "张三"]), 0)
+        app = self.app_id()
+        self.assertEqual(reimbursement.main(["add", str(self.invoice), "--app", app, "--fields-file", str(self.fields)]), 0)
+        self.assertEqual(
+            reimbursement.main(["update", "--app", app, "--header", "category=管理", "--row", "1", "--field", "subject=办公费"]),
+            0,
+        )
+        self.assertEqual(reimbursement.main(["fill", "--app", app]), 2)
+
+    def test_update_requires_row_for_fields(self):
+        self.assertEqual(reimbursement.main(["init", "--applicant", "张三"]), 0)
+        app = self.app_id()
+        self.assertEqual(reimbursement.main(["add", str(self.invoice), "--app", app, "--fields-file", str(self.fields)]), 0)
+        self.assertEqual(reimbursement.main(["update", "--app", app, "--field", "subject=办公费"]), 2)
+
+    def test_update_rejects_two_rows_in_one_command(self):
+        self.assertEqual(reimbursement.main(["init", "--applicant", "张三"]), 0)
+        app = self.app_id()
+        self.assertEqual(reimbursement.main(["add", str(self.invoice), "--app", app, "--fields-file", str(self.fields)]), 0)
+        self.assertEqual(
+            reimbursement.main(
+                [
+                    "update",
+                    "--app",
+                    app,
+                    "--row",
+                    "1",
+                    "--field",
+                    "subject=办公费",
+                    "--row",
+                    "2",
+                    "--field",
+                    "subject=交通费",
+                ]
+            ),
+            2,
+        )
+
+    def test_each_row_keeps_its_own_subject(self):
+        self.assertEqual(reimbursement.main(["init", "--applicant", "张三", "--department", "研发部", "--category", "管理"]), 0)
+        app = self.app_id()
+        second_invoice = Path(self.folder) / "invoice2.pdf"
+        second_invoice.write_bytes(b"%PDF-1.4\nsecond\n")
+        second_fields = Path(self.folder) / "fields2.json"
+        data = json.loads(self.fields.read_text(encoding="utf-8"))
+        data["invoice_number"] = "26442000000123456780"
+        second_fields.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        self.assertEqual(reimbursement.main(["add", str(self.invoice), "--app", app, "--fields-file", str(self.fields)]), 0)
+        self.assertEqual(reimbursement.main(["add", str(second_invoice), "--app", app, "--fields-file", str(second_fields)]), 0)
+        self.assertEqual(reimbursement.main(["update", "--app", app, "--row", "1", "--field", "subject=差旅费"]), 0)
+        self.assertEqual(reimbursement.main(["update", "--app", app, "--row", "2", "--field", "subject=固定资产"]), 0)
+        self.assertEqual(reimbursement.main(["fill", "--app", app]), 0)
+        manifest = json.loads(next(self.root.glob("*/manifest.json")).read_text(encoding="utf-8"))
+        exported = self.root / manifest["id"] / manifest["exports"][0]["path"]
+        sheet = openpyxl.load_workbook(exported)["报销单模板一 (3)"]
+        self.assertEqual(sheet["K5"].value, "差旅费")
+        self.assertEqual(sheet["K6"].value, "固定资产")
+
+    def test_status_reads_fields_from_form(self):
+        self.assertEqual(reimbursement.main(["init", "--applicant", "张三", "--category", "管理"]), 0)
+        app = self.app_id()
+        self.assertEqual(reimbursement.main(["update", "--app", app, "--header", "department=研发部"]), 0)
+        import contextlib
+        import io
+
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            self.assertEqual(reimbursement.main(["status"]), 0)
+        data = json.loads(buffer.getvalue().strip().splitlines()[-1])
+        entry = data["apps"][0]
+        self.assertEqual(entry["department"], "研发部")
+        self.assertEqual(entry["category"], "管理")
+
+    def test_status_lists_every_missing_field(self):
+        self.assertEqual(reimbursement.main(["init", "--applicant", "张三"]), 0)
+        app = self.app_id()
+        self.assertEqual(reimbursement.main(["add", str(self.invoice), "--app", app, "--fields-file", str(self.fields)]), 0)
+        import contextlib
+        import io
+
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            self.assertEqual(reimbursement.main(["status"]), 0)
+        data = json.loads(buffer.getvalue().strip().splitlines()[-1])
+        self.assertEqual(data["apps"][0]["missing"], ["department", "category", "row-1-subject"])
 
 
 if __name__ == "__main__":

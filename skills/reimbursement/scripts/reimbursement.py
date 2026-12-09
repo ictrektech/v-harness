@@ -121,21 +121,18 @@ def _apps() -> list[Path]:
 
 
 def _resolve_app(explicit: str | None) -> Path:
-    if explicit:
-        app_dir = ROOT / explicit
-        if not (app_dir / "manifest.json").exists():
-            raise WorkflowError(
-                "app-not-found",
-                f"找不到报销申请：{explicit}（注意：所有命令须在 ~/workspace 根目录执行，当前目录是 {Path.cwd()}）",
-            )
-        return app_dir
-    apps = _apps()
-    if not apps:
+    if not explicit:
         raise WorkflowError(
-            "no-app",
-            f"还没有报销申请，先 init（注意：命令须在 ~/workspace 根目录执行，当前目录是 {Path.cwd()}；换目录执行会看不到已有的申请，不要重复 init）",
+            "app-required",
+            "要指定 --app <单据编号>（init 输出的 app）；不会自动挑旧单",
         )
-    return apps[0]
+    app_dir = ROOT / explicit
+    if not (app_dir / "manifest.json").exists():
+        raise WorkflowError(
+            "app-not-found",
+            f"找不到报销申请：{explicit}（当前目录是 {Path.cwd()}，换目录执行会看不到已有的申请）",
+        )
+    return app_dir
 
 
 def _load(app_dir: Path) -> dict:
@@ -310,11 +307,6 @@ def cmd_init(args) -> dict:
     config = _config()
     department = (args.department or "").strip() or str(config.get("department") or "").strip()
     category = (args.category or "").strip() or str(config.get("category") or "").strip()
-    history = _history_defaults()
-    if not department:
-        department = history["department"]
-    if not category:
-        category = history["category"]
     pending = [key for key, value in (("department", department), ("category", category)) if not value]
     app_id = f"{dt.date.today():%Y%m%d}-{_slug(applicant)}-{hashlib.sha256(os.urandom(8)).hexdigest()[:6]}"
     app_dir = ROOT / app_id
@@ -353,23 +345,6 @@ def cmd_init(args) -> dict:
         "category": category or None,
         "pending": pending,
     }
-
-
-def _history_defaults() -> dict:
-    """Department/category from the most recent reimbursement, so repeat
-    filers inherit their last used values."""
-    defaults = {"department": "", "category": ""}
-    for app_dir in _apps():
-        try:
-            form = _load(app_dir).get("form") or {}
-        except (json.JSONDecodeError, OSError, KeyError):
-            continue
-        for key in defaults:
-            if not defaults[key]:
-                defaults[key] = str(form.get(key) or "").strip()
-        if all(defaults.values()):
-            break
-    return defaults
 
 
 def _extract_embedded_fields(path: Path) -> dict:
@@ -510,10 +485,16 @@ def cmd_update(args) -> dict:
             form[key] = value or None
             if key in {"department", "category"} and value.strip():
                 form["pending"] = [item for item in form.get("pending", []) if item != key]
-        if args.row is not None:
-            index = args.row - 1
+        rows_arg = args.row or []
+        if args.field and not rows_arg:
+            raise WorkflowError("row-required", "--field 要配合 --row 使用，一次只改一行")
+        if len(rows_arg) > 1:
+            raise WorkflowError("multiple-rows", "一次只能改一行：--row 只接受一个值，多行请分多次 update")
+        if rows_arg:
+            row_number = rows_arg[0]
+            index = row_number - 1
             if index < 0 or index >= len(form["rows"]):
-                raise WorkflowError("row-out-of-range", f"没有第 {args.row} 行")
+                raise WorkflowError("row-out-of-range", f"没有第 {row_number} 行")
             for item in args.field or []:
                 key, _, value = item.partition("=")
                 if key not in form["rows"][index]:
@@ -558,6 +539,8 @@ def cmd_fill(args) -> dict:
             raise WorkflowError("no-rows", "还没有明细行")
         if not form.get("category"):
             raise WorkflowError("missing-category", "还没有确认类别（init 时记在 pending 里，先向用户合并确认）")
+        if not (form.get("department") or manifest.get("department")):
+            raise WorkflowError("missing-department", "还没有报销部门，先向用户确认")
         pages = form.get("pages") or sum(_pages(app_dir / material["file"]) for material in manifest["materials"])
         payload = {
             "department": form.get("department") or manifest.get("department") or "",
@@ -603,7 +586,13 @@ def cmd_config(args) -> dict:
         if value is not None:
             current[key] = value.strip() or None
     if any(getattr(args, key) is not None for key in ("recognition", "model", "department", "category")):
-        _atomic(CONFIG_PATH, json.dumps(current, ensure_ascii=False) + "\n")
+        try:
+            _atomic(CONFIG_PATH, json.dumps(current, ensure_ascii=False) + "\n")
+        except OSError as error:
+            raise WorkflowError(
+                "config-read-only",
+                f"配置目录不可写：{CONFIG_PATH}；用 init --department/--category 直接传值",
+            ) from error
     return {
         "ok": True,
         "recognition": _recognition(),
@@ -635,6 +624,19 @@ def cmd_discard(args) -> dict:
     return {"ok": True, "discarded": app_dir.name, "archive": str(target)}
 
 
+def _missing(form: dict) -> list[str]:
+    """Fields ``fill`` would refuse, so one ``status`` call lists every question."""
+    missing = []
+    if not form.get("department"):
+        missing.append("department")
+    if not form.get("category"):
+        missing.append("category")
+    for number, row in enumerate(form.get("rows") or [], start=1):
+        if not str(row.get("subject") or "").strip():
+            missing.append(f"row-{number}-subject")
+    return missing
+
+
 def cmd_status(args) -> dict:
     """Everything an agent needs before touching invoices: config, apps, and
     the latest application's form — one call instead of three probes."""
@@ -646,14 +648,17 @@ def cmd_status(args) -> dict:
         except (json.JSONDecodeError, OSError) as error:
             apps.append({"id": app_dir.name, "error": str(error)})
             continue
+        form = manifest.get("form") or {}
         apps.append({
             "id": manifest["id"],
             "status": manifest.get("status"),
             "applicant": manifest.get("applicant"),
-            "category": manifest.get("category"),
+            "department": form.get("department") or manifest.get("department"),
+            "category": form.get("category") or manifest.get("category"),
             "materials": len(manifest.get("materials") or []),
-            "rows": len((manifest.get("form") or {}).get("rows") or []),
-            "pending": (manifest.get("form") or {}).get("pending") or [],
+            "rows": len(form.get("rows") or []),
+            "pending": form.get("pending") or [],
+            "missing": _missing(form),
             "updated_at": manifest.get("updated_at"),
         })
     return {
@@ -661,6 +666,10 @@ def cmd_status(args) -> dict:
         "config": config,
         "config_path": str(CONFIG_PATH),
         "recognition": _recognition(),
+        "writable": {
+            "root": os.access(ROOT if ROOT.exists() else ROOT.parent, os.W_OK),
+            "config": os.access(CONFIG_PATH.parent, os.W_OK),
+        },
         "apps": apps,
     }
 
@@ -701,7 +710,7 @@ def main(argv: list[str] | None = None) -> int:
     update = sub.add_parser("update")
     update.add_argument("--app")
     update.add_argument("--header", action="append")
-    update.add_argument("--row", type=int)
+    update.add_argument("--row", type=int, action="append")
     update.add_argument("--field", action="append")
     update.add_argument("--remove-row", type=int, action="append")
     update.set_defaults(handler=cmd_update)

@@ -162,14 +162,20 @@ def subjects(template_path: Path = DEFAULT_TEMPLATE) -> list[str]:
     return _list_validation(workbook[SHEET], "K5")
 
 
+def _unknown(code: str, value: str, label: str, allowed: list[str] | None = None) -> FormError:
+    hint = f"可选：{'、'.join(allowed)}" if allowed else "用 subjects 查看可选值"
+    return FormError(code, f"{label}不在模板里：{value!r}；{hint}")
+
 def _validate(payload: dict, ws) -> tuple[list[dict], dict, list[str]]:
-    categories = _list_validation(ws, "M2")
-    subjects = _list_validation(ws, "K5")
-    if not categories or not subjects:
+    categories_list = _list_validation(ws, "M2")
+    subjects_list = _list_validation(ws, "K5")
+    if not categories_list or not subjects_list:
         raise FormError("template-invalid", "模板缺少类别或科目数据验证")
     category = str(payload.get("category") or "").strip()
-    if category not in categories:
-        raise FormError("invalid-category", f"类别必须是：{'、'.join(categories)}")
+    if not category:
+        raise FormError("missing-category", "还没填类别")
+    if category not in categories_list:
+        raise _unknown("invalid-category", category, "类别", categories_list)
 
     raw_rows = payload.get("rows")
     if not isinstance(raw_rows, list) or not raw_rows:
@@ -192,8 +198,10 @@ def _validate(payload: dict, ws) -> tuple[list[dict], dict, list[str]]:
         if not summary:
             raise FormError("missing-summary", f"{label} 缺少摘要")
         subject = str(raw.get("subject") or "").strip()
-        if subject not in subjects:
-            raise FormError("invalid-subject", f"{label} 科目不在模板列表内：{subject!r}")
+        if not subject:
+            raise FormError("missing-subject", f"{label}还没填科目")
+        if subject not in subjects_list:
+            raise _unknown("invalid-subject", subject, f"{label} 科目")
         amount = _decimal(raw.get("amount"), f"{label}金额")
         if amount < 0 and not raw.get("is_red"):
             raise FormError("negative-amount", f"{label} 负数金额需要标记红字发票")
