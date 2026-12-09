@@ -118,7 +118,7 @@ class FillTests(unittest.TestCase):
             changed = {name for name in template.namelist() if template.read(name) != saved.read(name)}
         self.assertEqual(
             changed,
-            {"xl/worksheets/sheet3.xml"},
+            {"xl/worksheets/sheet3.xml", "xl/workbook.xml"},
         )
 
     def test_unknown_subject_is_rejected(self):
@@ -141,6 +141,13 @@ class FillTests(unittest.TestCase):
             self.run_fill(payload(rows=[row(subject="")]))
         self.assertEqual(caught.exception.code, "missing-subject")
         self.assertIn("还没填科目", caught.exception.message)
+
+    def test_only_the_filled_sheet_stays_visible(self):
+        _, output = self.run_fill(payload())
+        workbook = openpyxl.load_workbook(output)
+        self.assertEqual(workbook["报销单模板一 (3)"].sheet_state, "visible")
+        self.assertEqual(workbook["报销单模板一"].sheet_state, "hidden")
+        self.assertEqual(workbook["合并粘贴示例"].sheet_state, "hidden")
 
     def test_writes_summary_values(self):
         _, output = self.run_fill(payload(rows=[row(amount="100"), row(amount="53.93", subject="交通费")]))

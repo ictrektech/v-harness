@@ -342,6 +342,24 @@ def _activate_sheet(xml: str, sheet_name: str) -> str:
     return re.sub(r"<workbookView ", f'<workbookView activeTab="{index}" ', xml, count=1)
 
 
+def _hide_other_sheets(xml: str, keep: str) -> str:
+    """Leave only the filled sheet visible.
+
+    The template also carries a blank spare copy and a paste example; opening
+    the blank copy makes a filled form look empty.
+    """
+
+    def hide(match: re.Match[str]) -> str:
+        tag = match.group(0)
+        if f'name="{keep}"' in tag:
+            return tag
+        if 'state="' in tag:
+            return re.sub(r'state="[^"]*"', 'state="hidden"', tag)
+        return tag.replace("/>", ' state="hidden"/>')
+
+    return re.sub(r"<sheet\b[^>]*/>", hide, xml)
+
+
 def _summary_values(rows: list[dict], totals: dict) -> dict[str, str | float]:
     """Totals, settlement and per-subject/per-person sums written as values.
 
@@ -416,7 +434,8 @@ def _write_package(template_path: Path, out_path: Path, payload: dict, rows: lis
     if before != after:
         raise FormError("formula-changed", "填表改动了模板公式，已中止")
     entries[sheet_path] = filled.encode("utf-8")
-    entries["xl/workbook.xml"] = _activate_sheet(entries["xl/workbook.xml"].decode("utf-8"), SHEET).encode("utf-8")
+    workbook_xml = _activate_sheet(entries["xl/workbook.xml"].decode("utf-8"), SHEET)
+    entries["xl/workbook.xml"] = _hide_other_sheets(workbook_xml, SHEET).encode("utf-8")
     # The template's shared "none" fill may be serialised as a bare
     # <patternFill/>; LibreOffice-based viewers such as V-Office render the
     # missing patternType as a solid black fill. Normalise it defensively.
