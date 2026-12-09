@@ -28,6 +28,12 @@ ARG BASE_IMAGE=node:24.22.3-bookworm-slim
 # image.
 FROM ${BASE_IMAGE} AS plugins
 
+# The image carries no git binary and no .git directory. Browser build metadata
+# still needs the source commit, so take it from the build argument instead of
+# spawning `git rev-parse`.
+ARG GIT_COMMIT=0000000
+ENV DSH_CLIENT_COMMIT_HASH=${GIT_COMMIT}
+
 ARG NPM_REGISTRY=https://registry.npmmirror.com
 ARG APT_MIRROR=mirrors.huaweicloud.com
 
