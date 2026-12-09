@@ -92,7 +92,7 @@ class FillTests(unittest.TestCase):
         self.assertEqual(sheet["J5"].value, None)
         self.assertEqual(sheet["K5"].value, "办公费")
         self.assertEqual(sheet["J34"].value, "张三")
-        self.assertEqual(sheet["C26"].value, '=IF(OR(C25="",C25=0),"",ABS(C25-I25))')
+        self.assertIn(sheet["C26"].value, (None, ""))
 
     def test_special_invoice_fills_tax_only(self):
         receipt, output = self.run_fill(payload(rows=[row(amount="113", tax="13", special_invoice=True)]))
@@ -141,6 +141,21 @@ class FillTests(unittest.TestCase):
             self.run_fill(payload(rows=[row(subject="")]))
         self.assertEqual(caught.exception.code, "missing-subject")
         self.assertIn("还没填科目", caught.exception.message)
+
+    def test_writes_summary_values(self):
+        _, output = self.run_fill(payload(rows=[row(amount="100"), row(amount="53.93", subject="交通费")]))
+        cached = openpyxl.load_workbook(output, data_only=True)["报销单模板一 (3)"]
+        self.assertEqual(cached["I25"].value, 153.93)
+        self.assertEqual(cached["A26"].value, "应退(补)款")
+        self.assertEqual(cached["B28"].value, "办公费")
+        self.assertEqual(cached["C28"].value, 100)
+        self.assertEqual(cached["B29"].value, "交通费")
+        self.assertEqual(cached["C29"].value, 53.93)
+        self.assertEqual(cached["F28"].value, "张三")
+        self.assertEqual(cached["G28"].value, 153.93)
+        plain = openpyxl.load_workbook(output)["报销单模板一 (3)"]
+        self.assertEqual(plain["I25"].value, 153.93)
+        self.assertNotIn("SUM", str(plain["I25"].value))
 
     def test_rejects_invalid_rows(self):
         cases = [

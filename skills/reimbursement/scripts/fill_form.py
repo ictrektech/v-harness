@@ -342,6 +342,56 @@ def _activate_sheet(xml: str, sheet_name: str) -> str:
     return re.sub(r"<workbookView ", f'<workbookView activeTab="{index}" ', xml, count=1)
 
 
+def _summary_values(rows: list[dict], totals: dict) -> dict[str, str | float]:
+    """Totals, settlement and per-subject/per-person sums written as values.
+
+    The template ships these cells as formulas with an empty result cache, which
+    read-only previewers cannot evaluate. The form is delivered as-is, so the
+    values are written directly instead of relying on recalculation.
+    """
+    values: dict[str, str | float] = {}
+    amount = totals["amount"]
+    tax = totals["tax"]
+    loan = totals["loan"]
+    values["I25"] = float(amount)
+    values["J25"] = float(tax) if tax else ""
+    if not loan or loan == amount:
+        values["A26"] = "应退(补)款"
+    elif loan >= amount:
+        values["A26"] = "应退款"
+    else:
+        values["A26"] = "应补款"
+    values["C26"] = float(abs(loan - amount)) if loan else ""
+
+    subject_order: list[str] = []
+    subject_totals: dict[str, Decimal] = {}
+    person_order: list[str] = []
+    person_totals: dict[str, Decimal] = {}
+    for row in rows:
+        subject = row["subject"]
+        if subject not in subject_totals:
+            subject_order.append(subject)
+            subject_totals[subject] = Decimal("0")
+        subject_totals[subject] += row["amount"] - (row["tax"] or Decimal("0"))
+        who = row["applicant"]
+        if who not in person_totals:
+            person_order.append(who)
+            person_totals[who] = Decimal("0")
+        person_totals[who] += row["amount"]
+    for offset, subject in enumerate(subject_order[:6]):
+        values[f"B{28 + offset}"] = subject
+        values[f"C{28 + offset}"] = float(subject_totals[subject])
+    for offset, who in enumerate(person_order[:6]):
+        values[f"F{28 + offset}"] = who
+        values[f"G{28 + offset}"] = float(person_totals[who])
+    return values
+
+
+SUMMARY_CELLS = ("I25", "J25", "A26", "C26") + tuple(
+    f"{column}{row}" for column in ("B", "C", "F", "G") for row in range(28, 34)
+)
+
+
 def _write_package(template_path: Path, out_path: Path, payload: dict, rows: list[dict], totals: dict) -> None:
     """Assemble the output by copying every template entry byte-for-byte and
     editing only the filled worksheet plus the active tab. Styles, drawings,
@@ -356,10 +406,13 @@ def _write_package(template_path: Path, out_path: Path, payload: dict, rows: lis
     filled = template_xml
     for ref, value in values.items():
         filled = _set_cell(filled, ref, value)
+    for ref, value in _summary_values(rows, totals).items():
+        filled = _set_cell(filled, ref, value)
     before = _formulas(template_xml)
     after = _formulas(filled)
-    before.pop(UPPER_CELL, None)
-    after.pop(UPPER_CELL, None)
+    for ref in (UPPER_CELL, *SUMMARY_CELLS):
+        before.pop(ref, None)
+        after.pop(ref, None)
     if before != after:
         raise FormError("formula-changed", "填表改动了模板公式，已中止")
     entries[sheet_path] = filled.encode("utf-8")
