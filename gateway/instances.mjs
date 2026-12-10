@@ -827,8 +827,10 @@ async function launch(options) {
   // delegation is withheld below instead of handing the sockets to a listener
   // that may not exist.
   let pluginsReady = false;
+  const pluginSyncBegun = Date.now();
   try {
     pluginsReady = await syncPlugins({ home: paths.home, linuxName: account, uid: record.uid });
+    console.log(`plugin sync for ${account} took ${String(Date.now() - pluginSyncBegun)}ms`);
     if (!pluginsReady) {
       console.error(
         `plugin sync incomplete for ${account}, launching with the profile already on disk and keeping gateway-owned capability sockets`,

@@ -619,7 +619,10 @@ const LOCKFILE_REFRESH_TIMEOUT_MS = 120_000
  */
 function refreshProfileLockfile(profile) {
   return new Promise((resolve, reject) => {
-    execFile('pnpm', ['install', '--lockfile-only', '--reporter=silent'], {
+    // The manifest's registry metadata is usually in the tenant's pnpm store
+    // from an earlier boot; skipping the network for those packages is the
+    // difference between seconds and tens of seconds on a slow registry.
+    execFile('pnpm', ['install', '--lockfile-only', '--prefer-offline', '--reporter=silent'], {
       cwd: profile,
       timeout: LOCKFILE_REFRESH_TIMEOUT_MS,
       killSignal: 'SIGKILL',

@@ -3125,6 +3125,35 @@ server.listen(PORT, HOST, () => {
   void ensureBridgeIsolation().catch((error) => {
     console.error('tenant bridge isolation failed:', error);
   });
+  // The first navigation after a restart pays the whole cold launch — plugin
+  // staging, the profile lockfile refresh, and the dsh boot — while the browser
+  // sits on the starting page. Every user's instance starts on their first
+  // request anyway, so begin that work here, one tenant at a time, where
+  // nobody waits.
+  if (process.env.VH_BOOT_WARMUP !== 'off') {
+    void (async () => {
+      for (const record of await listUsers(USERS_FILE)) {
+        const account = record.account ?? record.linuxName;
+        try {
+          await ensureInstance({
+            record,
+            stateRoot: STATE_ROOT,
+            dshBin: DSH_BIN,
+            nodeBin: NODE_BIN,
+            statePath: STATE_FILE,
+            userHelper: USER_HELPER,
+          });
+          await startCapabilities(record);
+          console.log(`warm start ready: ${account}`);
+        } catch (error) {
+          console.error(
+            `warm start failed for ${account}:`,
+            error instanceof Error ? error.message : error,
+          );
+        }
+      }
+    })();
+  }
 });
 
 /**
