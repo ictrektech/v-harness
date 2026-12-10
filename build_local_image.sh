@@ -16,9 +16,16 @@ set -euo pipefail
 # Usage: ./build_local_image.sh [--tag NAME]
 
 APP_REGISTRY_PREFIX="swr.cn-southwest-2.myhuaweicloud.com/ictrek"
+# Same per-arch base mirror name build_image.sh uses, so a local build reuses
+# the base image the release path already mirrored and its layer cache.
+case "$(uname -m)" in
+  x86_64) BASE_ARCH="amd64" ;;
+  aarch64|arm64) BASE_ARCH="arm64" ;;
+  *) echo "[ERROR] Unsupported architecture: $(uname -m)" >&2; exit 1 ;;
+esac
 IMAGE="${V_HARNESS_LOCAL_IMAGE:-v-harness-local}"
-BASE_IMAGE="${BASE_IMAGE:-node:22-bookworm-slim}"
-SWR_BASE_IMAGE="${SWR_BASE_IMAGE:-${APP_REGISTRY_PREFIX}/node:22-bookworm-slim}"
+BASE_IMAGE="${BASE_IMAGE:-node:24.22.3-bookworm-slim}"
+SWR_BASE_IMAGE="${SWR_BASE_IMAGE:-${APP_REGISTRY_PREFIX}/node:24.22.3-bookworm-slim-${BASE_ARCH}}"
 NPM_REGISTRY="${NPM_REGISTRY:-https://registry.npmmirror.com}"
 APT_MIRROR="${APT_MIRROR:-mirrors.aliyun.com}"
 CUSTOM_TAG=""
@@ -40,7 +47,7 @@ Options:
 
 Environment:
   V_HARNESS_LOCAL_IMAGE  Image name (default: v-harness-local)
-  BASE_IMAGE             Build base (default: node:22-bookworm-slim)
+  BASE_IMAGE             Build base (default: node:24.22.3-bookworm-slim)
   NPM_REGISTRY           npm registry used during the build
   APT_MIRROR             Debian mirror for apt (empty keeps the base image's)
 EOF
