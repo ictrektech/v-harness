@@ -28,12 +28,6 @@ ARG BASE_IMAGE=node:24.22.3-bookworm-slim
 # image.
 FROM ${BASE_IMAGE} AS plugins
 
-# The image carries no git binary and no .git directory. Browser build metadata
-# still needs the source commit, so take it from the build argument instead of
-# spawning `git rev-parse`.
-ARG GIT_COMMIT=0000000
-ENV DSH_CLIENT_COMMIT_HASH=${GIT_COMMIT}
-
 # build:artifacts compiles the native addon, which needs a C compiler.
 RUN if [ -n "${APT_MIRROR}" ]; then \
       sed -i "s|deb.debian.org|${APT_MIRROR}|g" /etc/apt/sources.list.d/debian.sources; \
@@ -82,6 +76,13 @@ RUN node --import tsx/esm scripts/generate-typert.ts
 # `lib` is gitignored build output and stays out of the build context, so a
 # local `tsc`/`build` run on one host cannot invalidate every later layer.
 # Rebuild every artifact (code, fonts, CSS, worker entry points) here.
+# The image has no git binary and no .git directory. Browser build metadata
+# still needs the source commit, so take it from the build argument instead of
+# spawning `git rev-parse`. These lines sit after the manifest COPY and the
+# dependency install: the commit changes per build, and anything above them
+# must stay cacheable across builds.
+ARG GIT_COMMIT=0000000
+ENV DSH_CLIENT_COMMIT_HASH=${GIT_COMMIT}
 RUN pnpm run build:artifacts
 
 # Compile the plugin's project graph, then bundle it. The bundle is the
