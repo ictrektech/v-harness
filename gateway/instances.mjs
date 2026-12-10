@@ -827,10 +827,9 @@ async function launch(options) {
   // delegation is withheld below instead of handing the sockets to a listener
   // that may not exist.
   let pluginsReady = false;
-  const pluginSyncBegun = Date.now();
   try {
+    // The stage breakdown is logged by the sync itself, which owns the stages.
     pluginsReady = await syncPlugins({ home: paths.home, linuxName: account, uid: record.uid });
-    console.log(`plugin sync for ${account} took ${String(Date.now() - pluginSyncBegun)}ms`);
     if (!pluginsReady) {
       console.error(
         `plugin sync incomplete for ${account}, launching with the profile already on disk and keeping gateway-owned capability sockets`,
@@ -933,7 +932,12 @@ async function launch(options) {
       closeSync(logFd);
     }
     try {
+      const spawnedAt = Date.now();
       const launchUrl = await waitForLaunchUrl(child, paths.log, fromOffset, LAUNCH_TIMEOUT_MS);
+      // The URL is the first moment dsh can serve a document, so this is the
+      // part of a cold boot the jail and the profile bundles own. Logged apart
+      // from the launch total, which also covers the cookie exchange and probe.
+      console.log(`instance spawn for ${account} took ${String(Date.now() - spawnedAt)}ms`);
       return { child, launchUrl };
     } catch (error) {
       child.kill('SIGTERM');

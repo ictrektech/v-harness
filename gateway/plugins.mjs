@@ -26,8 +26,8 @@
  */
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { cp, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import registryPlugins from './agent-plugins/registry-plugins.json' with { type: 'json' }
 import optionalBundles from './agent-plugins/optional-bundles.json' with { type: 'json' }
 
@@ -227,26 +227,43 @@ export async function capabilitiesPluginShipped() {
 export async function syncPlugins(user) {
   let complete = true
   let agentPluginsCopied = false
+  const begun = Date.now()
+  /** @type {string[]} */
+  const phases = []
+  /**
+   * Time one stage and record its label for the single summary line below.
+   * @param {string} label - the stage name as it appears in the log.
+   * @param {() => Promise<unknown>} run - the stage to run.
+   * @returns {Promise<unknown>} whatever the stage resolves.
+   */
+  const timed = async (label, run) => {
+    const start = Date.now()
+    try {
+      return await run()
+    } finally {
+      phases.push(`${label} ${String(Date.now() - start)}ms`)
+    }
+  }
   try {
-    await ensureProfile(user)
+    await timed('profile', () => ensureProfile(user))
   } catch (error) {
     complete = false
     console.error(`profile pre-creation failed for ${user.linuxName}:`, error.message)
   }
   try {
-    await alignProfileStore(user)
+    await timed('store', () => alignProfileStore(user))
   } catch (error) {
     complete = false
     console.error(`profile store alignment failed for ${user.linuxName}:`, error.message)
   }
   try {
-    await syncClientPlugins(user)
+    await timed('client', () => syncClientPlugins(user))
   } catch (error) {
     complete = false
     console.error(`client plugin sync failed for ${user.linuxName}:`, error.message)
   }
   try {
-    const { failures, copied } = await syncAgentPlugins(user)
+    const { failures, copied } = await timed('agent', () => syncAgentPlugins(user))
     for (const failure of failures) {
       complete = false
       console.error(failure)
@@ -261,7 +278,7 @@ export async function syncPlugins(user) {
     // A profile that predates a bundle must still receive it: pre-creation
     // returns early for an existing manifest, so this is the only path that
     // upgrades a tenant who already signed in.
-    const mounted = await mountProfileBundles(user)
+    const mounted = await timed('bundles', () => mountProfileBundles(user))
     bundlesChanged = mounted.changed
     if (!mounted.ok) complete = false
   } catch (error) {
@@ -276,7 +293,7 @@ export async function syncPlugins(user) {
   if ((agentPluginsCopied || bundlesChanged) && process.env.VH_LOCKFILE_REFRESH !== 'off') {
     try {
       const profile = join(user.home, '.dsh', 'profiles', 'web')
-      await refreshProfileLockfile(profile)
+      await timed('lockfile', () => refreshProfileLockfile(profile))
       await chownTo(join(profile, 'pnpm-lock.yaml'), user.uid, user.linuxName)
     } catch (error) {
       // A failed refresh only leaves the updater's own refusal in place; the
@@ -284,6 +301,9 @@ export async function syncPlugins(user) {
       console.error(`profile lockfile refresh failed for ${user.linuxName}:`, error.message)
     }
   }
+  // One line per sync, with its stages: a cold boot is the slowest path a user
+  // sees, and a total without the stages cannot say which one to fix.
+  console.log(`plugin sync for ${user.linuxName} took ${String(Date.now() - begun)}ms (${phases.join(', ')})`)
   return complete
 }
 
@@ -356,7 +376,15 @@ async function readStamps(path) {
 async function replaceDirectory(source, target) {
   const staged = `${target}.vh-${String(process.pid)}-${randomUUID().slice(0, 8)}`
   await rm(staged, { recursive: true, force: true })
-  await cp(source, staged, { recursive: true })
+  // A scoped package's parent (`@borewit`) may not exist yet: `fs.cp` created
+  // it, `cp -a` does not.
+  await mkdir(dirname(staged), { recursive: true })
+  // `fs.cp` copies through JavaScript and measured 40s for the 326 MB agent
+  // payload; coreutils does the same tree in 1.6s. This path runs before the
+  // tenant's dsh starts, so it is on the first-launch critical path.
+  await new Promise((resolve, reject) => {
+    execFile('cp', ['-a', source, staged], (error) => { error ? reject(error) : resolve() })
+  })
   for (let attempt = 0; ; attempt += 1) {
     try {
       await rm(target, { recursive: true, force: true })
