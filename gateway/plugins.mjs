@@ -622,7 +622,16 @@ function refreshProfileLockfile(profile) {
     // The manifest's registry metadata is usually in the tenant's pnpm store
     // from an earlier boot; skipping the network for those packages is the
     // difference between seconds and tens of seconds on a slow registry.
-    execFile('pnpm', ['install', '--lockfile-only', '--prefer-offline', '--reporter=silent'], {
+    //
+    // pnpm 11 verifies the lockfile against supply-chain policies before it
+    // resolves, and that verification is one live registry request per
+    // lockfile entry: 266 entries cost 95s on this deployment's uplink, which
+    // is the whole first-launch delay after an image update. The lockfile is
+    // the trusted base here — this pass only re-resolves the profile's own
+    // lockfile against a manifest the gateway wrote from the image, and it
+    // installs nothing — so `--trust-lockfile` removes the download without
+    // weakening any install that downloads packages.
+    execFile('pnpm', ['install', '--lockfile-only', '--prefer-offline', '--trust-lockfile', '--reporter=silent'], {
       cwd: profile,
       timeout: LOCKFILE_REFRESH_TIMEOUT_MS,
       killSignal: 'SIGKILL',
