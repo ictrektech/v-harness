@@ -23,6 +23,10 @@ x-v-harness-env: &v-harness-env
   # allowedDestinations）。用服务名而不是 IP：容器重建后地址会变，写死的 /32
   # 会变成一条看起来正确、实际永不匹配的规则。
   VH_NET_ALLOW_HOSTS: ${VH_NET_ALLOW_HOSTS:-v-voice-backend,pgv,pgv-redis,pgv-viewer}
+  # 平台「数据访问授权」挂进来的共享目录（公共目录 / 用户数据）。授权与挂载都在
+  # 平台侧；应用只决定每个租户能看哪一部分（gateway/nas.mjs）：公共目录只读，
+  # 租户自己的用户数据按卷的权限读写。未授权时该路径不存在，不产生任何绑定。
+  VH_NAS_ROOT: /exposed
   SESSION_TTL_MS: ${SESSION_TTL_MS:-43200000}
   DSH_PERMISSION_MODE: workspace-write
   # Docker Hub is not reachable from these hosts: `registry-1.docker.io` and
@@ -49,6 +53,10 @@ x-v-harness-base: &v-harness-base
     - apparmor:unconfined
   volumes:
     - ${VOS_APP_STORAGE_PATH}/data:/data
+    # 平台「数据访问授权」授权的目录，VOS 注入 VOS_APP_EXPOSED_PATH。其下
+    # <空间>/public 是公共目录、<空间>/users/<用户>/data 是用户数据目录。网关
+    # 只把公共目录和当前租户自己的那一份绑进 jail（gateway/nas.mjs）。
+    - ${VOS_APP_EXPOSED_PATH:-/nonexistent}:/exposed:rslave
     # The tenant Docker capability. The gateway holds the host socket and hands
     # each tenant a filtered Unix socket of its own (gateway/docker-proxy.mjs);
     # the jail never sees this file, so a tenant cannot create a privileged

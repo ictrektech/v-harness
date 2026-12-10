@@ -33,6 +33,10 @@
     mode: !!js "process.env.DSH_PERMISSION_MODE ?? 'workspace-write'"
     workspaceRoot: !!js "process.env.HOME ?? process.cwd()"
     tenantRoot: "/"
+    # The granted NAS directory the tenant may write, if the gateway found one
+    # and the volume allowed it. Empty without a grant, which keeps the policy
+    # identical to a deployment that never authorized anything.
+    additionalWritableRoots: !!js "JSON.parse(process.env.VH_WRITABLE_ROOTS ?? '[]')"
 # VOS full access opts a single session into the operations tool. Its
 # filesystem and shell keep the workspace-write boundary.
 - id: permission

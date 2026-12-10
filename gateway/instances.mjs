@@ -36,6 +36,7 @@ import {
 import {
   dropMcphubLaunchPatch, mcphubEnvironment, mcphubLaunchPatch, saveMcphubSelection,
 } from './mcphub.mjs';
+import { nasEnvironment } from './nas.mjs';
 import { schedulerEnvironment } from './scheduler.mjs';
 import { syncTenantSkillToggles, tenantTogglesPath } from './skill-toggles.mjs';
 import { listUsers } from './users.mjs';
@@ -719,6 +720,17 @@ async function launch(options) {
     uid: record.uid,
   });
 
+  // The platform's data-access grants: each tenant sees the shared directory of
+  // every granted space and only its own user directory. Nothing is bound when
+  // the deployment granted none, which is the state every deployment starts in.
+  const nas = await nasEnvironment({
+    exposedRoot: process.env.VH_NAS_ROOT,
+    username: record.username,
+    uid: record.uid,
+    jailHome,
+  });
+  if (nas.summary !== '') console.log(`nas for ${account}: ${nas.summary}`);
+
   // The plugin trust declaration is derived per launch (see below), so the
   // argv reads it through this binding rather than a constant.
   /** @type {string | undefined} */
@@ -812,6 +824,7 @@ async function launch(options) {
       NODE_ENV: 'production',
       ...schedulerEnvironment(record.namespace),
       ...mcphub,
+      ...nas.env,
       // Without a UTF-8 locale bash escapes non-ASCII names: the default
       // workspace `日常` shows up as $'\346\227\245\345\270\270' in terminals
       // and in tool output.

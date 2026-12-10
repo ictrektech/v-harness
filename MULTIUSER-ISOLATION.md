@@ -229,6 +229,9 @@ VOS 复核频率：文档请求必查；API 请求 5 分钟内复用结果。
 | `packages/sandbox/sandbox-policy/src/index.ts` | `Config.tenantRoot` + resolve 下发 |
 | `packages/bundle/base/cordis.patch.yml` | 部署禁用 `danger-full-access` 预设 |
 | `gateway/vos.patch.yml` | `sandbox-policy` 增加 `tenantRoot: process.env.HOME`（patch 替换整段 config，需同时重述 mode/workspaceRoot） |
+| `gateway/nas.mjs` | 解析平台授权的公共目录与用户数据目录，按租户挑出要绑定的部分 |
+| `bin/vh-jail` | §9：把 NAS 目录绑进租户 home，公共目录 remount 只读，绑定源限制在 `VH_JAIL_NAS_ROOT` 内 |
+| `gateway/instances.mjs` | 启动时解析 NAS 并下发绑定与可写目录 |
 
 ---
 
@@ -274,3 +277,24 @@ curl -H 'Cookie: __Host-vh_sid=...' /api/...   # 401
 # 同浏览器先 A 后 B
 /__vh/whoami                                   # 返回 B
 ```
+
+---
+
+## 9. NAS 授权目录
+
+平台「数据访问授权」把授权的目录挂到容器内 `/exposed`（`VOS_APP_EXPOSED_PATH`），结构是 `<空间>/public`（公共目录）和 `<空间>/users/<用户>/data`（用户数据）。整棵树对这个容器可见，所以**隔离由应用做**：每个租户只绑自己的那一份。
+
+```
+/home/<account>/nas/public/<空间>    只读，空间内所有人共享
+/home/<account>/nas/mine/<空间>      该租户自己的 users/<用户名>/data
+```
+
+别人的 `users/<x>/data` 在他的 jail 里不存在，不是权限拒绝。
+
+写权限取决于卷：挂载的属主与模式决定租户 uid 能不能写。网关在每次启动时用 `setpriv --reuid <uid> test -w <目录>` 试一次，不能写就把该目录降级为只读，并在日志 `nas for <account>: public=.. mine=.. writable=..` 里体现。可写目录同时进入 `sandbox-policy` 的 `additionalWritableRoots`（`VH_WRITABLE_ROOTS`），否则 dsh 的 workspace-write 仍然只允许写工作区。
+
+公共目录默认只读；`VH_NAS_PUBLIC_WRITABLE=1` 才放开，且一旦放开所有租户都能改，属于部署决策。
+
+用户名匹配：`users/<用户名>` 与当前 VOS 用户名一致才绑；只有一个用户目录而名字不一致时采用它（单账号设备）；有多个且都不匹配则不绑，避免把别人的目录给出去。
+
+没有授权时 `/exposed` 不存在，`nas/` 不创建，行为与未接入前完全一致。

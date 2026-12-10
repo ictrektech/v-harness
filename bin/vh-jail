@@ -331,6 +331,44 @@ unshare --mount --pid --ipc --uts --fork --mount-proc bash -c '
   mount --bind "$VH_JAIL_HOME" "$root/home/$VH_JAIL_ACCOUNT"
   chmod 0700 "$root/home/$VH_JAIL_ACCOUNT"
 
+  # NAS: the platform mounts granted directories under VH_JAIL_NAS_ROOT, and the
+  # gateway decides which of them this tenant gets, one `kind|name|mode|source`
+  # line each. Only sources that resolve inside that root are bound, so a
+  # malformed line cannot mount the container tree into the jail. Shared
+  # directories are remounted read-only; the tenant directory keeps the
+  # mode the gateway asked for.
+  if [[ -n "${VH_JAIL_NAS_BINDS:-}" ]]; then
+    nas_fail() { printf "vh-jail: %s\n" "$1" >&2; exit 97; }
+    [[ -n "${VH_JAIL_NAS_ROOT:-}" ]] || nas_fail "NAS bindings without VH_JAIL_NAS_ROOT"
+    nas_root_real="$(readlink -f "$VH_JAIL_NAS_ROOT" 2>/dev/null || true)"
+    [[ -d "$nas_root_real" ]] || nas_fail "NAS root is not a directory: ${VH_JAIL_NAS_ROOT}"
+    nas_parent="$root/home/$VH_JAIL_ACCOUNT/nas"
+    mkdir -p "$nas_parent"
+    chown "$VH_JAIL_UID:$VH_JAIL_UID" "$nas_parent"
+    chmod 0755 "$nas_parent"
+    while IFS="|" read -r kind name mode source; do
+      [[ -n "$kind" ]] || continue
+      [[ "$kind" == public || "$kind" == mine ]] || nas_fail "invalid NAS binding kind: $kind"
+      [[ "$name" =~ ^[A-Za-z0-9._-]{1,64}$ ]] || nas_fail "invalid NAS binding name: $name"
+      [[ "$mode" == ro || "$mode" == rw ]] || nas_fail "invalid NAS binding mode: $mode"
+      nas_source_real="$(readlink -f "$source" 2>/dev/null || true)"
+      [[ -d "$nas_source_real" ]] || nas_fail "NAS source is not a directory: $source"
+      case "$nas_source_real" in
+        "$nas_root_real"/*) ;;
+        *) nas_fail "NAS source is outside ${nas_root_real}: $nas_source_real" ;;
+      esac
+      kind_dir="$nas_parent/$kind"
+      target="$kind_dir/$name"
+      mkdir -p "$target"
+      chown "$VH_JAIL_UID:$VH_JAIL_UID" "$kind_dir" "$target"
+      chmod 0755 "$kind_dir"
+      mount --bind "$nas_source_real" "$target"
+      if [[ "$mode" == ro ]]; then
+        mount -o remount,bind,ro "$target"
+      fi
+    done <<< "$VH_JAIL_NAS_BINDS"
+  fi
+
   # Everything above is root-side setup. pivot_root, not chroot: a chrooted
   # process cannot create a user namespace on this kernel, which is exactly what
   # bwrap needs for the dsh second confinement layer. Detaching the old root
