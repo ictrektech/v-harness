@@ -39,6 +39,7 @@ import { startOwnedCapabilities } from './capability-ownership.mjs';
 import { CAPABILITY_NAMES, missingTenantSockets } from './capability-reconciler.mjs';
 import { capabilitiesPluginShipped } from './plugins.mjs';
 import { EGRESS_PREFIX, egressRefusal, handleEgress } from './egress.mjs';
+import { forgetNasScan, nasLaunchDrift } from './nas.mjs';
 
 import {
   WorkspaceError,
@@ -2340,6 +2341,53 @@ async function reconcileCapabilities() {
   }
 }
 
+/** One NAS reconcile at a time: a restart must not stack up behind a timer. */
+let nasReconciling = false;
+
+/**
+ * Apply grants that arrived after a tenant launched.
+ *
+ * The platform authorizes data access once the app is installed, so a running
+ * instance has always launched before its grant existed. A jail cannot gain a
+ * bind afterwards, and a writable root the dsh process already started with is
+ * fixed in its sandbox policy, so drift means a replacement process: restart
+ * the tenant, the same path a user's restart click takes. The pass restarts
+ * only instances that are running — a stopped one picks the grant up on its
+ * next launch — and `nasLaunchDrift` leaves the baseline stale until that
+ * restart succeeds, so a failed restart is retried on the next pass.
+ * @returns {Promise<void>}
+ */
+async function reconcileNas() {
+  if (nasReconciling) return;
+  nasReconciling = true;
+  try {
+    for (const record of await listUsers(USERS_FILE)) {
+      if (!(await instanceAnswers(record, STATE_FILE))) continue;
+      let drifted = false;
+      try {
+        drifted = await nasLaunchDrift({ subject: record.subject, username: record.username, uid: record.uid });
+      } catch (error) {
+        console.error(`nas reconcile: drift check failed for ${record.namespace}:`, error);
+        continue;
+      }
+      if (!drifted) continue;
+      console.log(`nas reconcile: grants changed for ${record.namespace}, restarting to apply`);
+      // The new baseline comes from the restart's own launch; a stale cached
+      // scan would hand that launch the grant of the previous pass.
+      forgetNasScan();
+      try {
+        await restartInstance(record);
+      } catch (error) {
+        console.error(`nas reconcile: restart failed for ${record.namespace}:`, error?.message ?? error);
+      }
+    }
+  } catch (error) {
+    console.error('nas reconcile failed:', error);
+  } finally {
+    nasReconciling = false;
+  }
+}
+
 /**
  * Resolve the instance for one authenticated request, starting it if needed.
  * @param {{ subject: string }} session
@@ -3120,6 +3168,10 @@ server.listen(PORT, HOST, () => {
   // launch that published it, and nothing else revisits the path.
   void reconcileCapabilities();
   setInterval(() => { void reconcileCapabilities(); }, RECONCILE_INTERVAL_MS).unref();
+  // A grant the platform mounts after the launch cannot reach a running jail;
+  // the same cadence revisits each tenant's grant and restarts drifted ones.
+  void reconcileNas();
+  setInterval(() => { void reconcileNas(); }, RECONCILE_INTERVAL_MS).unref();
   // The host rule lives outside this container and is lost with the host's
   // netfilter state; reinstall it on every gateway boot.
   void ensureBridgeIsolation().catch((error) => {

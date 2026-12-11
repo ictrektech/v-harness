@@ -231,7 +231,8 @@ VOS 复核频率：文档请求必查；API 请求 5 分钟内复用结果。
 | `gateway/vos.patch.yml` | `sandbox-policy` 增加 `tenantRoot: process.env.HOME`（patch 替换整段 config，需同时重述 mode/workspaceRoot） |
 | `gateway/nas.mjs` | 解析平台授权的公共目录与用户数据目录，按租户挑出要绑定的部分 |
 | `bin/vh-jail` | §9：把 NAS 目录绑进租户 home，公共目录 remount 只读，绑定源限制在 `VH_JAIL_NAS_ROOT` 内 |
-| `gateway/instances.mjs` | 启动时解析 NAS 并下发绑定与可写目录 |
+| `gateway/instances.mjs` | 启动时解析 NAS 并下发绑定与可写目录，同时记录该租户的绑定基线 |
+| `gateway/server.mjs` | §9：对账循环发现运行中租户的授权与其启动基线漂移时，走用户重启链路重启该实例 |
 
 ---
 
@@ -296,5 +297,7 @@ curl -H 'Cookie: __Host-vh_sid=...' /api/...   # 401
 公共目录默认只读；`VH_NAS_PUBLIC_WRITABLE=1` 才放开，且一旦放开所有租户都能改，属于部署决策。
 
 用户名匹配：`users/<用户名>` 与当前 VOS 用户名一致才绑；只有一个用户目录而名字不一致时采用它（单账号设备）；有多个且都不匹配则不绑，避免把别人的目录给出去。
+
+授权必然晚于应用安装：平台先装应用、实例已启动，之后用户才授权。新授权无法进入已在运行的 jail（bind mount 不能事后加入，可写目录清单也已固定在 dsh 的 sandbox 策略里），所以网关的对账循环（与 capability reconcile 同一节奏，30 秒）用 `nasLaunchDrift` 比对每个运行中租户的当前授权与启动基线——绑定集合或写权限探测结果变化都算漂移——漂移就走与用户重启点击相同的 `restartInstance` 链路重启该实例。基线在每次 launch 时记录；漂移不更新基线，重启失败会在下一轮重试。网关从未启动过的实例（收养进程）首轮以当前授权为基线，不重启。未被授权的目录撤销同理（绑定的目录消失也是漂移）。
 
 没有授权时 `/exposed` 不存在，`nas/` 不创建，行为与未接入前完全一致。

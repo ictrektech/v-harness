@@ -36,7 +36,7 @@ import {
 import {
   dropMcphubLaunchPatch, mcphubEnvironment, mcphubLaunchPatch, saveMcphubSelection,
 } from './mcphub.mjs';
-import { nasEnvironment } from './nas.mjs';
+import { nasEnvironment, rememberNasLaunch } from './nas.mjs';
 import { schedulerEnvironment } from './scheduler.mjs';
 import { syncTenantSkillToggles, tenantTogglesPath } from './skill-toggles.mjs';
 import { listUsers } from './users.mjs';
@@ -730,6 +730,8 @@ async function launch(options) {
     jailHome,
   });
   if (nas.summary !== '') console.log(`nas for ${account}: ${nas.summary}`);
+  // The reconciler measures later grant changes against what this launch bound.
+  rememberNasLaunch(record.subject, nas.bindings);
 
   // The plugin trust declaration is derived per launch (see below), so the
   // argv reads it through this binding rather than a constant.

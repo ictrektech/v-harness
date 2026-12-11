@@ -323,27 +323,20 @@ function writableAs(uid, path) {
 }
 
 /**
- * Bindings and launch environment for one tenant.
+ * The bindings one tenant would get right now, each probed for writability.
  *
- * The jail binds the shared directories read-only and the tenant's own directory
- * read-write when the volume allows it. A volume the tenant cannot write
- * degrades to read-only instead of failing the launch: a workspace that opens is
- * worth more than one that refuses, and the summary says which it got.
  * @param {{
- *   exposedRoot?: string,
+ *   root: string,
  *   username: string,
  *   uid: number,
- *   jailHome: string,
  *   probeWritable?: (uid: number, path: string) => Promise<boolean>,
- * }} options - granted root, tenant identity, the home as the jail sees it, and
- *   an optional write probe for tests.
- * @returns {Promise<{ env: Record<string, string>, summary: string, bindings: NasBinding[] }>}
+ * }} options - real path of the granted root, tenant identity, and an optional
+ *   write probe for tests.
+ * @returns {Promise<NasBinding[]>} empty when the grant offers this tenant nothing.
  */
-export async function nasEnvironment({ exposedRoot, username, uid, jailHome, probeWritable }) {
-  const root = await resolveDir(exposedRoot ?? process.env.VH_NAS_ROOT ?? DEFAULT_EXPOSED_ROOT)
-  if (root === undefined) return { env: {}, summary: '', bindings: [] }
+async function tenantBindings({ root, username, uid, probeWritable }) {
   const { publics, mine } = await resolveNasRoots({ root, username })
-  if (publics.length === 0 && mine.length === 0) return { env: {}, summary: '', bindings: [] }
+  if (publics.length === 0 && mine.length === 0) return []
   const probe = probeWritable ?? writableAs
   // A shared directory is writable only when the deployment says so: one tenant
   // must not be able to rewrite what every other tenant of that space reads.
@@ -361,6 +354,31 @@ export async function nasEnvironment({ exposedRoot, username, uid, jailHome, pro
   for (const entry of mine) {
     bindings.push({ kind: 'mine', name: entry.name, source: entry.path, writable: await probe(uid, entry.path) })
   }
+  return bindings
+}
+
+/**
+ * Bindings, launch environment, and one-line summary for one tenant.
+ *
+ * The jail binds the shared directories read-only and the tenant's own
+ * directory read-write when the volume allows it. A volume the tenant cannot
+ * write degrades to read-only instead of failing the launch: a workspace that
+ * opens is worth more than one that refuses, and the summary says which it got.
+ * @param {{
+ *   exposedRoot?: string,
+ *   username: string,
+ *   uid: number,
+ *   jailHome: string,
+ *   probeWritable?: (uid: number, path: string) => Promise<boolean>,
+ * }} options - granted root, tenant identity, the home as the jail sees it, and
+ *   an optional write probe for tests.
+ * @returns {Promise<{ env: Record<string, string>, summary: string, bindings: NasBinding[] }>}
+ */
+export async function nasEnvironment({ exposedRoot, username, uid, jailHome, probeWritable }) {
+  const root = await resolveDir(exposedRoot ?? process.env.VH_NAS_ROOT ?? DEFAULT_EXPOSED_ROOT)
+  if (root === undefined) return { env: {}, summary: '', bindings: [] }
+  const bindings = await tenantBindings({ root, username, uid, probeWritable })
+  if (bindings.length === 0) return { env: {}, summary: '', bindings: [] }
   const writableRoots = bindings
     .filter(binding => binding.writable)
     .map(binding => join(jailHome, 'nas', binding.kind, binding.name))
@@ -371,6 +389,71 @@ export async function nasEnvironment({ exposedRoot, username, uid, jailHome, pro
       .join('\n'),
     ...writableRoots.length > 0 ? { VH_WRITABLE_ROOTS: JSON.stringify(writableRoots) } : {},
   }
-  const summary = `public=${String(publics.length)} mine=${String(mine.length)} writable=${String(writableRoots.length)}`
+  const summary = `public=${String(bindings.filter(binding => binding.kind === 'public').length)}`
+    + ` mine=${String(bindings.filter(binding => binding.kind === 'mine').length)}`
+    + ` writable=${String(bindings.filter(binding => binding.writable).length)}`
   return { env, summary, bindings }
+}
+
+/**
+ * Canonical identity of one tenant's binding set.
+ *
+ * Drift detection compares strings, so the resolver's order is normalized: two
+ * passes over an unchanged grant must agree.
+ * @param {NasBinding[]} bindings - one tenant's bindings.
+ * @returns {string}
+ */
+function bindingsSignature(bindings) {
+  return bindings
+    .map(binding => `${binding.kind}|${binding.name}|${binding.writable ? 'rw' : 'ro'}|${binding.source}`)
+    .sort()
+    .join('\n')
+}
+
+/** Launch-time binding baselines, keyed by tenant subject. */
+const launchBaselines = new Map()
+
+/**
+ * Record the bindings a launch gave one tenant.
+ *
+ * A launch always reflects the grant of its moment, so it starts level with the
+ * reconciler; the baseline set here is what later drift is measured against.
+ * @param {string} subject - the tenant's subject.
+ * @param {NasBinding[]} bindings - what the launch bound.
+ * @returns {void}
+ */
+export function rememberNasLaunch(subject, bindings) {
+  launchBaselines.set(subject, bindingsSignature(bindings))
+}
+
+/**
+ * Whether a tenant's current grant differs from what its launch bound.
+ *
+ * A grant arriving after the launch — the platform always authorizes after the
+ * app is installed — cannot reach a running jail otherwise, so the reconciler
+ * asks this per tenant and restarts the drifted ones. A tenant this process has
+ * never launched (an adopted one) has no baseline to argue from: the current
+ * grant becomes the baseline and the answer is no. Drift does not update the
+ * baseline; the restart's own launch does, so a failed restart is retried on
+ * the next pass.
+ * @param {{
+ *   subject: string,
+ *   username: string,
+ *   uid: number,
+ *   exposedRoot?: string,
+ *   probeWritable?: (uid: number, path: string) => Promise<boolean>,
+ * }} tenant - the tenant identity, an optional granted-root override and an
+ *   optional write probe for tests.
+ * @returns {Promise<boolean>} true when a restart would give different bindings.
+ */
+export async function nasLaunchDrift({ subject, username, uid, exposedRoot, probeWritable }) {
+  const root = await resolveDir(exposedRoot ?? process.env.VH_NAS_ROOT ?? DEFAULT_EXPOSED_ROOT)
+  if (root === undefined) return false
+  const current = bindingsSignature(await tenantBindings({ root, username, uid, probeWritable }))
+  const baseline = launchBaselines.get(subject)
+  if (baseline === undefined) {
+    launchBaselines.set(subject, current)
+    return false
+  }
+  return current !== baseline
 }

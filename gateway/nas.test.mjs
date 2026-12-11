@@ -12,7 +12,7 @@ import { mkdir, mkdtemp, readFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { forgetNasScan, nasEnvironment, resolveNasRoots } from './nas.mjs';
+import { forgetNasScan, nasEnvironment, nasLaunchDrift, rememberNasLaunch, resolveNasRoots } from './nas.mjs';
 
 /** @type {string[]} */
 const created = [];
@@ -144,4 +144,30 @@ test('the jail only binds sources under the granted root and re-mounts shared on
   // The prefix check is what keeps a crafted binding line from mounting /etc.
   assert.match(source, /"\$nas_root_real"\/\*/u);
   assert.match(source, /mount -o remount,bind,ro "\$target"/u);
+});
+
+test('a grant added after the launch reports drift until a launch re-baselines it', async () => {
+  const root = await grantedTree([]);
+  const tenant = { subject: 's-drift', username: 'alice', uid: 20000, exposedRoot: root };
+  // An instance launched before any grant existed carries an empty baseline.
+  rememberNasLaunch(tenant.subject, []);
+  assert.equal(await nasLaunchDrift({ ...tenant, probeWritable: async () => false }), false);
+  await mkdir(join(root, 'space/public'), { recursive: true });
+  forgetNasScan();
+  assert.equal(await nasLaunchDrift({ ...tenant, probeWritable: async () => false }), true);
+  // The restart's own launch re-baselines: no repeated restart for the same grant.
+  const rebound = await nasEnvironment({ exposedRoot: root, username: 'alice', uid: 20000, jailHome: '/home/alice', probeWritable: async () => false });
+  rememberNasLaunch(tenant.subject, rebound.bindings);
+  assert.equal(await nasLaunchDrift({ ...tenant, probeWritable: async () => false }), false);
+});
+
+test('a writability change alone is drift, and an adopted tenant never drifts on first sight', async () => {
+  const root = await grantedTree(['space/users/alice/data']);
+  const tenant = { subject: 's-adopted', username: 'alice', uid: 20000, exposedRoot: root };
+  // No launch in this process: the current grant becomes the baseline.
+  assert.equal(await nasLaunchDrift({ ...tenant, probeWritable: async () => false }), false);
+  assert.equal(await nasLaunchDrift({ ...tenant, probeWritable: async () => false }), false);
+  // The volume became writable: the running jail still binds read-only.
+  assert.equal(await nasLaunchDrift({ ...tenant, probeWritable: async () => true }), true);
+  forgetNasScan();
 });
