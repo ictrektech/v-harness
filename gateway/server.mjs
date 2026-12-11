@@ -2365,7 +2365,7 @@ async function reconcileNas() {
       if (!(await instanceAnswers(record, STATE_FILE))) continue;
       let drifted = false;
       try {
-        drifted = await nasLaunchDrift({ subject: record.subject, username: record.username, uid: record.uid });
+        drifted = await nasLaunchDrift({ subject: record.subject });
       } catch (error) {
         console.error(`nas reconcile: drift check failed for ${record.namespace}:`, error);
         continue;

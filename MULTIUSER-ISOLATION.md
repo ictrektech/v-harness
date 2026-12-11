@@ -283,21 +283,19 @@ curl -H 'Cookie: __Host-vh_sid=...' /api/...   # 401
 
 ## 9. NAS 授权目录
 
-平台「数据访问授权」把授权的目录挂到容器内 `/exposed`（`VOS_APP_EXPOSED_PATH`），结构是 `<空间>/public`（公共目录）和 `<空间>/users/<用户>/data`（用户数据）。整棵树对这个容器可见，所以**隔离由应用做**：每个租户只绑自己的那一份。
+v-harness 对平台「数据访问授权」是**纯接受方**：平台决定共享什么、以什么权限挂载，harness 把投影进来的每一个目录原样绑给**所有**租户，不在应用内再做用户隔离——访问控制收敛在平台的授权面板（授权/撤销/读写）。
+
+平台把授权目录挂到容器内 `/exposed`（`VOS_APP_EXPOSED_PATH`），结构是 `<空间>/public`（公共目录）和 `<空间>/users/<用户>/data`（用户数据）。网关扫描这棵树（含 `volumes/<昵称>` 软链别名，按真实路径去重），每个租户都绑全套：
 
 ```
-/home/<account>/nas/public/<空间>    只读，空间内所有人共享
-/home/<account>/nas/mine/<空间>      该租户自己的 users/<用户名>/data
+/home/<account>/nas/public/<空间>     <空间>/public（公共目录）
+/home/<account>/nas/mine/<用户名>     <空间>/users/<用户名>/data（用户数据目录）
 ```
 
-别人的 `users/<x>/data` 在他的 jail 里不存在，不是权限拒绝。
+读写完全镜像平台挂载状态：网关读 `/proc/self/mountinfo`，授权挂载是 rw 就绑 rw 并进入 `sandbox-policy` 的 `additionalWritableRoots`（`VH_WRITABLE_ROOTS`，否则 dsh 的 workspace-write 只允许写工作区）；挂载是 ro 就绑 ro。不做探测、不做策略收窄，内核权限位逐目录决定实际写入结果。
 
-写权限取决于卷：挂载的属主与模式决定租户 uid 能不能写。网关在每次启动时用 `setpriv --reuid <uid> test -w <目录>` 试一次，不能写就把该目录降级为只读，并在日志 `nas for <account>: public=.. mine=.. writable=..` 里体现。可写目录同时进入 `sandbox-policy` 的 `additionalWritableRoots`（`VH_WRITABLE_ROOTS`），否则 dsh 的 workspace-write 仍然只允许写工作区。
+共享盘目录普遍是组共享模式（`2770 nobody:nogroup`），租户 uid 既非属主也非组员，仅凭绑定无法进入。网关在扫描授权树时收集目录属组（`NasScan.gids`，排除 root，从盘面读出而非配置写死），经 `VH_JAIL_NAS_GIDS` 下发；vh-jail 生成租户 `/etc/group` 时把租户加进每个组（`nas<gid>:x:<gid>:<账号>`），租户进程即以组成员身份通过内核检查。绑定挂载的只读约束不受组成员身份影响。
 
-公共目录默认只读；`VH_NAS_PUBLIC_WRITABLE=1` 才放开，且一旦放开所有租户都能改，属于部署决策。
-
-用户名匹配：`users/<用户名>` 与当前 VOS 用户名一致才绑；只有一个用户目录而名字不一致时采用它（单账号设备）；有多个且都不匹配则不绑，避免把别人的目录给出去。
-
-授权必然晚于应用安装：平台先装应用、实例已启动，之后用户才授权。新授权无法进入已在运行的 jail（bind mount 不能事后加入，可写目录清单也已固定在 dsh 的 sandbox 策略里），所以网关的对账循环（与 capability reconcile 同一节奏，30 秒）用 `nasLaunchDrift` 比对每个运行中租户的当前授权与启动基线——绑定集合或写权限探测结果变化都算漂移——漂移就走与用户重启点击相同的 `restartInstance` 链路重启该实例。基线在每次 launch 时记录；漂移不更新基线，重启失败会在下一轮重试。网关从未启动过的实例（收养进程）首轮以当前授权为基线，不重启。未被授权的目录撤销同理（绑定的目录消失也是漂移）。
+授权必然晚于应用安装：平台先装应用、实例已启动，之后用户才授权。新授权无法进入已在运行的 jail（bind mount 不能事后加入，可写目录清单也已固定在 dsh 的 sandbox 策略里），所以网关的对账循环（与 capability reconcile 同一节奏，30 秒）用 `nasLaunchDrift` 比对当前授权与启动基线——目录集合或挂载读写状态变化都算漂移——漂移就走与用户重启点击相同的 `restartInstance` 链路重启该实例。基线在每次 launch 时记录；漂移不更新基线，重启失败会在下一轮重试。网关从未启动过的实例（收养进程）首轮以当前授权为基线，不重启。授权撤销同理（绑定的目录消失也是漂移）。
 
 没有授权时 `/exposed` 不存在，`nas/` 不创建，行为与未接入前完全一致。

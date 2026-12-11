@@ -1,17 +1,23 @@
 /**
- * NAS directories one tenant may see, resolved from the platform's grants.
+ * NAS directories the tenants see, resolved from the platform's grants.
  *
- * The platform mounts every authorized directory under one root: each storage
- * space contributes `<space>/public` (the shared directory its users see) and
- * `<space>/users/<user>/data` (one directory per user). This container can see
- * the whole tree, so handing a tenant the root would hand it every other user's
- * private directory. The jail therefore binds, per tenant, the shared
- * directories read-only and only the tenant's own user directory read-write.
+ * v-harness is a pure receiver: the platform decides what is shared and how,
+ * and every projected directory is bound into every tenant's jail. The platform
+ * mounts each authorized directory under one root — each storage space
+ * contributes `<space>/public` (the shared directory its users see) and
+ * `<space>/users/<user>/data` (one directory per user) — and this module walks
+ * that tree, deduplicates the platform's mount aliases, and hands the whole set
+ * to every tenant. Access control lives in the platform's grant panel; a
+ * directory that leaves the projection disappears on the next launch.
+ *
+ * Writability mirrors what the platform mounted, read from `/proc/self/
+ * mountinfo`: a grant mounted read-write is bound read-write, one mounted
+ * read-only is bound read-only. No probe or policy narrows it further — the
+ * kernel's permission bits decide, per directory, what a write actually does.
  *
  * @module v-harness/gateway/nas
  */
 
-import { execFile } from 'node:child_process'
 import { readFile, readdir, realpath, stat } from 'node:fs/promises'
 import { basename, dirname, join, sep } from 'node:path'
 
@@ -29,23 +35,23 @@ const SAFE_NAME = /[^A-Za-z0-9._-]/gu
 const MAX_NAME_LENGTH = 64
 /** The granted tree is a network filesystem; one scan serves several launches. */
 const SCAN_TTL_MS = 60_000
-/** The write probe starts one process that answers immediately. */
-const PROBE_TIMEOUT_MS = 5_000
 
 /**
  * Result of one scan of the granted root.
  * @typedef {{
- *   publics: { space: string, path: string }[],
- *   mine: { owner: string, space: string, path: string }[],
+ *   publics: { space: string, label: string, path: string }[],
+ *   mine: { owner: string, space: string, label: string, path: string }[],
+ *   gids: number[],
  * }} NasScan
  */
 
 /**
- * One directory the jail binds for this tenant.
+ * One directory the jail binds for every tenant.
  *
- * `kind` is `public` for a storage space's shared directory and `mine` for the
- * tenant's own user directory. `writable` reports what the mounted volume
- * allows, which is not the same as what the platform granted.
+ * `kind` is `public` for a storage space's shared directory (target
+ * `~/nas/public/<space>`) and `mine` for a user data directory (target
+ * `~/nas/mine/<owner>`). `writable` mirrors the mount options the platform
+ * used; the kernel's permission bits decide per directory what a write does.
  *
  * @typedef {{
  *   kind: 'public' | 'mine',
@@ -59,27 +65,51 @@ const PROBE_TIMEOUT_MS = 5_000
 let scanCache
 
 /**
- * Read the mount points this process can see.
+ * Read the mounts this process can see: mount point → read-only flag.
  *
  * `/proc/self/mountinfo` rather than `stat(2)`: the platform mounts granted
  * directories as bind mounts, which share their parent's device and which
  * `stat` cannot tell apart from an ordinary directory.
- * @returns {Promise<Set<string>>} mount points, with mountinfo's escapes decoded.
+ * @returns {Promise<Map<string, boolean>>} mount points, with mountinfo's
+ *   escapes decoded, mapped to whether the mount is read-only.
  */
-async function mountPoints() {
+async function mountTable() {
   let raw
   try {
     raw = await readFile('/proc/self/mountinfo', 'utf8')
   } catch {
-    return new Set()
+    return new Map()
   }
-  const points = new Set()
+  const table = new Map()
   for (const line of raw.split('\n')) {
     const fields = line.split(' ')
-    if (fields.length < 5) continue
-    points.add(fields[4].replace(/\\([0-7]{3})/gu, (_match, octal) => String.fromCharCode(Number.parseInt(octal, 8))))
+    if (fields.length < 6) continue
+    const point = fields[4].replace(/\\([0-7]{3})/gu, (_match, octal) => String.fromCharCode(Number.parseInt(octal, 8)))
+    table.set(point, fields[5].split(',').includes('ro'))
   }
-  return points
+  return table
+}
+
+/**
+ * Whether one path sits on a read-only mount.
+ *
+ * The nearest ancestor mount decides: a grant mounted read-only by the platform
+ * binds read-only even when the backing volume underneath is read-write.
+ * @param {string} path - real path of a granted directory.
+ * @param {Map<string, boolean>} mounts - mount points and their read-only flags.
+ * @returns {boolean}
+ */
+function onReadOnlyMount(path, mounts) {
+  let ro = false
+  let best = ''
+  for (const [point, readOnly] of mounts) {
+    const prefix = point === '/' ? '/' : `${point}${sep}`
+    if ((path === point || path.startsWith(prefix)) && point.length > best.length) {
+      best = point
+      ro = readOnly
+    }
+  }
+  return ro
 }
 
 /**
@@ -120,19 +150,19 @@ function segmentName(raw) {
 }
 
 /**
- * Give each granted directory a unique target name, derived from its space.
+ * Give each granted directory a unique target name.
  *
- * Two spaces may share a basename, and the target name is a path the agent keeps
- * across launches, so the numbering is positional and deterministic.
- * @param {string[]} spaces - space name per entry.
+ * Two directories may share a basename, and the target name is a path the agent
+ * keeps across launches, so the numbering is positional and deterministic.
+ * @param {string[]} bases - name candidate per entry.
  * @returns {string[]} one unique name per entry.
  */
-function uniqueNames(spaces) {
+function uniqueNames(bases) {
   const used = new Set()
-  return spaces.map((space) => {
-    const base = segmentName(space)
-    let name = base
-    for (let index = 2; used.has(name); index += 1) name = `${base}-${String(index)}`
+  return bases.map((base) => {
+    const cleaned = segmentName(base)
+    let name = cleaned
+    for (let index = 2; used.has(name); index += 1) name = `${cleaned}-${String(index)}`
     used.add(name)
     return name
   })
@@ -197,7 +227,7 @@ async function findAnchors(root) {
  * then mounts that subdirectory alone below the anchor, and binding the anchor
  * would show an empty directory at that name.
  * @param {string} anchor - real path of the anchor directory.
- * @param {Set<string>} mounts - mount points visible in this namespace.
+ * @param {Map<string, boolean>} mounts - mount points and their read-only flags.
  * @returns {Promise<string[]>}
  */
 async function effectiveRoots(anchor, mounts) {
@@ -217,6 +247,25 @@ async function effectiveRoots(anchor, mounts) {
 }
 
 /**
+ * Read the platform's volume nicknames: `/exposed/volumes/<昵称>` symlinks to
+ * the volume's UUID directory, so the map keys are resolved volume paths and a
+ * binding can name itself after what a person recognizes instead of the UUID.
+ * @param {string} root - real path of the granted root.
+ * @returns {Promise<Map<string, string>>} resolved volume directory → nickname.
+ */
+async function volumeNicknames(root) {
+  const volumesDir = await resolveDir(join(root, 'volumes'))
+  if (volumesDir === undefined) return new Map()
+  const nickByDir = new Map()
+  for (const entry of await readdir(volumesDir, { withFileTypes: true })) {
+    if (entry.name.startsWith('.')) continue
+    const resolved = await resolveDir(join(volumesDir, entry.name))
+    if (resolved !== undefined) nickByDir.set(resolved, entry.name)
+  }
+  return nickByDir
+}
+
+/**
  * Every granted directory, deduplicated by real path.
  *
  * The platform mounts the same directory twice (a direct path and a
@@ -225,8 +274,9 @@ async function effectiveRoots(anchor, mounts) {
  * @param {string} root - real path of the granted root.
  * @returns {Promise<NasScan>}
  */
-async function scanGranted(root) {
-  const mounts = await mountPoints()
+async function scanGranted(root, mountsOverride) {
+  const mounts = mountsOverride ?? await mountTable()
+  const nickByDir = await volumeNicknames(root)
   const { publics: publicAnchors, users: userAnchors } = await findAnchors(root)
   const seen = new Set()
   /** @type {NasScan['publics']} */
@@ -234,64 +284,79 @@ async function scanGranted(root) {
   /** @type {NasScan['mine']} */
   const mine = []
   for (const anchor of publicAnchors) {
+    const volDir = await resolveDir(join(root, anchor.space))
+    const label = nickByDir.get(volDir ?? '') ?? anchor.space
     for (const path of await effectiveRoots(anchor.anchor, mounts)) {
       if (seen.has(path) || !insideRoot(root, path)) continue
       seen.add(path)
-      publics.push({ space: anchor.space, path })
+      publics.push({ space: anchor.space, label, path })
     }
   }
   for (const anchor of userAnchors) {
+    const volDir = await resolveDir(join(root, anchor.space))
+    const label = nickByDir.get(volDir ?? '') ?? anchor.space
     for (const path of await effectiveRoots(anchor.anchor, mounts)) {
       if (seen.has(path) || !insideRoot(root, path)) continue
       seen.add(path)
-      mine.push({ owner: anchor.owner, space: anchor.space, path })
+      mine.push({ owner: anchor.owner, space: anchor.space, label, path })
     }
   }
   const bySpace = (left, right) => left.space.localeCompare(right.space)
   publics.sort((left, right) => bySpace(left, right) || left.path.localeCompare(right.path))
   mine.sort((left, right) => bySpace(left, right) || left.path.localeCompare(right.path))
-  return { publics, mine }
+  // The share squashes ownership to one group (a Samba-style share runs as
+  // `nobody` and shares directories group-writable, `2770 nobody:nogroup`).
+  // A tenant uid is neither owner nor member, so those directories refuse it;
+  // the tenant joins every group the granted tree uses. Root is never joined.
+  const gids = new Set()
+  for (const entry of [...publics, ...mine]) {
+    try {
+      const stats = await stat(entry.path)
+      if (stats.gid !== 0) gids.add(stats.gid)
+    } catch { /* the directory was dropped from the grant after the walk */ }
+  }
+  return { publics, mine, gids: [...gids].sort((left, right) => left - right) }
 }
 
 /**
- * The subset one tenant gets.
+ * Every granted directory, under the names the jail binds them at.
  *
- * A tenant whose username names a granted user directory gets exactly that one.
- * With a single user directory the username may not match the platform's
- * directory name (a device serving one account), so that entry is adopted; with
- * several and no match nothing is granted, because guessing would hand one user
- * another user's files.
+ * Shared directories are named after the volume's nickname and the granted
+ * directory (`vos_workspace-office`); a directory bound at its anchor keeps the
+ * bare label. User data directories carry their owner (`vos_workspace-admin`).
+ * The volume UUID only appears when the platform ships no nickname for it.
  * @param {NasScan} scan - every granted directory.
- * @param {string} username - the tenant's VOS username.
  * @returns {{ publics: { name: string, path: string }[], mine: { name: string, path: string }[] }}
  */
-function pickPerTenant(scan, username) {
-  const publicNames = uniqueNames(scan.publics.map(entry => entry.space))
-  const own = scan.mine.filter(entry => entry.owner === username)
-  const chosen = own.length > 0 ? own : scan.mine.length === 1 ? scan.mine : []
-  const mineNames = uniqueNames(chosen.map(entry => entry.space))
+function nameBindings(scan) {
+  const publicNames = uniqueNames(scan.publics.map((entry) => {
+    const base = basename(entry.path)
+    return base === 'public' || base === entry.label ? entry.label : `${entry.label}-${base}`
+  }))
+  const mineNames = uniqueNames(scan.mine.map(entry => `${entry.label}-${entry.owner}`))
   return {
     publics: scan.publics.map((entry, index) => ({ name: publicNames[index], path: entry.path })),
-    mine: chosen.map((entry, index) => ({ name: mineNames[index], path: entry.path })),
+    mine: scan.mine.map((entry, index) => ({ name: mineNames[index], path: entry.path })),
   }
 }
 
 /**
- * Every granted directory this tenant may see.
+ * Every granted directory.
  *
  * A grant that cannot be resolved, or that resolves outside the granted root, is
  * dropped: the launch proceeds with what is left instead of binding a path
  * nobody authorized.
- * @param {{ root: string, username: string }} options - real path of the granted
- *   root and the tenant's VOS username, which names the `users/<user>` directory.
- * @returns {Promise<{ publics: { name: string, path: string }[], mine: { name: string, path: string }[] }>}
+ * @param {{ root: string, mounts?: Map<string, boolean> }} options - real path
+ *   of the granted root and an optional mount table override for tests.
+ * @returns {Promise<{ publics: { name: string, path: string }[], mine: { name: string, path: string }[], gids: number[] }>}
  */
-export async function resolveNasRoots({ root, username }) {
+export async function resolveNasRoots({ root, mounts }) {
   const now = Date.now()
   if (scanCache === undefined || scanCache.root !== root || now - scanCache.at > SCAN_TTL_MS) {
-    scanCache = { root, at: now, scan: scanGranted(root) }
+    scanCache = { root, at: now, scan: scanGranted(root, mounts) }
   }
-  return pickPerTenant(await scanCache.scan, username)
+  const scan = await scanCache.scan
+  return { ...nameBindings(scan), gids: scan.gids }
 }
 
 /**
@@ -304,103 +369,70 @@ export function forgetNasScan() {
 }
 
 /**
- * Whether this tenant's uid may create files in one directory.
+ * The bindings every tenant gets right now.
  *
- * The granted volume is mounted once for the whole container, so its owner and
- * mode decide whether a tenant uid can write. That answer is not derivable from
- * the tenant's own home, so it is asked of the kernel as that uid.
- * @param {number} uid - the tenant's uid.
- * @param {string} path - the granted directory.
- * @returns {Promise<boolean>}
+ * @param {{ root: string, mounts?: Map<string, boolean> }} options - real path
+ *   of the granted root and an optional mount table override for tests.
+ * @returns {Promise<{ bindings: NasBinding[], gids: number[] }>} empty bindings
+ *   when nothing is granted.
  */
-function writableAs(uid, path) {
-  return new Promise((resolve) => {
-    execFile('setpriv', [
-      `--reuid=${String(uid)}`, `--regid=${String(uid)}`, '--clear-groups',
-      '/usr/bin/test', '-w', path,
-    ], { timeout: PROBE_TIMEOUT_MS }, (error) => resolve(error === null))
-  })
-}
-
-/**
- * The bindings one tenant would get right now, each probed for writability.
- *
- * @param {{
- *   root: string,
- *   username: string,
- *   uid: number,
- *   probeWritable?: (uid: number, path: string) => Promise<boolean>,
- * }} options - real path of the granted root, tenant identity, and an optional
- *   write probe for tests.
- * @returns {Promise<NasBinding[]>} empty when the grant offers this tenant nothing.
- */
-async function tenantBindings({ root, username, uid, probeWritable }) {
-  const { publics, mine } = await resolveNasRoots({ root, username })
-  if (publics.length === 0 && mine.length === 0) return []
-  const probe = probeWritable ?? writableAs
-  // A shared directory is writable only when the deployment says so: one tenant
-  // must not be able to rewrite what every other tenant of that space reads.
-  const publicWritable = /^(1|true|yes)$/iu.test(process.env.VH_NAS_PUBLIC_WRITABLE ?? '')
+async function tenantBindings({ root, mounts }) {
+  const table = mounts ?? await mountTable()
+  const { publics, mine, gids } = await resolveNasRoots({ root, mounts })
+  if (publics.length === 0 && mine.length === 0) return { bindings: [], gids }
   /** @type {NasBinding[]} */
   const bindings = []
   for (const entry of publics) {
-    bindings.push({
-      kind: 'public',
-      name: entry.name,
-      source: entry.path,
-      writable: publicWritable && await probe(uid, entry.path),
-    })
+    bindings.push({ kind: 'public', name: entry.name, source: entry.path, writable: !onReadOnlyMount(entry.path, table) })
   }
   for (const entry of mine) {
-    bindings.push({ kind: 'mine', name: entry.name, source: entry.path, writable: await probe(uid, entry.path) })
+    bindings.push({ kind: 'mine', name: entry.name, source: entry.path, writable: !onReadOnlyMount(entry.path, table) })
   }
-  return bindings
+  return { bindings, gids }
 }
 
 /**
  * Bindings, launch environment, and one-line summary for one tenant.
  *
- * The jail binds the shared directories read-only and the tenant's own
- * directory read-write when the volume allows it. A volume the tenant cannot
- * write degrades to read-only instead of failing the launch: a workspace that
- * opens is worth more than one that refuses, and the summary says which it got.
+ * Every granted directory is bound, named after its space (shared directories)
+ * or its owner (user data directories), read-write exactly when the platform
+ * mounted it read-write.
  * @param {{
  *   exposedRoot?: string,
- *   username: string,
- *   uid: number,
  *   jailHome: string,
- *   probeWritable?: (uid: number, path: string) => Promise<boolean>,
- * }} options - granted root, tenant identity, the home as the jail sees it, and
- *   an optional write probe for tests.
+ *   mounts?: Map<string, boolean>,
+ * }} options - granted root, the home as the jail sees it, and an optional
+ *   mount table override for tests.
  * @returns {Promise<{ env: Record<string, string>, summary: string, bindings: NasBinding[] }>}
  */
-export async function nasEnvironment({ exposedRoot, username, uid, jailHome, probeWritable }) {
+export async function nasEnvironment({ exposedRoot, jailHome, mounts }) {
   const root = await resolveDir(exposedRoot ?? process.env.VH_NAS_ROOT ?? DEFAULT_EXPOSED_ROOT)
   if (root === undefined) return { env: {}, summary: '', bindings: [] }
-  const bindings = await tenantBindings({ root, username, uid, probeWritable })
+  const { bindings, gids } = await tenantBindings({ root, mounts })
   if (bindings.length === 0) return { env: {}, summary: '', bindings: [] }
   const writableRoots = bindings
     .filter(binding => binding.writable)
     .map(binding => join(jailHome, 'nas', binding.kind, binding.name))
   const env = {
     VH_JAIL_NAS_ROOT: root,
+    // The share groups the granted tree uses; vh-jail adds the tenant to each
+    // so group-shared directories (2770 nobody:*) are reachable in the jail.
+    ...gids.length > 0 ? { VH_JAIL_NAS_GIDS: gids.join(',') } : {},
     VH_JAIL_NAS_BINDS: bindings
       .map(binding => `${binding.kind}|${binding.name}|${binding.writable ? 'rw' : 'ro'}|${binding.source}`)
       .join('\n'),
     ...writableRoots.length > 0 ? { VH_WRITABLE_ROOTS: JSON.stringify(writableRoots) } : {},
   }
-  const summary = `public=${String(bindings.filter(binding => binding.kind === 'public').length)}`
-    + ` mine=${String(bindings.filter(binding => binding.kind === 'mine').length)}`
-    + ` writable=${String(bindings.filter(binding => binding.writable).length)}`
+  const summary = `dirs=${String(bindings.length)} writable=${String(bindings.filter(binding => binding.writable).length)}`
   return { env, summary, bindings }
 }
 
 /**
- * Canonical identity of one tenant's binding set.
+ * Canonical identity of the binding set.
  *
  * Drift detection compares strings, so the resolver's order is normalized: two
  * passes over an unchanged grant must agree.
- * @param {NasBinding[]} bindings - one tenant's bindings.
+ * @param {NasBinding[]} bindings - the bindings.
  * @returns {string}
  */
 function bindingsSignature(bindings) {
@@ -427,7 +459,7 @@ export function rememberNasLaunch(subject, bindings) {
 }
 
 /**
- * Whether a tenant's current grant differs from what its launch bound.
+ * Whether the current grant differs from what a tenant's launch bound.
  *
  * A grant arriving after the launch — the platform always authorizes after the
  * app is installed — cannot reach a running jail otherwise, so the reconciler
@@ -438,18 +470,17 @@ export function rememberNasLaunch(subject, bindings) {
  * the next pass.
  * @param {{
  *   subject: string,
- *   username: string,
- *   uid: number,
  *   exposedRoot?: string,
- *   probeWritable?: (uid: number, path: string) => Promise<boolean>,
- * }} tenant - the tenant identity, an optional granted-root override and an
- *   optional write probe for tests.
+ *   mounts?: Map<string, boolean>,
+ * }} tenant - the tenant subject, an optional granted-root override and an
+ *   optional mount table override for tests.
  * @returns {Promise<boolean>} true when a restart would give different bindings.
  */
-export async function nasLaunchDrift({ subject, username, uid, exposedRoot, probeWritable }) {
+export async function nasLaunchDrift({ subject, exposedRoot, mounts }) {
   const root = await resolveDir(exposedRoot ?? process.env.VH_NAS_ROOT ?? DEFAULT_EXPOSED_ROOT)
   if (root === undefined) return false
-  const current = bindingsSignature(await tenantBindings({ root, username, uid, probeWritable }))
+  const { bindings } = await tenantBindings({ root, mounts })
+  const current = bindingsSignature(bindings)
   const baseline = launchBaselines.get(subject)
   if (baseline === undefined) {
     launchBaselines.set(subject, current)

@@ -720,13 +720,12 @@ async function launch(options) {
     uid: record.uid,
   });
 
-  // The platform's data-access grants: each tenant sees the shared directory of
-  // every granted space and only its own user directory. Nothing is bound when
-  // the deployment granted none, which is the state every deployment starts in.
+  // The platform's data-access grants: a pure receiver — every projected
+  // directory is bound for every tenant, read-write exactly as the platform
+  // mounted it. Nothing is bound when the deployment granted none, which is
+  // the state every deployment starts in.
   const nas = await nasEnvironment({
     exposedRoot: process.env.VH_NAS_ROOT,
-    username: record.username,
-    uid: record.uid,
     jailHome,
   });
   if (nas.summary !== '') console.log(`nas for ${account}: ${nas.summary}`);

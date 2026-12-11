@@ -275,6 +275,18 @@ unshare --mount --pid --ipc --uts --fork --mount-proc bash -c '
     "$VH_JAIL_ACCOUNT" "$VH_JAIL_UID" "$VH_JAIL_UID" "$VH_JAIL_ACCOUNT" \
     > "$root/etc/passwd"
   printf "%s:x:%s:\n" "$VH_JAIL_ACCOUNT" "$VH_JAIL_UID" > "$root/etc/group"
+  # NAS shares squash ownership to one group (`2770 nobody:nogroup`): the
+  # tenant uid is neither owner nor member, so those directories would refuse
+  # it outright. The gateway collects every group the granted tree uses and
+  # hands it over as VH_JAIL_NAS_GIDS; joining it here makes the tenant a
+  # share member in the kernel. Root-owned content never
+  # yields a gid, and the bind mount still enforces the read-only public side.
+  if [[ -n "${VH_JAIL_NAS_GIDS:-}" ]]; then
+    for gid in ${VH_JAIL_NAS_GIDS//,/ }; do
+      [[ "$gid" =~ ^[1-9][0-9]*$ ]] || { printf "vh-jail: invalid NAS share gid: %s\n" "$gid" >&2; exit 97; }
+      printf "nas%s:x:%s:%s\n" "$gid" "$gid" "$VH_JAIL_ACCOUNT" >> "$root/etc/group"
+    done
+  fi
   printf "%s\n" "$VH_JAIL_ACCOUNT" > "$root/etc/hostname"
   printf "127.0.0.1 localhost\n::1 localhost ip6-localhost ip6-loopback\n" \
     > "$root/etc/hosts"
@@ -343,6 +355,11 @@ unshare --mount --pid --ipc --uts --fork --mount-proc bash -c '
     nas_root_real="$(readlink -f "$VH_JAIL_NAS_ROOT" 2>/dev/null || true)"
     [[ -d "$nas_root_real" ]] || nas_fail "NAS root is not a directory: ${VH_JAIL_NAS_ROOT}"
     nas_parent="$root/home/$VH_JAIL_ACCOUNT/nas"
+    # Binding names are stable but do change (nickname edits, grant changes);
+    # targets of previous launches would otherwise linger as empty directories
+    # and show up next to the current ones in every directory picker. Nothing
+    # else mounts here: this jail is the only writer of its own nas tree.
+    rm -rf "$nas_parent/public" "$nas_parent/mine"
     mkdir -p "$nas_parent"
     chown "$VH_JAIL_UID:$VH_JAIL_UID" "$nas_parent"
     chmod 0755 "$nas_parent"
