@@ -26,6 +26,12 @@ const execFileAsync = promisify(execFile);
 /** Scope whose resolved versions decide interface compatibility. */
 const SCOPE = '@deepseek-ai/';
 
+// TODO: collectVersions includes platform-specific optional packages such as
+// `@deepseek-ai/node-addon-system-linux-x64`. The committed baseline was
+// generated on amd64, so running this check on arm64 reports linux-x64 as
+// dropped and linux-arm64 as appeared. Skip or normalize platform packages
+// before wiring this check into any build or CI step.
+
 /** Committed baseline; absent means the tree has never been reviewed. */
 const BASELINE = fileURLToPath(new URL('./dsh-tree.json', import.meta.url));
 
