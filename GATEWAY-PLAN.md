@@ -74,7 +74,7 @@
 | 项 | 结论 | 证据 |
 |---|---|---|
 | 线上版本 | 容器 `01m720v69…` 14:03 新建，镜像 `amd_20261110`；13:34 那批修复（fail-open、缓存头、模板转义、访问日志）**已在线上**。**改造前 PID 1 是网关**，线上容器仍是旧镜像，P3 需重建镜像才生效 | `docker ps/inspect/exec`；`bin/entrypoint` |
-| 「重启 3 次」 | 旧容器名已不存在 = **容器重建**，不是同容器 `docker restart`。容器内任何进程都救不了容器重建，只能救「网关进程重启」 | `docker ps -a`；`GATEWAY-ISSUES.md:45` |
+| 「重启 3 次」 | 旧容器名已不存在 = **容器重建**，不是同容器 `docker restart`。容器内任何进程都救不了容器重建，只能救「网关进程重启」 | `docker ps -a` |
 | 实例状态 | `state-instances.json` 线上两个租户，字段只有 `cookie,cookieExpiresAt`，且**从不读回**；`reclaimPort` 会把健康的旧实例 SIGTERM→SIGKILL | `gateway/instances.mjs:111-139,471-492,743-745,856` |
 | 上游网络 | `mcphub` 192.168.64.56/.53、`v-office-storage` .34、`hybrag-app` .52、`image-studio-backend` .28，全在 `192.168/16` DROP 里且 IP 动态；`VH_NET_ALLOW_CIDRS` 只有 CIDR 粒度、无端口、全局共享 → **租户直连上游不可行** | `bin/vh-jail:128-146`；`getent hosts` |
 | 文件抽屉 | `/__vh/files*` 曾是正式对外 API（相关 api-reference + routers.yml 提交后来被回滚），文档虽被回滚，**接口仍在**且 `/__vh` 无条件可达 → 公开契约，必须保留同名路由 | `ictrek.app/src/docker-compose.yml:87-89` |
