@@ -83,7 +83,7 @@ export function HeroShell({ t, renderSlot, headline, children }: HeroShellProps)
       <div className={css.stack}>
         <div className={css.headline}>
           <span className={css.fishHitbox}>
-            {renderSlot('conversation.hero.brand.mark', { size: 34, className: css.fish }, {
+            {renderSlot('conversation.hero.brand.mark', { size: 34 }, {
               fallback: <FishLogo size={34} className={css.fish} />,
             })}
           </span>

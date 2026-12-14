@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Switch } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useCallback, useEffect, useState } from 'react'
+import { Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { en } from './locales.ts'
 import css from './OcrModelsCard.module.css'
 
@@ -78,6 +78,10 @@ export function OcrModelsCard({ t }: { t: (key: keyof typeof en) => string }) {
       })
       .finally(() => { setSaving(false) })
   }
+  const changeEnabled = useCallback((enabled: boolean): void => { update(enabled, config.model) }, [update, config])
+  const changeModel = useCallback((event: { readonly currentTarget: { readonly value: string } }): void => {
+    update(config.enabled, event.currentTarget.value)
+  }, [update, config])
 
   return <section className={css.card} aria-labelledby="models-ocr-title">
     <h3 id="models-ocr-title" className={css.title}>{t('ocrTitle')}</h3>
@@ -88,7 +92,7 @@ export function OcrModelsCard({ t }: { t: (key: keyof typeof en) => string }) {
         checked={config.enabled}
         disabled={saving}
         label={t('ocrEnabled')}
-        onChange={(enabled) => { update(enabled, config.model) }}
+        onChange={changeEnabled}
       />
     </div>
     <div className={css.row}>
@@ -98,7 +102,7 @@ export function OcrModelsCard({ t }: { t: (key: keyof typeof en) => string }) {
         className={css.select}
         value={config.model}
         disabled={saving || !config.available || !config.enabled}
-        onChange={(event) => { update(config.enabled, event.currentTarget.value) }}
+        onChange={changeModel}
       >
         {config.models.map(model => <option key={model.id} value={model.id}>
           {model.id === 'auto' ? `${model.name} (auto)` : model.name}

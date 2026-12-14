@@ -10,7 +10,7 @@
  */
 import type { ReactNode } from 'react'
 import type { UserTextNodeProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { ReferenceChip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { ReferenceChip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 /**
  * @param props - the resolved node and its raw marker text.

@@ -11,7 +11,7 @@
  */
 import type { ReactNode } from 'react'
 import type { ChatInlineMarks, TurnTailOwnerProps } from '@deepseek-ai/dsh-client-ui-chat/client'
-import type { MarkdownInlineMarks } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { MarkdownInlineMarks } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { Citation } from './api.ts'
 import { CitationMark } from './CitationMark.tsx'
 import { citationsForClosing } from './turn.ts'

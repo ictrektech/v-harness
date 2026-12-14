@@ -1,6 +1,6 @@
 /** Copy for the V-Office `@` source. */
 
-import type {} from '@deepseek-ai/dsh-client-ui-slots'
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 
 /** Locale namespace owning this plugin's copy. */
 export const NS = 'ui-voffice'
@@ -22,7 +22,7 @@ export const zh = {
 /** Keys this plugin translates. */
 export type VofficeKey = keyof typeof zh
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The V-Office `@` document source. */
     'ui-voffice': VofficeKey

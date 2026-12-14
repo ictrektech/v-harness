@@ -1,5 +1,5 @@
 /** One composer region or brush token as a compact chip; the coordinates live in its title. */
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { UserTextNodeProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import css from './RegionTokenChip.module.css'
 

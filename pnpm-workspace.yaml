@@ -24,6 +24,15 @@ overrides:
   'undici@^8': '8.12.4'
   '@deepseek-ai/cosmokit': 'link:vendor/cosmokit'
   '@deepseek-ai/schemastery': 'link:vendor/schemastery'
+  # The patched pi-ai release: newer 1.x resolves past the patch key.
+  '@earendil-works/pi-ai': '1.9.0'
+  '@earendil-works/pi-agent-core': '1.9.0'
+  '@earendil-works/pi-coding-agent': '1.9.0'
+  '@earendil-works/pi-codemode': '1.9.0'
+  '@earendil-works/pi-mcp': '1.9.0'
+  '@earendil-works/pi-tui': '1.9.0'
+  '@earendil-works/pi-schema': '1.9.0'
+  '@earendil-works/pi-telemetry': '1.9.0'
 
 peerDependencyRules:
   allowedVersions:

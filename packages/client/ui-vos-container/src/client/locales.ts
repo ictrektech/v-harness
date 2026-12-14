@@ -1,6 +1,6 @@
 /** Copy for the VOS container `@` source. */
 
-import type {} from '@deepseek-ai/dsh-client-ui-slots'
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 
 /** Locale namespace owning this plugin's copy. */
 export const NS = 'ui-vos-container'
@@ -19,7 +19,7 @@ export const zh = {
 /** Keys this plugin translates. */
 export type VosContainerKey = keyof typeof zh
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The VOS container `@` source. */
     'ui-vos-container': VosContainerKey

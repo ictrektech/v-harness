@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button, IconCloseFillRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconCloseFillRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { clampRegion, clampStroke, regionSummary, type Region, type Stroke } from './region-format.ts'
 import css from './RegionPicker.module.css'
 
@@ -154,6 +154,8 @@ export function RegionPicker({
     setDragging(true)
   }
 
+  const clearAll = useCallback((): void => { onChange([]); onStrokesChange([]) }, [onChange, onStrokesChange])
+  const confirmAll = useCallback((): void => { onConfirm(values, strokes) }, [onConfirm, values, strokes])
   return (
     <div className={css.picker}>
       <div className={css.head}>
@@ -232,7 +234,7 @@ export function RegionPicker({
             variant="ghost"
             size="sm"
             disabled={values.length === 0 && strokes.length === 0}
-            onClick={() => { onChange([]); onStrokesChange([]) }}
+            onClick={clearAll}
           >
             {labels.clear}
           </Button>
@@ -240,7 +242,7 @@ export function RegionPicker({
             variant="primary"
             size="sm"
             disabled={values.length === 0 && strokes.length === 0}
-            onClick={() => { onConfirm(values, strokes) }}
+            onClick={confirmAll}
           >
             {labels.done}
           </Button>

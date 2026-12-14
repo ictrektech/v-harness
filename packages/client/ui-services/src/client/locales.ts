@@ -5,9 +5,9 @@
  * `TranslateNS<'uiServices'>` or `PropsLocale<'uiServices'>` needs only this
  * file, whichever entry a program loads first.
  */
-import type {} from '@deepseek-ai/dsh-client-ui-slots'
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Services tab type name, guide entry, row states, and failure lines. */
     uiServices: UiServicesKey

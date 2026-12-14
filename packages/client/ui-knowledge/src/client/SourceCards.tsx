@@ -13,7 +13,7 @@
  */
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { readDocument, type Chunk, type Citation } from './api.ts'
 import { selectCitations } from './turn.ts'
 import badge from './MarkBadge.module.css'

@@ -4,7 +4,7 @@
  * label alone.
  */
 import type { ReactNode } from 'react'
-import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 
 /**
  * The title as the chip and a floating panel's header show it.

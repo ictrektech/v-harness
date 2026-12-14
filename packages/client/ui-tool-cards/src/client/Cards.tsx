@@ -4,10 +4,10 @@
  * metadata falls back to a plain summary row — malformed tool data must never
  * crash a replay.
  */
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
 import type { ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { imageStudio } from './meta.ts'
 import type { NS } from './locales.ts'
 import css from './Cards.module.css'
@@ -128,6 +128,7 @@ function ImageStudioCard(props: ResultProps) {
   if (model === null) return <UnavailableCard {...props} />
   const images = model.files.filter(file => IMAGE_FILE.test(file.filename))
   const others = model.files.filter(file => !IMAGE_FILE.test(file.filename))
+  const openPath = useCallback((path: string) => (): void => { props.openFile(path) }, [props.openFile])
   return <CardShell
     toolName={props.toolName}
     title={props.t('image.studioTitle')}
@@ -137,7 +138,7 @@ function ImageStudioCard(props: ResultProps) {
       {images.map(file => <WorkspaceImage key={file.path}
         sessionId={props.sessionId} cwd={props.cwd} path={file.path}
         workspaceFiles={props.workspaceFiles} alt={file.filename}
-        onOpen={() => { props.openFile(file.path) }} />)}
+        onOpen={openPath(file.path)} />)}
     </div>}
     {others.length === 0 ? null : <div className={css.rows}>
       {others.map(file => <div key={file.path} className={css.docRow}>

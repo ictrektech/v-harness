@@ -1,8 +1,8 @@
 /** Managed model settings over the same catalog used by the conversation picker. */
-import { useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import type { ModelCatalog } from '@deepseek-ai/dsh-api-remotes/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { en } from './locales.ts'
 import styles from './ModelsSection.module.css'
 
@@ -14,7 +14,9 @@ interface Operations {
 /** Own the catalog, refresh/save failures, and confirmed default selection. */
 export class SchedulerController {
   readonly store = createSnapshotStore<{
-    catalog: ModelCatalog | null; busy: boolean; error: string | null
+    catalog: ModelCatalog | null
+    busy: boolean
+    error: string | null
   }>({ catalog: null, busy: false, error: null })
 
   /** @param operations - authenticated catalog and default-selection callbacks. */
@@ -27,15 +29,15 @@ export class SchedulerController {
    */
   async load(selection?: { provider: string; model: string }): Promise<void> {
     if (this.store.getSnapshot().busy) return
-    this.store.update(state => { state.busy = true; state.error = null })
+    this.store.update((state) => { state.busy = true; state.error = null })
     try {
       if (selection) await this.operations.select(selection.provider, selection.model)
       const catalog = await this.operations.load()
-      this.store.update(state => { state.catalog = catalog })
+      this.store.update((state) => { state.catalog = catalog })
     } catch (error) {
-      this.store.update(state => { state.error = error instanceof Error ? error.message : String(error) })
+      this.store.update((state) => { state.error = error instanceof Error ? error.message : String(error) })
     } finally {
-      this.store.update(state => { state.busy = false })
+      this.store.update((state) => { state.busy = false })
     }
   }
 }
@@ -57,27 +59,29 @@ export function SchedulerSection({ controller, t }: Injected) {
     key: JSON.stringify([group.id, model.id]), provider: group.id, model: model.id, name: model.name,
   }))) ?? []
   const selected = rows.find(row => row.provider === state.catalog?.default.provider && row.model === state.catalog.default.model)?.key ?? ''
+  const reload = useCallback((): void => { void controller.load() }, [controller])
+  const chooseModel = useCallback((event: { readonly target: { readonly value: string } }): void => {
+    const row = rows.find(item => item.key === event.target.value)
+    if (row) void controller.load(row)
+  }, [controller, rows])
   return <section className={styles['section']}>
     <h2 className={styles['title']}>{t('title')}</h2>
     <p className={styles['intro']}>{t('schedulerIntro')}</p>
     <a href="/#/app/app-drawer/com.ictrek.v-scheduler/v-scheduler" target="_top">{t('schedulerOpen')}</a>
     <label className={styles['schedulerLabel']}>
       {t('schedulerDefault')}
-      <select value={selected} disabled={state.busy || rows.length === 0} onChange={event => {
-        const row = rows.find(item => item.key === event.target.value)
-        if (row) void controller.load(row)
-      }}>
+      <select value={selected} disabled={state.busy || rows.length === 0} onChange={chooseModel}>
         <option value="" disabled>{state.busy ? t('schedulerLoading') : t('schedulerChoose')}</option>
         {state.catalog?.groups.filter(group => group.models.length > 0).map(group =>
           <optgroup key={group.id} label={group.name}>
-            {group.models.map(model => {
+            {group.models.map((model) => {
               const key = JSON.stringify([group.id, model.id])
               return <option key={key} value={key}>{model.name}</option>
             })}
           </optgroup>)}
       </select>
     </label>
-    <div><Button disabled={state.busy} onClick={() => { void controller.load() }}>{t('schedulerRefresh')}</Button></div>
+    <div><Button disabled={state.busy} onClick={reload}>{t('schedulerRefresh')}</Button></div>
     {!state.busy && rows.length === 0 && !state.error && !state.catalog?.failures.length
       ? <p role="status" className={styles['intro']}>{t('schedulerEmpty')}</p> : null}
     <p className={styles['intro']}>{t('schedulerSelectionHint')}</p>

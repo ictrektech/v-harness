@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
-import { Switch } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import { useCallback, useEffect, useState } from 'react'
+import { Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import css from './SkillTogglesSection.module.css'
 
 /** One shipped skill and whether it fronts a VOS application. */
@@ -51,6 +51,7 @@ export function SkillTogglesSection({ t }: PropsLocale<'settings.vh-skills'>) {
     return () => { controller.abort() }
   }, [])
 
+
   if (failed) return <p role="alert">{t('failed')}</p>
   if (document === undefined) return <p role="status">{t('loading')}</p>
 
@@ -68,6 +69,8 @@ export function SkillTogglesSection({ t }: PropsLocale<'settings.vh-skills'>) {
       })
       .finally(() => { setBusy(undefined) })
   }
+
+  const toggleSkill = useCallback((name: string) => (next: boolean): void => { toggle(name, next) }, [toggle])
 
   const groups = [
     { id: 'services', label: t('services'), service: true },
@@ -90,7 +93,7 @@ export function SkillTogglesSection({ t }: PropsLocale<'settings.vh-skills'>) {
                 checked={!document.disabled.includes(skill.name)}
                 disabled={busy !== undefined}
                 label={skill.name}
-                onChange={(next) => { toggle(skill.name, next) }}
+                onChange={toggleSkill(skill.name)}
               />
             </li>)}
           </ul>}

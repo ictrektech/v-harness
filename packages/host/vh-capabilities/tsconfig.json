@@ -9,6 +9,7 @@
   ],
   "references": [
     { "path": "../../core/tools" },
+    { "path": "../../preset/agent-preset-registry" },
     { "path": "../../interaction/permission-presets" },
     {
       "path": "../../../vendor/cordis"

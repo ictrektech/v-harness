@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { MarkdownText } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import { MarkdownText } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 
 export type ApiDocsKey = 'title' | 'language' | 'loading' | 'failed' | 'copy' | 'copied' | 'footnotes'
 
@@ -22,11 +22,11 @@ export function ApiDocsSection({ t }: PropsLocale<'settings.vh-api'>) {
   useEffect(() => {
     const controller = new AbortController()
     void fetch(`/__vh/api-docs/${language}`, { signal: controller.signal })
-      .then(response => {
+      .then((response) => {
         if (!response.ok) throw new Error(String(response.status))
         return response.text()
       })
-      .then(text => { if (!controller.signal.aborted) setDocument({ language, text }) })
+      .then((text) => { if (!controller.signal.aborted) setDocument({ language, text }) })
       .catch(() => { if (!controller.signal.aborted) setDocument({ language, text: null }) })
     return () => controller.abort()
   }, [language])

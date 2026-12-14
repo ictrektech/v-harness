@@ -27,7 +27,7 @@
       "path": "../ui-slots"
     },
     {
-      "path": "../ui-tool"
+      "path": "../ui-tool/tsconfig.client.json"
     },
     {
       "path": "../ui-chat/tsconfig.client.json"

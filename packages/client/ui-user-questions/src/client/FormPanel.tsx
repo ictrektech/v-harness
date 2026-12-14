@@ -1,5 +1,5 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
-import { Button, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { Button, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { QuestionComposerProps, QuestionForm, QuestionFormField, PendingQuestion } from './contract/slots.ts'
 import css from './FormPanel.module.css'
 
@@ -38,6 +38,7 @@ function Field(props: {
   const { field, value, disabled, first, onChange } = props
   const input = field.input
   const common = { 'data-modal-autofocus': first ? true : undefined, disabled }
+  const change = useCallback((event: { readonly target: { readonly value: string } }): void => { onChange(event.target.value) }, [onChange])
   return (
     <label className={css.field}>
       <span className={css.label}>{field.label}</span>
@@ -47,7 +48,7 @@ function Field(props: {
             className={css.control}
             value={value}
             {...common}
-            onChange={(event) => { onChange(event.target.value) }}
+            onChange={change}
           >
             {field.options.map(option => (
               <option key={option.label} value={option.label}>{option.label}</option>
@@ -61,7 +62,7 @@ function Field(props: {
               value={value}
               placeholder={input.placeholder}
               {...common}
-              onChange={(event) => { onChange(event.target.value) }}
+              onChange={change}
             />
           )
           : (
@@ -74,7 +75,7 @@ function Field(props: {
               step={input?.step}
               placeholder={input?.placeholder}
               {...common}
-              onChange={(event) => { onChange(event.target.value) }}
+              onChange={change}
             />
           )}
       {field.detail !== undefined && <span className={css.detail}>{field.detail}</span>}
@@ -107,7 +108,11 @@ export function FormPanel({ pending, form, t }: FormPanelProps) {
   // the user is filling must not advance work behind their back.
   useEffect(() => { pending.engage() }, [pending])
   const locked = busy
-  const submit = (): void => {
+  const changeValue = useCallback((id: string) => (value: string): void => {
+    setValues(current => ({ ...current, [id]: value }))
+    setError(null)
+  }, [])
+  const submit = useCallback((): void => {
     if (card.channel === 'none') {
       setError(t('error.unavailable'))
       return
@@ -132,14 +137,14 @@ export function FormPanel({ pending, form, t }: FormPanelProps) {
         setBusy(false)
         setError(cause instanceof Error ? cause.message : String(cause))
       })
-  }
-  const cancel = (): void => {
+  }, [card.channel, form, pending, t, values])
+  const cancel = useCallback((): void => {
     setBusy(true)
     void pending.cancel().catch((cause: unknown) => {
       setBusy(false)
       setError(cause instanceof Error ? cause.message : String(cause))
     })
-  }
+  }, [pending])
   return (
     <Modal
       open
@@ -167,10 +172,7 @@ export function FormPanel({ pending, form, t }: FormPanelProps) {
             first={index === 0}
             value={values[field.id] ?? ''}
             disabled={locked}
-            onChange={(value) => {
-              setValues(current => ({ ...current, [field.id]: value }))
-              setError(null)
-            }}
+            onChange={changeValue(field.id)}
           />
         ))}
       </div>

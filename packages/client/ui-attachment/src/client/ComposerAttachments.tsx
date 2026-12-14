@@ -35,7 +35,9 @@ type ComposerAttachmentsInput = Pick<ComposerAttachmentsProps,
   | 'uploadFailureText' | 'dropLimits' | 'onInsertRegion' | 't' | 'useDocumentPortal'>
 
 /** One rail item: the pending-file card, or the image thumbnail with its progress and removal. */
-function ComposerRailCard({ attachment, uploads, t, uploadFailureText, onRemove, onRetry, onOpenPreview, markBadge, marked, onToggleMark }: {
+function ComposerRailCard({
+  attachment, uploads, t, uploadFailureText, onRemove, onRetry, onOpenPreview, markBadge, marked, onToggleMark,
+}: {
   readonly attachment: ComposerAttachment
   readonly uploads: ComposerAttachmentsInput['uploads']
   readonly t: ComposerAttachmentsInput['t']
@@ -44,7 +46,7 @@ function ComposerRailCard({ attachment, uploads, t, uploadFailureText, onRemove,
   readonly onRetry: ComposerAttachmentsInput['onRetryFile']
   readonly onOpenPreview: (attachment: ComposerImageAttachment) => void
   /** Badge text of the region picker toggle; absent when the picker is unavailable or the upload failed. */
-  readonly markBadge?: string
+  readonly markBadge?: string | undefined
   readonly marked: boolean
   readonly onToggleMark?: (attachment: ComposerImageAttachment) => void
 }) {
@@ -150,8 +152,8 @@ function ComposerRailCard({ attachment, uploads, t, uploadFailureText, onRemove,
 
 /** Draft image previews, pending-file cards, drop target, and original-image preview. */
 export function ComposerAttachments({
-  attachments, canAcceptDrop, onAddFiles, onRemoveAttachment, uploads, onRetryFile, uploadFailureText, dropLimits, t, readFileDrag, onInsertRegion,
-  useDocumentPortal,
+  attachments, canAcceptDrop, onAddFiles, onRemoveAttachment, uploads, onRetryFile, uploadFailureText,
+  dropLimits, t, readFileDrag, onInsertRegion, useDocumentPortal,
 }: ComposerAttachmentsInput & InjectFace<ComposerAttachmentsInjected>) {
   const Portal = useDocumentPortal()
   const [preview, setPreview] = useState<ComposerImageAttachment | null>(null)
@@ -217,7 +219,7 @@ export function ComposerAttachments({
           ? roleOf(attachment.id) === 'cut' ? '①' : '②'
           : undefined}
         marked={marked}
-        onToggleMark={(target) => { setMeasuring(current => current?.id === target.id ? null : target) }}
+        onToggleMark={toggleMark}
       />
     )
   }, [marks, onInsertRegion, onRemoveAttachment, onRetryFile, roleOf, setPreview, t, uploadFailureText, uploads])
@@ -225,6 +227,51 @@ export function ComposerAttachments({
   const measuringMark = measuring === null ? undefined : marks.get(measuring.id)
   const measuringRegions = measuringMark?.regions ?? []
   const measuringStrokes = measuringMark?.strokes ?? []
+  const toggleMark = useCallback((target: ComposerImageAttachment): void => {
+    setMeasuring(current => current?.id === target.id ? null : target)
+  }, [])
+  const changeRegions = useCallback((regions: readonly Region[]): void => {
+    if (measuring === null) return
+    remember(measuring.id, regions, measuringStrokes)
+  }, [measuring, measuringStrokes, remember])
+  const changeStrokes = useCallback((strokes: readonly Stroke[]): void => {
+    if (measuring === null) return
+    remember(measuring.id, measuringRegions, strokes)
+  }, [measuring, measuringRegions, remember])
+  const confirmPicker = useCallback((regions: readonly Region[], strokes: readonly Stroke[]): void => {
+    if (measuring === null) return
+    const role = roleOf(measuring.id)
+    // The model receives the pictures in this order and can see no draft
+    // id, so the position is the one handle both sides share.
+    const picture = images.findIndex(image => image.id === measuring.id) + 1
+    const tokens = [
+      ...regions.map((region, index) => formatRegionToken(measuring.id, region, role, index + 1, picture)),
+      ...strokes.map((stroke, index) => formatStrokeToken(measuring.id, stroke, index + 1, picture)),
+    ]
+    const inserted = onInsertRegion?.(tokens.join('\n')) ?? false
+    setMeasuring(null)
+    // Only a tag that actually reached the draft may be shown as queued:
+    // a refused insertion leaves no chip claiming the box is in the message.
+    remember(measuring.id, inserted ? regions : [], inserted ? strokes : [])
+  }, [images, measuring, onInsertRegion, remember, roleOf])
+  const closePicker = useCallback((): void => {
+    if (measuring === null) return
+    // A box the user drew is already an instruction: closing the panel
+    // must not drop it. Confirming still wins (it clears the marks
+    // first), so this only rescues boxes that would otherwise vanish.
+    const drawn = marks.get(measuring.id)
+    if (onInsertRegion !== undefined && drawn !== undefined) {
+      const role = roleOf(measuring.id)
+      const picture = images.findIndex(image => image.id === measuring.id) + 1
+      const tokens = [
+        ...drawn.regions.map((region, index) => formatRegionToken(measuring.id, region, role, index + 1, picture)),
+        ...drawn.strokes.map((stroke, index) => formatStrokeToken(measuring.id, stroke, index + 1, picture)),
+      ]
+      if (tokens.length > 0) onInsertRegion(tokens.join('\n'))
+    }
+    setMeasuring(null)
+  }, [images, marks, measuring, onInsertRegion, roleOf])
+
 
   return (
     <>
@@ -255,39 +302,10 @@ export function ComposerAttachments({
           strokes={measuringStrokes}
           role={roleOf(measuring.id)}
           labels={regionPickerLabels(t)}
-          onChange={(regions) => { remember(measuring.id, regions, measuringStrokes) }}
-          onStrokesChange={(strokes) => { remember(measuring.id, measuringRegions, strokes) }}
-          onConfirm={(regions, strokes) => {
-            const role = roleOf(measuring.id)
-            // The model receives the pictures in this order and can see no draft
-            // id, so the position is the one handle both sides share.
-            const picture = images.findIndex(image => image.id === measuring.id) + 1
-            const tokens = [
-              ...regions.map((region, index) => formatRegionToken(measuring.id, region, role, index + 1, picture)),
-              ...strokes.map((stroke, index) => formatStrokeToken(measuring.id, stroke, index + 1, picture)),
-            ]
-            const inserted = onInsertRegion?.(tokens.join('\n')) ?? false
-            setMeasuring(null)
-            // Only a tag that actually reached the draft may be shown as queued:
-            // a refused insertion leaves no chip claiming the box is in the message.
-            remember(measuring.id, inserted ? regions : [], inserted ? strokes : [])
-          }}
-          onClose={() => {
-            // A box the user drew is already an instruction: closing the panel
-            // must not drop it. Confirming still wins (it clears the marks
-            // first), so this only rescues boxes that would otherwise vanish.
-            const drawn = marks.get(measuring.id)
-            if (onInsertRegion !== undefined && drawn !== undefined) {
-              const role = roleOf(measuring.id)
-              const picture = images.findIndex(image => image.id === measuring.id) + 1
-              const tokens = [
-                ...drawn.regions.map((region, index) => formatRegionToken(measuring.id, region, role, index + 1, picture)),
-                ...drawn.strokes.map((stroke, index) => formatStrokeToken(measuring.id, stroke, index + 1, picture)),
-              ]
-              if (tokens.length > 0) onInsertRegion(tokens.join('\n'))
-            }
-            setMeasuring(null)
-          }}
+          onChange={changeRegions}
+          onStrokesChange={changeStrokes}
+          onConfirm={confirmPicker}
+          onClose={closePicker}
         />
       )}
       {marks.size > 0 && measuring === null && (

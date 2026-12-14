@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { FISH_LOGO_PATH } from '@deepseek-ai/dsh-client-ui-primitives'
+import { FISH_LOGO_PATH } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { RunningWhaleTail } from '../src/client/chat/RunningWhaleTail.tsx'
 
 afterEach(cleanup)

@@ -3,7 +3,7 @@
  * and the evidence panel.
  */
 
-import type {} from '@deepseek-ai/dsh-client-ui-slots'
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 
 /** Dictionary namespace owned by this plugin. */
 export const NS = 'knowledge'
@@ -56,7 +56,7 @@ export const zh = {
 /** The knowledge namespace key union. */
 export type KnowledgeKey = keyof typeof zh
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The knowledge-base source, its source cards, and the evidence panel. */
     knowledge: KnowledgeKey
