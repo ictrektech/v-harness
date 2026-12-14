@@ -4,9 +4,9 @@
  * menu. Registered by this package — the locale feature owns its own
  * settings surface.
  */
-import { useState } from 'react'
-import type { PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
-import { IconChevronDownOutlineRegular, Menu } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useCallback, useState } from 'react'
+import type { PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { IconChevronDownOutlineRegular, Menu } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { createLanguageRowStore } from './settings-store.ts'
 import { FOLLOW_LOCALE_ID } from './vos-locale.ts'
@@ -37,6 +37,11 @@ export function LanguageRow({ t, setLocale, useStore }: LanguageRowComponentProp
   // While following, the row shows the mode rather than the language it
   // happens to resolve to: the host can switch it under the reader's feet.
   const activeLabel = following ? followLabel : options.find(o => o.id === active)?.label ?? active
+  const closeMenu = useCallback(() => { setOpen(false) }, [])
+  const selectLocale = useCallback((id: string) => {
+    setLocale(id)
+    setOpen(false)
+  }, [setLocale])
   const items = [{ id: FOLLOW_LOCALE_ID, label: followLabel }, ...options.map(o => ({ id: o.id, label: o.label }))]
 
   return (
@@ -46,13 +51,10 @@ export function LanguageRow({ t, setLocale, useStore }: LanguageRowComponentProp
       </div>
       <Menu
         open={open}
-        onClose={() => { setOpen(false) }}
+        onClose={closeMenu}
         items={items}
         selectedId={following ? FOLLOW_LOCALE_ID : active}
-        onSelect={(id) => {
-          setLocale(id)
-          setOpen(false)
-        }}
+        onSelect={selectLocale}
         align="end"
         portal
         anchor={(

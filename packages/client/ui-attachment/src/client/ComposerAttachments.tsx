@@ -4,19 +4,19 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
   IconCloseFillRegular, IconRefreshOutlineRegular, IconWarningOutlineRegular, Tooltip,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { AttachmentRail } from '../AttachmentRail.tsx'
 import type { AttachmentRailItem } from '../AttachmentRail.tsx'
 import { DropOverlay } from '../DropOverlay.tsx'
 import { FileCard } from '../FileCard.tsx'
-import { ImageLightbox } from '@deepseek-ai/dsh-client-ui-primitives'
+import { ImageLightbox } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { RegionPicker } from './RegionPicker.tsx'
 import { formatRegionToken, formatStrokeToken, regionSummary, type Region, type RegionRole, type Stroke } from './region-format.ts'
 import {
   attachmentRailLabels, dropOverlayLabels, fileCardLabels, lightboxLabels, regionPickerLabels,
 } from './labels.ts'
 import { installDocumentDropEvents } from './drop-events.ts'
-import type { InjectFace } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace } from '@deepseek-ai/dsh-client-ui-slots/client'
 import css from './ComposerAttachments.module.css'
 
 /** Rail item retaining its browser-owned attachment for callbacks. */
@@ -32,12 +32,128 @@ export interface ComposerAttachmentsInjected {
 /** The owner share and locale seat the attachment rail reads from its slot props. */
 type ComposerAttachmentsInput = Pick<ComposerAttachmentsProps,
   | 'attachments' | 'canAcceptDrop' | 'onAddFiles' | 'onRemoveAttachment' | 'uploads' | 'onRetryFile'
-  | 'uploadFailureText' | 'dropLimits' | 'onInsertRegion' | 't'>
+  | 'uploadFailureText' | 'dropLimits' | 'onInsertRegion' | 't' | 'useDocumentPortal'>
+
+/** One rail item: the pending-file card, or the image thumbnail with its progress and removal. */
+function ComposerRailCard({ attachment, uploads, t, uploadFailureText, onRemove, onRetry, onOpenPreview, markBadge, marked, onToggleMark }: {
+  readonly attachment: ComposerAttachment
+  readonly uploads: ComposerAttachmentsInput['uploads']
+  readonly t: ComposerAttachmentsInput['t']
+  readonly uploadFailureText: ComposerAttachmentsInput['uploadFailureText']
+  readonly onRemove: ComposerAttachmentsInput['onRemoveAttachment']
+  readonly onRetry: ComposerAttachmentsInput['onRetryFile']
+  readonly onOpenPreview: (attachment: ComposerImageAttachment) => void
+  /** Badge text of the region picker toggle; absent when the picker is unavailable or the upload failed. */
+  readonly markBadge?: string
+  readonly marked: boolean
+  readonly onToggleMark?: (attachment: ComposerImageAttachment) => void
+}) {
+  const remove = useCallback((): void => { onRemove(attachment.id) }, [attachment.id, onRemove])
+  const retry = useCallback((): void => { onRetry(attachment.id) }, [attachment.id, onRetry])
+  const upload = uploads[attachment.id]
+  if (attachment.kind === 'file') {
+    return (
+      <FileCard
+        name={attachment.file.name || t('file.label')}
+        bytes={attachment.file.size}
+        state={upload === undefined || upload.status === 'uploading'
+          ? 'uploading'
+          : upload.status === 'ready' ? 'ready' : 'error'}
+        {...upload?.status === 'uploading' && upload.total !== undefined && upload.total > 0
+          ? { progress: upload.loaded / upload.total }
+          : {}}
+        labels={fileCardLabels(t, attachment.file.name)}
+        onRemove={remove}
+        onRetry={retry}
+      />
+    )
+  }
+  // An uploading image shows its progress; a failed upload turns the thumbnail into its retry
+  // control, except one the Host refused, which explains why and leaves removal as the way out.
+  // The refusal is the only explanation of its warning, so a tap or click also pins it.
+  const name = attachment.file.name || t('image.pending')
+  const refusal = upload?.status === 'error' && upload.reason !== undefined
+    ? uploadFailureText(upload.reason)
+    : undefined
+  return (
+    <div className={css.imageItem}>
+      {refusal !== undefined
+        ? (
+          <Tooltip label={refusal} side="top" delayMs={300} portal openOnClick>
+            <button
+              type="button"
+              className={`${css.thumbnail} ${css.thumbnailFailed} ${css.thumbnailRefused}`}
+              aria-label={refusal}
+            >
+              <img src={attachment.previewUrl} alt="" />
+              <span className={css.failureGlyph} aria-hidden><IconWarningOutlineRegular size={16} /></span>
+            </button>
+          </Tooltip>
+        )
+        : upload?.status === 'error'
+          ? (
+            <Tooltip label={t('file.uploadFailed')} side="top" delayMs={300} portal>
+              <button
+                type="button"
+                className={`${css.thumbnail} ${css.thumbnailFailed}`}
+                aria-label={t('file.retry', { name })}
+                onClick={() => { onRetry(attachment.id) }}
+              >
+                <img src={attachment.previewUrl} alt="" />
+                <span className={css.failureGlyph} aria-hidden><IconRefreshOutlineRegular size={16} /></span>
+              </button>
+            </Tooltip>
+          )
+          : (
+            <button
+              type="button"
+              className={css.thumbnail}
+              title={t('image.openOriginal')}
+              aria-busy={upload?.status === 'uploading'}
+              onClick={() => { onOpenPreview(attachment) }}
+            >
+              <img src={attachment.previewUrl} alt={name} />
+            </button>
+          )}
+      {upload?.status === 'uploading' && (
+        <span className={css.progressTrack} aria-hidden>
+          <span
+            className={css.progressBar}
+            style={upload.total === undefined || upload.total <= 0
+              ? undefined
+              : { width: `${String(Math.min(1, upload.loaded / upload.total) * 100)}%` }}
+          />
+        </span>
+      )}
+      {markBadge !== undefined && attachment.kind === 'image' && (
+        <button
+          type="button"
+          className={marked ? `${css.regionBadge} ${css.regionBadgeOn}` : css.regionBadge}
+          title={t('image.region.title')}
+          aria-label={t('image.region.open')}
+          onClick={() => { onToggleMark?.(attachment) }}
+        >
+          {markBadge}
+        </button>
+      )}
+      <button
+        type="button"
+        className={css.remove}
+        aria-label={t('image.remove', { name })}
+        onClick={() => { onRemove(attachment.id) }}
+      >
+        <IconCloseFillRegular size={12} />
+      </button>
+    </div>
+  )
+}
 
 /** Draft image previews, pending-file cards, drop target, and original-image preview. */
 export function ComposerAttachments({
   attachments, canAcceptDrop, onAddFiles, onRemoveAttachment, uploads, onRetryFile, uploadFailureText, dropLimits, t, readFileDrag, onInsertRegion,
+  useDocumentPortal,
 }: ComposerAttachmentsInput & InjectFace<ComposerAttachmentsInjected>) {
+  const Portal = useDocumentPortal()
   const [preview, setPreview] = useState<ComposerImageAttachment | null>(null)
   const [measuring, setMeasuring] = useState<ComposerImageAttachment | null>(null)
   // Boxes and strokes per draft image; strokes only exist on the subject.
@@ -45,7 +161,6 @@ export function ComposerAttachments({
   const [dragActive, setDragActive] = useState(false)
   const dragDepth = useRef(0)
   const closePreview = useCallback(() => { setPreview(null) }, [])
-
   useEffect(() => {
     if (preview !== null && !attachments.some(attachment => attachment.id === preview.id)) setPreview(null)
   }, [attachments, preview])
@@ -85,6 +200,27 @@ export function ComposerAttachments({
     id: attachment.id,
     attachment,
   })), [attachments])
+  const renderRailItem = useCallback((item: ComposerRailItem) => {
+    const attachment = item.attachment
+    const mark = attachment.kind === 'image' ? marks.get(attachment.id) : undefined
+    const marked = ((mark?.regions.length ?? 0) + (mark?.strokes.length ?? 0)) > 0
+    return (
+      <ComposerRailCard
+        attachment={item.attachment}
+        uploads={uploads}
+        t={t}
+        uploadFailureText={uploadFailureText}
+        onRemove={onRemoveAttachment}
+        onRetry={onRetryFile}
+        onOpenPreview={setPreview}
+        markBadge={onInsertRegion !== undefined && attachment.kind === 'image' && uploads[attachment.id]?.status !== 'error'
+          ? roleOf(attachment.id) === 'cut' ? '①' : '②'
+          : undefined}
+        marked={marked}
+        onToggleMark={(target) => { setMeasuring(current => current?.id === target.id ? null : target) }}
+      />
+    )
+  }, [marks, onInsertRegion, onRemoveAttachment, onRetryFile, roleOf, setPreview, t, uploadFailureText, uploads])
 
   const measuringMark = measuring === null ? undefined : marks.get(measuring.id)
   const measuringRegions = measuringMark?.regions ?? []
@@ -94,6 +230,7 @@ export function ComposerAttachments({
     <>
       {dragActive && (
         <DropOverlay
+          Portal={Portal}
           disabled={!canAcceptDrop}
           labels={dropOverlayLabels(t, canAcceptDrop, dropLimits)}
         />
@@ -103,108 +240,7 @@ export function ComposerAttachments({
           <AttachmentRail
             items={railItems}
             labels={attachmentRailLabels(t)}
-            renderItem={(item) => {
-              const attachment = item.attachment
-              if (attachment.kind === 'file') {
-                const upload = uploads[attachment.id]
-                return (
-                  <FileCard
-                    name={attachment.file.name || t('file.label')}
-                    bytes={attachment.file.size}
-                    state={upload === undefined || upload.status === 'uploading'
-                      ? 'uploading'
-                      : upload.status === 'ready' ? 'ready' : 'error'}
-                    {...upload?.status === 'uploading' && upload.total !== undefined && upload.total > 0
-                      ? { progress: upload.loaded / upload.total }
-                      : {}}
-                    labels={fileCardLabels(t, attachment.file.name)}
-                    onRemove={() => { onRemoveAttachment(attachment.id) }}
-                    onRetry={() => { onRetryFile(attachment.id) }}
-                  />
-                )
-              }
-              const mark = marks.get(attachment.id)
-              const marked = ((mark?.regions.length ?? 0) + (mark?.strokes.length ?? 0)) > 0
-              // An uploading image shows its progress; a failed upload turns the thumbnail into its retry
-              // control, except one the Host refused, which explains why and leaves removal as the way out.
-              // The refusal is the only explanation of its warning, so a tap or click also pins it.
-              const upload = uploads[attachment.id]
-              const name = attachment.file.name || t('image.pending')
-              const refusal = upload?.status === 'error' && upload.reason !== undefined
-                ? uploadFailureText(upload.reason)
-                : undefined
-              return (
-                <div className={css.imageItem}>
-                  {refusal !== undefined
-                    ? (
-                      <Tooltip label={refusal} side="top" delayMs={300} portal openOnClick>
-                        <button
-                          type="button"
-                          className={`${css.thumbnail} ${css.thumbnailFailed} ${css.thumbnailRefused}`}
-                          aria-label={refusal}
-                        >
-                          <img src={attachment.previewUrl} alt="" />
-                          <span className={css.failureGlyph} aria-hidden><IconWarningOutlineRegular size={16} /></span>
-                        </button>
-                      </Tooltip>
-                    )
-                    : upload?.status === 'error'
-                      ? (
-                        <Tooltip label={t('file.uploadFailed')} side="top" delayMs={300} portal>
-                          <button
-                            type="button"
-                            className={`${css.thumbnail} ${css.thumbnailFailed}`}
-                            aria-label={t('file.retry', { name })}
-                            onClick={() => { onRetryFile(attachment.id) }}
-                          >
-                            <img src={attachment.previewUrl} alt="" />
-                            <span className={css.failureGlyph} aria-hidden><IconRefreshOutlineRegular size={16} /></span>
-                          </button>
-                        </Tooltip>
-                      )
-                      : (
-                        <button
-                          type="button"
-                          className={css.thumbnail}
-                          title={t('image.openOriginal')}
-                          aria-busy={upload?.status === 'uploading'}
-                          onClick={() => { setPreview(attachment) }}
-                        >
-                          <img src={attachment.previewUrl} alt={name} />
-                        </button>
-                      )}
-                  {upload?.status === 'uploading' && (
-                    <span className={css.progressTrack} aria-hidden>
-                      <span
-                        className={css.progressBar}
-                        style={upload.total === undefined || upload.total <= 0
-                          ? undefined
-                          : { width: `${String(Math.min(1, upload.loaded / upload.total) * 100)}%` }}
-                      />
-                    </span>
-                  )}
-                  {onInsertRegion !== undefined && upload?.status !== 'error' && (
-                    <button
-                      type="button"
-                      className={marked ? `${css.regionBadge} ${css.regionBadgeOn}` : css.regionBadge}
-                      title={t('image.region.title')}
-                      aria-label={t('image.region.open')}
-                      onClick={() => { setMeasuring(current => current?.id === attachment.id ? null : attachment) }}
-                    >
-                      {roleOf(attachment.id) === 'cut' ? '①' : '②'}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className={css.remove}
-                    aria-label={t('image.remove', { name })}
-                    onClick={() => { onRemoveAttachment(attachment.id) }}
-                  >
-                    <IconCloseFillRegular size={12} />
-                  </button>
-                </div>
-              )
-            }}
+            renderItem={renderRailItem}
           />
         </div>
       )}
