@@ -1,3 +1,11 @@
+# Match the VOS runtime bind before platform injection. /run is empty after reboot.
+x-v-harness-runtime: &v-harness-runtime
+  type: bind
+  source: /var/run/vos/apps/com.ictrek.v-harness
+  target: /var/run/vos/apps/com.ictrek.v-harness
+  bind:
+    create_host_path: true
+
 x-v-harness-env: &v-harness-env
   PORT: 8080
   DATA_ROOT: /data
@@ -52,6 +60,7 @@ x-v-harness-base: &v-harness-base
     - seccomp:unconfined
     - apparmor:unconfined
   volumes:
+    - *v-harness-runtime
     - ${VOS_APP_STORAGE_PATH}/data:/data
     # 平台「数据访问授权」授权的目录，VOS 注入 VOS_APP_EXPOSED_PATH。其下
     # <空间>/public 是公共目录、<空间>/users/<用户>/data 是用户数据目录。网关
@@ -98,6 +107,7 @@ x-v-harness-base: &v-harness-base
     - "traefik.http.services.v-harness.loadbalancer.server.port=8080"
   healthcheck:
     test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:8080/__vh/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+    start_interval: 1s
     interval: 30s
     timeout: 10s
     start_period: 60s
@@ -108,7 +118,7 @@ services:
     <<: *v-harness-base
     profiles: ["amd-cpu"]
     image: ${V_HARNESS_AMD_IMAGE}
-    pull_policy: always
+    pull_policy: missing
     mem_limit: ${V_HARNESS_MEM_LIMIT:-8g}
     cpus: ${V_HARNESS_CPU_LIMIT:-4}
 
@@ -116,7 +126,7 @@ services:
     <<: *v-harness-base
     profiles: ["arm-cpu"]
     image: ${V_HARNESS_ARM_IMAGE}
-    pull_policy: always
+    pull_policy: missing
     mem_limit: ${V_HARNESS_MEM_LIMIT:-8g}
     cpus: ${V_HARNESS_CPU_LIMIT:-4}
 

@@ -7,6 +7,10 @@ VOS versions follow the official DSH version with a `.vos.xx` revision suffix, s
 A multi-user agent workspace. Every user has independent sessions, a private
 workspace, and private deliverables.
 
+## Offline startup
+
+Once installation has completed and the images are present locally, booting or restarting the app offline reuses those images without contacting the external registry; on cold boot Docker recreates the runtime directory without waiting for the platform to create it first. Cloud models and missing images or weights still require the relevant network.
+
 ## Usage
 
 1. Open v-harness in VOS. There is no separate sign-up or sign-in: the platform
