@@ -28,6 +28,7 @@ export interface VofficeFile {
 let failure: string | undefined
 
 /**
+ * Read the reason recorded for the most recent document listing failure.
  * @returns the last listing failure's message, or undefined when it succeeded.
  */
 export function failureOf(): string | undefined {

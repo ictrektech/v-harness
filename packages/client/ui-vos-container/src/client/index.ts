@@ -22,7 +22,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type { PermissionSelection } from '@deepseek-ai/dsh-permission-presets/client'
-import { en, NS, zh } from './locales.ts'
+import { de, en, es, fr, ja, NS, pt, ru, zh } from './locales.ts'
 import { containerRule } from './markers.ts'
 import { vosContainerSource } from './source.ts'
 import { VosContainerChip } from './VosContainerChip.tsx'
@@ -35,7 +35,7 @@ export const inject = ['inputTriggers', 'locale', 'slots', 'uiConversation', 'se
  * @param ctx - client root context.
  */
 export function apply(ctx: ClientContext): void {
-  ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-vos-container: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-vos-container: dictionaries')
   const t = ctx.locale.bind(NS)
 
   ctx.uiConversation.userText.register(containerRule)

@@ -163,7 +163,7 @@ export function apply(ctx: ClientContext, config: SyncedConfig<ModelsConfig>): v
   }, ModelsSection))
   if (managed) return
   const welcomeController = new WelcomeNoticeStore(ctx.configForms.get<Record<string, unknown>>(WELCOME_NOTICE_SETTINGS_NAMESPACE))
-  ctx.effect(() => () => welcomeController.dispose(), 'ui-settings-models: welcome settings')
+  ctx.effect(() => () => { welcomeController.dispose() }, 'ui-settings-models: welcome settings')
   const welcomeInjected = (): WelcomeNoticeInjected => ({
     controller: welcomeController,
     hooks: { welcome: welcomeController.store },

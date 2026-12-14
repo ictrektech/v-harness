@@ -13,7 +13,7 @@ function storage(entries: Record<string, string>): Storage {
     getItem: key => values.get(key) ?? null,
     setItem: (key, value) => { values.set(key, value) },
     removeItem: (key) => { values.delete(key) },
-    clear: () => values.clear(),
+    clear: () => { values.clear() },
   }
 }
 

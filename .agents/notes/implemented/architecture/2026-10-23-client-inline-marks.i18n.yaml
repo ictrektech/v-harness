@@ -1,0 +1,25 @@
+# Bilingual-pair consistency record for 2026-10-23-client-inline-marks.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-10-23-client-inline-marks.md
+/agent-note-client-inline-marks-for-cited-prose:
+  en: ad85598a99589751
+  zh: adc1be9654d67c89
+/agent-note-client-inline-marks-for-cited-prose/problem:
+  en: c953e4acc2f54e4c
+  zh: 54a90e93a8c0d2f3
+/agent-note-client-inline-marks-for-cited-prose/decision:
+  en: fc54368360d3521f
+  zh: 3d2a4312a176cc71
+/agent-note-client-inline-marks-for-cited-prose/numbering-is-a-position-not-a-label:
+  en: 2445e4f1baa840e2
+  zh: 6445739c04711595
+/agent-note-client-inline-marks-for-cited-prose/why-settled-only:
+  en: 813176fc4ecadd91
+  zh: ac0ec0347746246d
+/agent-note-client-inline-marks-for-cited-prose/alternatives-considered:
+  en: 47d143975e11dc8e
+  zh: 3437cd7b4bcda274
+/agent-note-client-inline-marks-for-cited-prose/consequences:
+  en: 79d6115ec6882d29
+  zh: e6a569c1f0585c05

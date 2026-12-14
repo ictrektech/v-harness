@@ -10,7 +10,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
 import { ProductToolCard } from './Cards.tsx'
-import { en, NS, zh, type ToolCardsKey } from './locales.ts'
+import { de, en, es, fr, ja, NS, pt, ru, zh, type ToolCardsKey } from './locales.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
@@ -32,7 +32,7 @@ const TOOL_KEYS = [
  * @param ctx - client root context.
  */
 export function apply(ctx: ClientContext): void {
-  ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-tool-cards: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-tool-cards: dictionaries')
   const workspaceFiles = ctx.remote.workspaceFiles
   for (const key of TOOL_KEYS) {
     ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({

@@ -40,7 +40,7 @@
   min-width: 0;
   height: 40px;
   padding: 0 12px;
-  border: 1px solid var(--dsw-alias-border-l4);
+  border: 0.5px solid var(--dsw-alias-border-l4);
   border-radius: 12px;
   background: var(--form-fill);
   color: var(--dsw-alias-label-primary);
@@ -51,9 +51,7 @@
 
 .control:focus-visible,
 .longtext:focus-visible {
-  outline: none;
-  border-color: var(--dsw-alias-brand-primary);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-brand-primary) 18%, transparent);
+  border-color: var(--dsw-alias-state-business-primary);
 }
 
 .longtext {
@@ -62,7 +60,7 @@
   min-height: 84px;
   padding: 10px 12px;
   resize: vertical;
-  border: 1px solid var(--dsw-alias-border-l4);
+  border: 0.5px solid var(--dsw-alias-border-l4);
   border-radius: 12px;
   background: var(--form-fill);
   color: var(--dsw-alias-label-primary);

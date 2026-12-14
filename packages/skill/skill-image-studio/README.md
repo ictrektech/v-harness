@@ -91,7 +91,7 @@ The CLI is a zero-dependency ESM script. It resolves the endpoint from `--base-u
 <a id="model-experience"></a>
 ## Model Experience
 
-Two surfaces: `image_studio_generate` when the tool, question, and shell services are mounted, and otherwise the three skills through `dsh-tool-skill`, which renders the Image Studio summaries and returns routing or selected subskill instructions from `skill(name)`. The tool carries one prompt, one optional model key, and one optional negative prompt, so the model states an intent and the human confirms the rest in the dialog.
+Indirectly, through `image_studio_generate` and the routed `dsh-tool-skill` catalog, the model states an intent while the human confirms the model and prompts in the dialog, and a runtime block names the Node, CLI, endpoint, and auth-file paths.
 
 #### KV Cache effect
 

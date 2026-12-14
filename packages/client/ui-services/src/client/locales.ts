@@ -54,3 +54,117 @@ export const en = {
   'error.unavailable': 'Read failed: {message}',
   'action.failed': 'Action failed: {message}',
 } satisfies Record<UiServicesKey, string>
+
+/** Japanese dictionary, checked against the English keys. */
+export const ja = {
+  'shortcut.noSession': '先にセッションを選択してください',
+  'type.label': 'サービス',
+  'guide.title': 'マイサービス',
+  'guide.description': 'この環境で起動した Web サービスを確認して開きます',
+  loading: '読み込み中…',
+  empty: 'サービスはまだ登録されていません。ターミナルで実行してください：vh-service run --name myapp --port 3004 -- your-command',
+  running: '実行中',
+  stopped: '停止中',
+  open: '開く',
+  restart: '再起動',
+  stop: '停止',
+  restarting: '再起動中…',
+  stopping: '停止中…',
+  'error.unavailable': '読み込みに失敗しました：{message}',
+  'action.failed': '操作に失敗しました：{message}',
+} satisfies Record<UiServicesKey, string>
+
+/** Spanish dictionary, checked against the English keys. */
+export const es = {
+  'shortcut.noSession': 'Seleccione primero una sesión',
+  'type.label': 'Servicios',
+  'guide.title': 'Mis servicios',
+  'guide.description': 'Vea y abra los servicios web que inició en este entorno',
+  loading: 'Leyendo…',
+  empty: 'Aún no hay servicios registrados. Ejecute en una terminal: vh-service run --name myapp --port 3004 -- your-command',
+  running: 'En ejecución',
+  stopped: 'Detenido',
+  open: 'Abrir',
+  restart: 'Reiniciar',
+  stop: 'Detener',
+  restarting: 'Reiniciando…',
+  stopping: 'Deteniendo…',
+  'error.unavailable': 'Error de lectura: {message}',
+  'action.failed': 'Error en la acción: {message}',
+} satisfies Record<UiServicesKey, string>
+
+/** French dictionary, checked against the English keys. */
+export const fr = {
+  'shortcut.noSession': "Sélectionnez d'abord une session",
+  'type.label': 'Services',
+  'guide.title': 'Mes services',
+  'guide.description': 'Voyez et ouvrez les services web que vous avez démarrés dans cet environnement',
+  loading: 'Lecture…',
+  empty: "Aucun service enregistré pour l'instant. Exécutez dans un terminal : vh-service run --name myapp --port 3004 -- your-command",
+  running: "En cours d'exécution",
+  stopped: 'Arrêté',
+  open: 'Ouvrir',
+  restart: 'Redémarrer',
+  stop: 'Arrêter',
+  restarting: 'Redémarrage…',
+  stopping: 'Arrêt en cours…',
+  'error.unavailable': 'Échec de la lecture : {message}',
+  'action.failed': "L'action a échoué : {message}",
+} satisfies Record<UiServicesKey, string>
+
+/** German dictionary, checked against the English keys. */
+export const de = {
+  'shortcut.noSession': 'Wählen Sie zuerst eine Sitzung aus',
+  'type.label': 'Dienste',
+  'guide.title': 'Meine Dienste',
+  'guide.description': 'Sehen und öffnen Sie die Webdienste, die Sie in dieser Umgebung gestartet haben',
+  loading: 'Wird gelesen…',
+  empty: 'Noch keine Dienste registriert. Führen Sie in einem Terminal aus: vh-service run --name myapp --port 3004 -- your-command',
+  running: 'Läuft',
+  stopped: 'Beendet',
+  open: 'Öffnen',
+  restart: 'Neustart',
+  stop: 'Beenden',
+  restarting: 'Neustart läuft…',
+  stopping: 'Beenden läuft…',
+  'error.unavailable': 'Lesen fehlgeschlagen: {message}',
+  'action.failed': 'Aktion fehlgeschlagen: {message}',
+} satisfies Record<UiServicesKey, string>
+
+/** Russian dictionary, checked against the English keys. */
+export const ru = {
+  'shortcut.noSession': 'Сначала выберите сеанс',
+  'type.label': 'Сервисы',
+  'guide.title': 'Мои сервисы',
+  'guide.description': 'Просматривайте и открывайте веб-сервисы, запущенные в этой среде',
+  loading: 'Чтение…',
+  empty: 'Сервисы ещё не зарегистрированы. Выполните в терминале: vh-service run --name myapp --port 3004 -- your-command',
+  running: 'Работает',
+  stopped: 'Остановлен',
+  open: 'Открыть',
+  restart: 'Перезапустить',
+  stop: 'Остановить',
+  restarting: 'Перезапуск…',
+  stopping: 'Остановка…',
+  'error.unavailable': 'Не удалось прочитать: {message}',
+  'action.failed': 'Не удалось выполнить действие: {message}',
+} satisfies Record<UiServicesKey, string>
+
+/** Portuguese dictionary, checked against the English keys. */
+export const pt = {
+  'shortcut.noSession': 'Selecione uma sessão primeiro',
+  'type.label': 'Serviços',
+  'guide.title': 'Meus serviços',
+  'guide.description': 'Veja e abra os serviços web que você iniciou neste ambiente',
+  loading: 'Lendo…',
+  empty: 'Nenhum serviço registrado ainda. Execute em um terminal: vh-service run --name myapp --port 3004 -- your-command',
+  running: 'Em execução',
+  stopped: 'Parado',
+  open: 'Abrir',
+  restart: 'Reiniciar',
+  stop: 'Parar',
+  restarting: 'Reiniciando…',
+  stopping: 'Parando…',
+  'error.unavailable': 'Falha na leitura: {message}',
+  'action.failed': 'Ação falhou: {message}',
+} satisfies Record<UiServicesKey, string>

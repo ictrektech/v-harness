@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { en } from './locales.ts'
 import css from './OcrModelsCard.module.css'
+import styles from './ModelsSection.module.css'
 
 /** One local OCR engine offered for invoice recognition. */
 interface OcrModel {
@@ -63,7 +64,7 @@ export function OcrModelsCard({ t }: { t: (key: keyof typeof en) => string }) {
   }, [])
 
   if (loadFailed) return <section className={css.card}><p role="alert">{t('ocrUnavailable')}</p></section>
-  if (config === undefined) return <section className={css.card}><p role="status">{t('ocrLoading')}</p></section>
+  if (config === undefined) return <section className={css.card}><p>{t('ocrLoading')}</p></section>
 
   const update = (enabled: boolean, model: string): void => {
     if (saving) return
@@ -99,7 +100,7 @@ export function OcrModelsCard({ t }: { t: (key: keyof typeof en) => string }) {
       <label className={css.label} htmlFor="models-ocr-select">{t('ocrModel')}</label>
       <select
         id="models-ocr-select"
-        className={css.select}
+        className={`${css.select} ${styles['selectInput']}`}
         value={config.model}
         disabled={saving || !config.available || !config.enabled}
         onChange={changeModel}

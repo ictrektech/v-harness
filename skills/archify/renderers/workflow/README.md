@@ -1,5 +1,7 @@
 # Workflow Renderer
 
+English | [中文](README.zh.md)
+
 Render `diagram_type: "workflow"` JSON files into the standard Archify HTML
 template.
 

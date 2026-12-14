@@ -2,7 +2,7 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { MarkdownText } from './markdown-test-components.tsx'
-import type { MarkdownInlineMarks } from '../src/index.ts'
+import type { MarkdownInlineMarks } from '../src/client/index.ts'
 
 afterEach(cleanup)
 

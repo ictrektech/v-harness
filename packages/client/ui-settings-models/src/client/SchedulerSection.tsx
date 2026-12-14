@@ -11,13 +11,16 @@ interface Operations {
   select(provider: string, model: string): Promise<void>
 }
 
+/** What the scheduler catalog section renders from. */
+export interface SchedulerState {
+  catalog: ModelCatalog | null
+  busy: boolean
+  error: string | null
+}
+
 /** Own the catalog, refresh/save failures, and confirmed default selection. */
 export class SchedulerController {
-  readonly store = createSnapshotStore<{
-    catalog: ModelCatalog | null
-    busy: boolean
-    error: string | null
-  }>({ catalog: null, busy: false, error: null })
+  readonly store = createSnapshotStore<SchedulerState>({ catalog: null, busy: false, error: null })
 
   /** @param operations - authenticated catalog and default-selection callbacks. */
   constructor(private readonly operations: Operations) {}
@@ -53,7 +56,9 @@ interface Injected {
  * @returns the managed Models settings section.
  */
 export function SchedulerSection({ controller, t }: Injected) {
-  const state = useSyncExternalStore(controller.store.subscribe, controller.store.getSnapshot)
+  const subscribe = useCallback((listener: () => void): (() => void) => controller.store.subscribe(listener), [controller])
+  const getSnapshot = useCallback((): SchedulerState => controller.store.getSnapshot(), [controller])
+  const state = useSyncExternalStore(subscribe, getSnapshot)
   useEffect(() => { void controller.load() }, [controller])
   const rows = state.catalog?.groups.flatMap(group => group.models.map(model => ({
     key: JSON.stringify([group.id, model.id]), provider: group.id, model: model.id, name: model.name,
@@ -70,7 +75,7 @@ export function SchedulerSection({ controller, t }: Injected) {
     <a href="/#/app/app-drawer/com.ictrek.v-scheduler/v-scheduler" target="_top">{t('schedulerOpen')}</a>
     <label className={styles['schedulerLabel']}>
       {t('schedulerDefault')}
-      <select value={selected} disabled={state.busy || rows.length === 0} onChange={chooseModel}>
+      <select className={styles['selectInput']} value={selected} disabled={state.busy || rows.length === 0} onChange={chooseModel}>
         <option value="" disabled>{state.busy ? t('schedulerLoading') : t('schedulerChoose')}</option>
         {state.catalog?.groups.filter(group => group.models.length > 0).map(group =>
           <optgroup key={group.id} label={group.name}>

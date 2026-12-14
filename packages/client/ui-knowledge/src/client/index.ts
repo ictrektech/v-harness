@@ -17,7 +17,7 @@ import type { InputTriggerServiceContract } from '@deepseek-ai/dsh-client-ui-inp
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { KnowledgeBaseChip, KnowledgeDocumentChip } from './KnowledgeChip.tsx'
-import { en, NS, zh } from './locales.ts'
+import { de, en, es, fr, ja, NS, pt, ru, zh } from './locales.ts'
 import { knowledgeMarks } from './marks.tsx'
 import { baseScopeRule, documentScopeRule } from './markers.ts'
 import { knowledgeSource } from './source.ts'
@@ -35,7 +35,7 @@ const TAIL_ID = '@deepseek-ai/dsh-client-ui-knowledge'
  * @param ctx - client root context.
  */
 export function apply(ctx: ClientContext): void {
-  ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-knowledge: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-knowledge: dictionaries')
   const t = ctx.locale.bind(NS)
   ctx.uiConversation.events.register(knowledgeTurn)
   ctx.uiConversation.userText.register(baseScopeRule)

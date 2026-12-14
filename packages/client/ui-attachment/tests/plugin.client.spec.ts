@@ -51,7 +51,7 @@ describe('attachment plugin', () => {
 
   it('registers all entries and removes them with the plugin fiber', async () => {
     const { ctx, fiber, register, registerFactory, readFileDrag } = await bench()
-    expect(inject).toEqual(['slots', 'fileDrag'])
+    expect(inject).toEqual(['slots', 'fileDrag', 'uiConversation'])
     expect(registerFactory.mock.calls[0]?.[0]).toMatchObject({
       name: 'conversation.images.content', scope: 'root', locale: 'conversation',
     })

@@ -47,7 +47,7 @@ function pick(candidate: { name: string; value?: string }, action: 'pick' | 'dri
  * @returns the fetch double, for call assertions.
  */
 function stubList(body: unknown, status = 200) {
-  const fetchSpy = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify(body), { status }))
+  const fetchSpy = vi.fn(async (_input: string, _init?: RequestInit) => new Response(JSON.stringify(body), { status }))
   vi.stubGlobal('fetch', fetchSpy)
   return fetchSpy
 }

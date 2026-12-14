@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 
-const en = {
+export const vosOpsEn = {
   title: 'VOS operations', description: 'A VOS system administrator can open a 15-minute read-only session. Every restart or cleanup needs separate confirmation.',
   authorize: 'Authorize diagnostics', refresh: 'Refresh inventory', busy: 'Working…',
   applications: 'Installed applications', containers: 'VOS application containers', ports: 'Published Docker ports',
@@ -61,7 +61,10 @@ const en = {
 
   skip: 'Skip', close: 'End diagnostics', tagged: 'Tagged images with no container references',
 } satisfies Record<string, string>
-const zh: Record<keyof typeof en, string> = {
+
+export type VosOpsKey = keyof typeof vosOpsEn
+
+export const vosOpsZh = {
   title: 'VOS 运维', description: 'VOS 系统管理员可开启 15 分钟的只读诊断。每次重启或清理都需单独确认。',
   authorize: '授权诊断', refresh: '刷新清单', busy: '正在处理…',
   applications: '已安装应用', containers: 'VOS 应用容器', ports: 'Docker 发布端口',
@@ -120,11 +123,373 @@ const zh: Record<keyof typeof en, string> = {
   deploymentStart: '启动部署', deploymentStop: '停止部署',
 
   skip: '跳过', close: '结束诊断', tagged: '没有容器引用的带标签镜像',
-}
+} satisfies Record<VosOpsKey, string>
 
-export const vosOpsEn = en
-export const vosOpsZh = zh
-export type VosOpsKey = keyof typeof en
+export const vosOpsJa = {
+  title: 'VOS 運用', description: 'VOS システム管理者は 15 分間の読み取り専用セッションを開始できます。再起動やクリーンアップにはそれぞれ個別の確認が必要です。',
+  authorize: '診断を許可', refresh: 'インベントリを更新', busy: '処理中…',
+  applications: 'インストール済みアプリケーション', containers: 'VOS アプリケーションコンテナ', ports: '公開中の Docker ポート',
+  images: '未使用のタグなしイメージ', none: '見つかりません', logs: '最近のログを表示',
+  restart: 'アプリケーションを再起動', stopContainer: '古いコンテナを停止', removeContainer: '古いコンテナを削除', removeImage: 'イメージを削除',
+  confirm: 'この操作を確認', cancel: 'キャンセル', confirmation: '下の対象を正確に確認してください。この確認は 60 秒で失効します。',
+  accepted: '操作が受理されました。インベントリを更新して進捗を確認してください。',
+  pending: '確認待ちです。操作はまだ実行されていません。',
+  targetChanged: '対象が変更されたか、対象外になりました。インベントリを更新して新しい提案をしてください。',
+  confirmationUnavailable: 'この確認は失効するか、すでに使用されました。別の提案をする前に現在の状態を確認してください。',
+  failed: 'リクエストが失敗しました。インベントリを更新するか、セッションが失効している場合は再度許可してください。',
+  forbidden: 'VOS システム管理者権限と有効な診断許可が必要です。',
+  cleanup: 'コンテナのクリーンアップは書き込み可能なレイヤーを削除し、ボリュームは保持します。イメージのクリーンアップはコンテナから参照されていないイメージを対象とし、タグ付きイメージも含みます。',
+  imageDeleteConflict: 'Docker がこのイメージの削除を拒否しました。複数のタグ、依存するイメージ、または新しいコンテナからの参照がないか確認してください。',
+  port: 'ホストポートで絞り込み', closeLogs: 'ログを閉じる', status: 'ステータスを表示',
+  hostManagement: 'アプリケーションコンテナ',
+  hostEnable: 'アプリケーションコンテナ管理を有効にする',
+  hostDisable: 'アプリケーションコンテナ管理をオフにする',
+  hostDescription: 'この会話では、Agent が VOS アプリケーションコンテナの一覧とログを表示できます。データベース、モデル、および無関係なホストコンテナは非表示のままです。コンテナの変更にはあなたの確認が必要です。アクセスは 30 分で失効します。',
+  hostStart: 'アプリケーションコンテナを開始', hostStop: 'アプリケーションコンテナを停止',
+  hostRestart: 'アプリケーションコンテナを再起動', hostRemove: 'アプリケーションコンテナを削除',
+  proposalTitle: 'VOS 修復の確認',
+  targetList: '対象', removed: '削除済み', removalFailed: '削除失敗',
+  targetIdLabel: 'ID', targetName: 'コンテナ', targetImage: 'イメージ', targetVersion: 'バージョン',
+
+  schedulerManage: 'V-Scheduler でコンピュートノードを管理',
+  imageStudioManage: 'Image Studio でバックエンドをデプロイしモデルを準備',
+  nodes: 'マシン', targetNode: '対象マシン', nodeLocal: 'このマシン',
+  nodeStatus: 'ステータス', nodeHealth: '正常性', nodeObserved: '観測日時', nodeFresh: '最新',
+  nodeStale: '古い', nodeDraining: 'ドレイン中', nodeApps: 'このマシン上のアプリケーション',
+  nodeHardwareOnly: 'このマシンはハードウェア情報のみを報告します。アプリケーションは収集されていません。',
+  nodeRemoteOnly: '他のマシンは正常性とインストール済みアプリケーションを提供します。コンテナ操作はこのマシンで行われます。',
+  nodesNone: 'V-Scheduler がマシンを返さなかったため、このマシンを表示しています。',
+  backends: 'アプリケーションバックエンド', backendState: '状態', backendEndpoint: 'エンドポイント',
+  backendError: '直前のエラー', backendNone: 'V-Scheduler はアプリケーションバックエンドを報告していません。',
+  backendUnavailable: 'V-Scheduler に到達できません。バックエンドの状態は不明です。',
+  backendStart: 'バックエンドを開始', backendStop: 'バックエンドを停止',
+  backendContainer: 'コンテナ', backendProbe: 'プローブ', backendDiagnose: 'このバックエンドを診断',
+  closeFacts: '詳細を閉じる',
+  backendTruncated: 'レジストリは最新の 200 件を返しました。古いインスタンスが欠落している可能性があります。',
+  nodeStaleData: 'V-Scheduler に到達できません。最後に応答したマシン一覧を表示しています。',
+  nodeObservationOnly: '観測のみ',
+  nodeDiagnose: 'マシンを診断', nodeFindings: '検出結果', nodeInstanceStates: '状態別インスタンス',
+  nodeRescan: 'ハードウェアプロファイルを更新', nodeDrain: 'マシンをドレイン', nodeUndrain: 'スケジューリングを再開',
+  nodeRevoke: 'マシンを取り消す',
+  schedulerForbidden: 'V-Scheduler はこのアカウントを管理者として受け付けていません。',
+  schedulerFailed: 'V-Scheduler がリクエストを拒否しました。',
+
+  issues: '問題', issuesNone: '現在、対応が必要な問題はありません。',
+  issueErrors: 'エラー', issueWarnings: '警告',
+  issuesDegraded: '一部のレジストリを読み取れませんでした。上に一覧があります。',
+  deployments: '推論デプロイ', deploymentHealth: '正常性', deploymentModel: '提供中のモデル',
+  deploymentNode: 'マシン', deploymentRouter: 'ルーター',
+  deploymentNone: 'ModelInfer が推論デプロイを返しませんでした。',
+  deploymentUnavailable: '現在、推論デプロイを読み取れません。',
+  deploymentStart: 'デプロイを開始', deploymentStop: 'デプロイを停止',
+
+  skip: 'スキップ', close: '診断を終了', tagged: 'コンテナから参照されていないタグ付きイメージ',
+} satisfies Record<VosOpsKey, string>
+
+export const vosOpsEs = {
+  title: 'Operaciones de VOS', description: 'Un administrador del sistema VOS puede abrir una sesión de solo lectura de 15 minutos. Cada reinicio o limpieza requiere una confirmación independiente.',
+  authorize: 'Autorizar diagnósticos', refresh: 'Actualizar inventario', busy: 'Trabajando…',
+  applications: 'Aplicaciones instaladas', containers: 'Contenedores de aplicaciones VOS', ports: 'Puertos Docker publicados',
+  images: 'Imágenes sin etiquetar y sin uso', none: 'No se encontró nada', logs: 'Ver registros recientes',
+  restart: 'Reiniciar aplicación', stopContainer: 'Detener contenedor antiguo', removeContainer: 'Eliminar contenedor antiguo', removeImage: 'Eliminar imagen',
+  confirm: 'Confirmar esta operación', cancel: 'Cancelar', confirmation: 'Comprueba el destino exacto mostrado abajo. Esta confirmación caduca en 60 segundos.',
+  accepted: 'Operación aceptada. Actualiza el inventario para comprobar el progreso.',
+  pending: 'Esperando tu confirmación. La operación aún no se ha ejecutado.',
+  targetChanged: 'El destino cambió o ya no es válido. Actualiza el inventario y solicita una nueva propuesta.',
+  confirmationUnavailable: 'Esta confirmación ha caducado o ya se utilizó. Comprueba el estado actual antes de solicitar otra.',
+  failed: 'La solicitud falló. Actualiza el inventario o autoriza de nuevo si la sesión ha caducado.',
+  forbidden: 'Se requieren permisos de administrador del sistema VOS y una autorización de diagnóstico activa.',
+  cleanup: 'La limpieza de contenedores elimina su capa grabable y conserva los volúmenes. La limpieza de imágenes acepta imágenes sin referencias de contenedor, incluidas las etiquetadas.',
+  imageDeleteConflict: 'Docker se negó a eliminar esta imagen. Comprueba si tiene varias etiquetas, imágenes dependientes o una referencia de contenedor nueva.',
+  port: 'Filtrar por puerto de host', closeLogs: 'Cerrar registros', status: 'Ver estado',
+  hostManagement: 'Contenedores de aplicaciones',
+  hostEnable: 'Habilitar la gestión de contenedores de aplicaciones',
+  hostDisable: 'Desactivar la gestión de contenedores de aplicaciones',
+  hostDescription: 'Para esta conversación, el Agent puede listar los contenedores de aplicaciones VOS y leer sus registros. Las bases de datos, los modelos y los contenedores de host no relacionados permanecen ocultos. Los cambios en contenedores requieren tu confirmación. El acceso caduca en 30 minutos.',
+  hostStart: 'Iniciar contenedor de aplicación', hostStop: 'Detener contenedor de aplicación',
+  hostRestart: 'Reiniciar contenedor de aplicación', hostRemove: 'Eliminar contenedor de aplicación',
+  proposalTitle: 'Confirmación de reparación de VOS',
+  targetList: 'Destinos', removed: 'Eliminado', removalFailed: 'Error al eliminar',
+  targetIdLabel: 'ID', targetName: 'Contenedor', targetImage: 'Imagen', targetVersion: 'Versión',
+
+  schedulerManage: 'Gestionar nodos de cómputo en V-Scheduler',
+  imageStudioManage: 'Desplegar backends y preparar modelos en Image Studio',
+  nodes: 'Máquinas', targetNode: 'Máquina de destino', nodeLocal: 'Esta máquina',
+  nodeStatus: 'Estado', nodeHealth: 'Salud', nodeObserved: 'Observado', nodeFresh: 'Reciente',
+  nodeStale: 'Obsoleto', nodeDraining: 'Drenando', nodeApps: 'Aplicaciones en esta máquina',
+  nodeHardwareOnly: 'Esta máquina solo informa del hardware; no se recopilan sus aplicaciones.',
+  nodeRemoteOnly: 'Las demás máquinas muestran su estado de salud y las aplicaciones instaladas. El trabajo con contenedores se realiza en esta máquina.',
+  nodesNone: 'V-Scheduler no devolvió máquinas; se muestra esta máquina.',
+  backends: 'Backends de aplicación', backendState: 'Estado', backendEndpoint: 'Endpoint',
+  backendError: 'Último error', backendNone: 'V-Scheduler no informa de backends de aplicación.',
+  backendUnavailable: 'No se puede acceder a V-Scheduler; se desconoce el estado de los backends.',
+  backendStart: 'Iniciar backend', backendStop: 'Detener backend',
+  backendContainer: 'Contenedor', backendProbe: 'Sonda', backendDiagnose: 'Diagnosticar este backend',
+  closeFacts: 'Cerrar detalles',
+  backendTruncated: 'El registro devolvió sus 200 registros más recientes; es posible que falten instancias anteriores.',
+  nodeStaleData: 'V-Scheduler no está disponible. Se muestra la última lista de máquinas que devolvió.',
+  nodeObservationOnly: 'Solo observación',
+  nodeDiagnose: 'Diagnosticar máquina', nodeFindings: 'Hallazgos', nodeInstanceStates: 'Instancias por estado',
+  nodeRescan: 'Actualizar perfil de hardware', nodeDrain: 'Drenar máquina', nodeUndrain: 'Reanudar programación',
+  nodeRevoke: 'Revocar máquina',
+  schedulerForbidden: 'V-Scheduler no acepta esta cuenta como administrador.',
+  schedulerFailed: 'V-Scheduler rechazó la solicitud.',
+
+  issues: 'Problemas', issuesNone: 'No hay nada que requiera atención ahora mismo.',
+  issueErrors: 'Errores', issueWarnings: 'Advertencias',
+  issuesDegraded: 'No se pudieron leer algunos registros; se enumeran arriba.',
+  deployments: 'Despliegues de inferencia', deploymentHealth: 'Salud', deploymentModel: 'Modelo servido',
+  deploymentNode: 'Máquina', deploymentRouter: 'Router',
+  deploymentNone: 'ModelInfer no devolvió despliegues de inferencia.',
+  deploymentUnavailable: 'No se pueden leer los despliegues de inferencia en este momento.',
+  deploymentStart: 'Iniciar despliegue', deploymentStop: 'Detener despliegue',
+
+  skip: 'Omitir', close: 'Finalizar diagnóstico', tagged: 'Imágenes etiquetadas sin referencias de contenedor',
+} satisfies Record<VosOpsKey, string>
+
+export const vosOpsFr = {
+  title: 'Opérations VOS', description: 'Un administrateur système VOS peut ouvrir une session en lecture seule de 15 minutes. Chaque redémarrage ou nettoyage nécessite une confirmation distincte.',
+  authorize: 'Autoriser le diagnostic', refresh: 'Actualiser l\'inventaire', busy: 'Traitement en cours…',
+  applications: 'Applications installées', containers: 'Conteneurs d\'applications VOS', ports: 'Ports Docker publiés',
+  images: 'Images non taguées et inutilisées', none: 'Aucun résultat', logs: 'Lire les journaux récents',
+  restart: 'Redémarrer l\'application', stopContainer: 'Arrêter l\'ancien conteneur', removeContainer: 'Supprimer l\'ancien conteneur', removeImage: 'Supprimer l\'image',
+  confirm: 'Confirmer cette opération', cancel: 'Annuler', confirmation: 'Vérifiez la cible exacte ci-dessous. Cette confirmation expire dans 60 secondes.',
+  accepted: 'Opération acceptée. Actualisez l\'inventaire pour vérifier la progression.',
+  pending: 'En attente de votre confirmation. L\'opération n\'a pas encore été exécutée.',
+  targetChanged: 'La cible a changé ou n\'est plus éligible. Actualisez l\'inventaire et demandez une nouvelle proposition.',
+  confirmationUnavailable: 'Cette confirmation a expiré ou a déjà été utilisée. Vérifiez l\'état actuel avant d\'en demander une autre.',
+  failed: 'La requête a échoué. Actualisez l\'inventaire ou autorisez à nouveau si la session a expiré.',
+  forbidden: 'Les droits d\'administrateur système VOS et une autorisation de diagnostic active sont requis.',
+  cleanup: 'Le nettoyage des conteneurs supprime leur couche inscriptible et conserve les volumes. Le nettoyage des images accepte les images sans référence de conteneur, y compris les images taguées.',
+  imageDeleteConflict: 'Docker a refusé de supprimer cette image. Vérifiez les tags multiples, les images dépendantes ou une nouvelle référence de conteneur.',
+  port: 'Filtrer par port hôte', closeLogs: 'Fermer les journaux', status: 'Voir l\'état',
+  hostManagement: 'Conteneurs d\'applications',
+  hostEnable: 'Activer la gestion des conteneurs d\'applications',
+  hostDisable: 'Désactiver la gestion des conteneurs d\'applications',
+  hostDescription: 'Pour cette conversation, l\'Agent peut lister les conteneurs d\'applications VOS et lire leurs journaux. Les bases de données, les modèles et les conteneurs d\'hôte sans rapport restent masqués. Les modifications de conteneurs nécessitent votre confirmation. L\'accès expire dans 30 minutes.',
+  hostStart: 'Démarrer le conteneur d\'application', hostStop: 'Arrêter le conteneur d\'application',
+  hostRestart: 'Redémarrer le conteneur d\'application', hostRemove: 'Supprimer le conteneur d\'application',
+  proposalTitle: 'Confirmation de réparation VOS',
+  targetList: 'Cibles', removed: 'Supprimé', removalFailed: 'Échec de la suppression',
+  targetIdLabel: 'ID', targetName: 'Conteneur', targetImage: 'Image', targetVersion: 'Version',
+
+  schedulerManage: 'Gérer les nœuds de calcul dans V-Scheduler',
+  imageStudioManage: 'Déployer les backends et préparer les modèles dans Image Studio',
+  nodes: 'Machines', targetNode: 'Machine cible', nodeLocal: 'Cette machine',
+  nodeStatus: 'État', nodeHealth: 'Santé', nodeObserved: 'Observé', nodeFresh: 'Récent',
+  nodeStale: 'Obsolète', nodeDraining: 'Vidage en cours', nodeApps: 'Applications sur cette machine',
+  nodeHardwareOnly: 'Cette machine ne signale que le matériel ; ses applications ne sont pas collectées.',
+  nodeRemoteOnly: 'Les autres machines exposent leur état de santé et leurs applications installées. Les opérations sur les conteneurs restent sur cette machine.',
+  nodesNone: 'V-Scheduler n\'a renvoyé aucune machine ; affichage de cette machine.',
+  backends: 'Backends d\'application', backendState: 'État', backendEndpoint: 'Endpoint',
+  backendError: 'Dernière erreur', backendNone: 'V-Scheduler ne signale aucun backend d\'application.',
+  backendUnavailable: 'V-Scheduler est inaccessible ; l\'état des backends est inconnu.',
+  backendStart: 'Démarrer le backend', backendStop: 'Arrêter le backend',
+  backendContainer: 'Conteneur', backendProbe: 'Sonde', backendDiagnose: 'Diagnostiquer ce backend',
+  closeFacts: 'Fermer les détails',
+  backendTruncated: 'Le registre a renvoyé ses 200 enregistrements les plus récents ; les instances plus anciennes peuvent être absentes.',
+  nodeStaleData: 'V-Scheduler est injoignable. Affichage de la dernière liste de machines renvoyée.',
+  nodeObservationOnly: 'Observation seule',
+  nodeDiagnose: 'Diagnostiquer la machine', nodeFindings: 'Résultats', nodeInstanceStates: 'Instances par état',
+  nodeRescan: 'Actualiser le profil matériel', nodeDrain: 'Vider la machine', nodeUndrain: 'Reprendre l\'ordonnancement',
+  nodeRevoke: 'Révoquer la machine',
+  schedulerForbidden: 'V-Scheduler n\'accepte pas ce compte comme administrateur.',
+  schedulerFailed: 'V-Scheduler a refusé la requête.',
+
+  issues: 'Problèmes', issuesNone: 'Rien ne nécessite votre attention pour le moment.',
+  issueErrors: 'Erreurs', issueWarnings: 'Avertissements',
+  issuesDegraded: 'Certains registres n\'ont pas pu être lus ; ils sont listés ci-dessus.',
+  deployments: 'Déploiements d\'inférence', deploymentHealth: 'Santé', deploymentModel: 'Modèle servi',
+  deploymentNode: 'Machine', deploymentRouter: 'Router',
+  deploymentNone: 'ModelInfer n\'a renvoyé aucun déploiement d\'inférence.',
+  deploymentUnavailable: 'Les déploiements d\'inférence sont illisibles pour le moment.',
+  deploymentStart: 'Démarrer le déploiement', deploymentStop: 'Arrêter le déploiement',
+
+  skip: 'Ignorer', close: 'Terminer le diagnostic', tagged: 'Images taguées sans référence de conteneur',
+} satisfies Record<VosOpsKey, string>
+
+export const vosOpsDe = {
+  title: 'VOS-Betrieb', description: 'Ein VOS-Systemadministrator kann eine 15-minütige schreibgeschützte Sitzung öffnen. Jeder Neustart oder jede Bereinigung erfordert eine eigene Bestätigung.',
+  authorize: 'Diagnose autorisieren', refresh: 'Bestand aktualisieren', busy: 'Arbeite…',
+  applications: 'Installierte Anwendungen', containers: 'VOS-Anwendungscontainer', ports: 'Veröffentlichte Docker-Ports',
+  images: 'Unbenutzte, ungetaggte Images', none: 'Nichts gefunden', logs: 'Aktuelle Protokolle anzeigen',
+  restart: 'Anwendung neu starten', stopContainer: 'Alten Container stoppen', removeContainer: 'Alten Container entfernen', removeImage: 'Image entfernen',
+  confirm: 'Diesen Vorgang bestätigen', cancel: 'Abbrechen', confirmation: 'Prüfen Sie das genaue Ziel unten. Diese Bestätigung läuft in 60 Sekunden ab.',
+  accepted: 'Vorgang angenommen. Aktualisieren Sie den Bestand, um den Fortschritt zu prüfen.',
+  pending: 'Warte auf Ihre Bestätigung. Der Vorgang wurde noch nicht ausgeführt.',
+  targetChanged: 'Das Ziel hat sich geändert oder ist nicht mehr zulässig. Aktualisieren Sie den Bestand und fordern Sie einen neuen Vorschlag an.',
+  confirmationUnavailable: 'Diese Bestätigung ist abgelaufen oder wurde bereits verwendet. Prüfen Sie den aktuellen Zustand, bevor Sie eine neue anfordern.',
+  failed: 'Die Anfrage ist fehlgeschlagen. Aktualisieren Sie den Bestand oder autorisieren Sie erneut, wenn die Sitzung abgelaufen ist.',
+  forbidden: 'VOS-Systemadministratorberechtigung und eine aktive Diagnoseberechtigung sind erforderlich.',
+  cleanup: 'Die Container-Bereinigung entfernt die beschreibbare Schicht und behält Volumes bei. Die Image-Bereinigung akzeptiert Images ohne Container-Referenzen, einschließlich getaggter Images.',
+  imageDeleteConflict: 'Docker hat das Entfernen dieses Images verweigert. Prüfen Sie mehrere Tags, abhängige Images oder eine neue Container-Referenz.',
+  port: 'Nach Host-Port filtern', closeLogs: 'Protokolle schließen', status: 'Status anzeigen',
+  hostManagement: 'Anwendungscontainer',
+  hostEnable: 'Verwaltung von Anwendungscontainern aktivieren',
+  hostDisable: 'Verwaltung von Anwendungscontainern deaktivieren',
+  hostDescription: 'Für dieses Gespräch kann der Agent VOS-Anwendungscontainer auflisten und ihre Protokolle lesen. Datenbanken, Modelle und nicht zugehörige Host-Container bleiben verborgen. Container-Änderungen erfordern Ihre Bestätigung. Der Zugang läuft in 30 Minuten ab.',
+  hostStart: 'Anwendungscontainer starten', hostStop: 'Anwendungscontainer stoppen',
+  hostRestart: 'Anwendungscontainer neu starten', hostRemove: 'Anwendungscontainer entfernen',
+  proposalTitle: 'VOS-Reparatur bestätigen',
+  targetList: 'Ziele', removed: 'Entfernt', removalFailed: 'Entfernung fehlgeschlagen',
+  targetIdLabel: 'ID', targetName: 'Container', targetImage: 'Image', targetVersion: 'Version',
+
+  schedulerManage: 'Compute-Knoten in V-Scheduler verwalten',
+  imageStudioManage: 'Backends bereitstellen und Modelle in Image Studio vorbereiten',
+  nodes: 'Maschinen', targetNode: 'Zielmaschine', nodeLocal: 'Diese Maschine',
+  nodeStatus: 'Status', nodeHealth: 'Zustand', nodeObserved: 'Beobachtet', nodeFresh: 'Aktuell',
+  nodeStale: 'Veraltet', nodeDraining: 'Wird entleert', nodeApps: 'Anwendungen auf dieser Maschine',
+  nodeHardwareOnly: 'Diese Maschine meldet nur Hardware; ihre Anwendungen werden nicht erfasst.',
+  nodeRemoteOnly: 'Andere Maschinen melden Zustand und installierte Anwendungen. Container-Arbeiten bleiben auf dieser Maschine.',
+  nodesNone: 'V-Scheduler hat keine Maschinen zurückgegeben; diese Maschine wird angezeigt.',
+  backends: 'Anwendungs-Backends', backendState: 'Zustand', backendEndpoint: 'Endpunkt',
+  backendError: 'Letzter Fehler', backendNone: 'V-Scheduler meldet keine Anwendungs-Backends.',
+  backendUnavailable: 'V-Scheduler ist nicht erreichbar; der Backend-Zustand ist unbekannt.',
+  backendStart: 'Backend starten', backendStop: 'Backend stoppen',
+  backendContainer: 'Container', backendProbe: 'Sonde', backendDiagnose: 'Dieses Backend diagnostizieren',
+  closeFacts: 'Details schließen',
+  backendTruncated: 'Die Registrierung hat die 200 neuesten Einträge geliefert; ältere Instanzen fehlen möglicherweise.',
+  nodeStaleData: 'V-Scheduler ist nicht erreichbar. Die zuletzt gelieferte Maschinenliste wird angezeigt.',
+  nodeObservationOnly: 'Nur Beobachtung',
+  nodeDiagnose: 'Maschine diagnostizieren', nodeFindings: 'Befunde', nodeInstanceStates: 'Instanzen nach Zustand',
+  nodeRescan: 'Hardware-Profil aktualisieren', nodeDrain: 'Maschine entleeren', nodeUndrain: 'Planung fortsetzen',
+  nodeRevoke: 'Maschine entziehen',
+  schedulerForbidden: 'V-Scheduler akzeptiert dieses Konto nicht als Administrator.',
+  schedulerFailed: 'V-Scheduler hat die Anfrage abgelehnt.',
+
+  issues: 'Probleme', issuesNone: 'Derzeit ist nichts zu beachten.',
+  issueErrors: 'Fehler', issueWarnings: 'Warnungen',
+  issuesDegraded: 'Einige Registrierungen konnten nicht gelesen werden; sie sind oben aufgeführt.',
+  deployments: 'Inferenz-Deployments', deploymentHealth: 'Zustand', deploymentModel: 'Bereitgestelltes Modell',
+  deploymentNode: 'Maschine', deploymentRouter: 'Router',
+  deploymentNone: 'ModelInfer hat keine Inferenz-Deployments zurückgegeben.',
+  deploymentUnavailable: 'Inferenz-Deployments können derzeit nicht gelesen werden.',
+  deploymentStart: 'Deployment starten', deploymentStop: 'Deployment stoppen',
+
+  skip: 'Überspringen', close: 'Diagnose beenden', tagged: 'Getaggte Images ohne Container-Referenzen',
+} satisfies Record<VosOpsKey, string>
+
+export const vosOpsRu = {
+  title: 'Операции VOS', description: 'Администратор системы VOS может открыть сеанс только для чтения на 15 минут. Каждый перезапуск или очистка требуют отдельного подтверждения.',
+  authorize: 'Разрешить диагностику', refresh: 'Обновить инвентарь', busy: 'Работаю…',
+  applications: 'Установленные приложения', containers: 'Контейнеры приложений VOS', ports: 'Опубликованные порты Docker',
+  images: 'Неиспользуемые образы без тегов', none: 'Ничего не найдено', logs: 'Просмотреть последние журналы',
+  restart: 'Перезапустить приложение', stopContainer: 'Остановить старый контейнер', removeContainer: 'Удалить старый контейнер', removeImage: 'Удалить образ',
+  confirm: 'Подтвердить эту операцию', cancel: 'Отмена', confirmation: 'Проверьте точную цель ниже. Это подтверждение истекает через 60 секунд.',
+  accepted: 'Операция принята. Обновите инвентарь, чтобы проверить ход выполнения.',
+  pending: 'Ожидание вашего подтверждения. Операция ещё не выполнена.',
+  targetChanged: 'Цель изменилась или больше не подходит. Обновите инвентарь и запросите новое предложение.',
+  confirmationUnavailable: 'Это подтверждение истекло или уже было использовано. Проверьте текущее состояние, прежде чем запрашивать новое.',
+  failed: 'Запрос не удался. Обновите инвентарь или повторите авторизацию, если сеанс истёк.',
+  forbidden: 'Требуются права администратора системы VOS и действующее разрешение на диагностику.',
+  cleanup: 'Очистка контейнера удаляет его доступный для записи слой и сохраняет тома. Очистка образов принимает образы без ссылок из контейнеров, включая образы с тегами.',
+  imageDeleteConflict: 'Docker отказался удалить этот образ. Проверьте несколько тегов, зависимые образы или новую ссылку из контейнера.',
+  port: 'Фильтр по порту хоста', closeLogs: 'Закрыть журналы', status: 'Просмотреть состояние',
+  hostManagement: 'Контейнеры приложений',
+  hostEnable: 'Включить управление контейнерами приложений',
+  hostDisable: 'Отключить управление контейнерами приложений',
+  hostDescription: 'В этом разговоре Agent может перечислять контейнеры приложений VOS и читать их журналы. Базы данных, модели и несвязанные контейнеры хоста остаются скрытыми. Изменения контейнеров требуют вашего подтверждения. Доступ истекает через 30 минут.',
+  hostStart: 'Запустить контейнер приложения', hostStop: 'Остановить контейнер приложения',
+  hostRestart: 'Перезапустить контейнер приложения', hostRemove: 'Удалить контейнер приложения',
+  proposalTitle: 'Подтверждение восстановления VOS',
+  targetList: 'Цели', removed: 'Удалено', removalFailed: 'Ошибка удаления',
+  targetIdLabel: 'ID', targetName: 'Контейнер', targetImage: 'Образ', targetVersion: 'Версия',
+
+  schedulerManage: 'Управлять вычислительными узлами в V-Scheduler',
+  imageStudioManage: 'Разворачивать бэкенды и подготавливать модели в Image Studio',
+  nodes: 'Машины', targetNode: 'Целевая машина', nodeLocal: 'Эта машина',
+  nodeStatus: 'Состояние', nodeHealth: 'Здоровье', nodeObserved: 'Наблюдалось', nodeFresh: 'Актуально',
+  nodeStale: 'Устарело', nodeDraining: 'Опорожняется', nodeApps: 'Приложения на этой машине',
+  nodeHardwareOnly: 'Эта машина сообщает только данные об оборудовании; её приложения не собираются.',
+  nodeRemoteOnly: 'Другие машины сообщают состояние здоровья и установленные приложения. Работа с контейнерами остаётся на этой машине.',
+  nodesNone: 'V-Scheduler не вернул машин; показана эта машина.',
+  backends: 'Бэкенды приложений', backendState: 'Состояние', backendEndpoint: 'Конечная точка',
+  backendError: 'Последняя ошибка', backendNone: 'V-Scheduler не сообщает о бэкендах приложений.',
+  backendUnavailable: 'V-Scheduler недоступен; состояние бэкендов неизвестно.',
+  backendStart: 'Запустить бэкенд', backendStop: 'Остановить бэкенд',
+  backendContainer: 'Контейнер', backendProbe: 'Проверка', backendDiagnose: 'Диагностировать этот бэкенд',
+  closeFacts: 'Закрыть подробности',
+  backendTruncated: 'Реестр вернул 200 последних записей; более старые экземпляры могут отсутствовать.',
+  nodeStaleData: 'V-Scheduler недоступен. Показан последний список машин, который он вернул.',
+  nodeObservationOnly: 'Только наблюдение',
+  nodeDiagnose: 'Диагностировать машину', nodeFindings: 'Результаты', nodeInstanceStates: 'Экземпляры по состояниям',
+  nodeRescan: 'Обновить профиль оборудования', nodeDrain: 'Опорожнить машину', nodeUndrain: 'Возобновить планирование',
+  nodeRevoke: 'Отозвать машину',
+  schedulerForbidden: 'V-Scheduler не принимает эту учётную запись в качестве администратора.',
+  schedulerFailed: 'V-Scheduler отклонил запрос.',
+
+  issues: 'Проблемы', issuesNone: 'Сейчас ничего не требует внимания.',
+  issueErrors: 'Ошибки', issueWarnings: 'Предупреждения',
+  issuesDegraded: 'Некоторые реестры не удалось прочитать; они перечислены выше.',
+  deployments: 'Развёртывания инференса', deploymentHealth: 'Здоровье', deploymentModel: 'Обслуживаемая модель',
+  deploymentNode: 'Машина', deploymentRouter: 'Маршрутизатор',
+  deploymentNone: 'ModelInfer не вернул развёртываний инференса.',
+  deploymentUnavailable: 'Развёртывания инференса сейчас недоступны для чтения.',
+  deploymentStart: 'Запустить развёртывание', deploymentStop: 'Остановить развёртывание',
+
+  skip: 'Пропустить', close: 'Завершить диагностику', tagged: 'Образы с тегами без ссылок из контейнеров',
+} satisfies Record<VosOpsKey, string>
+
+export const vosOpsPt = {
+  title: 'Operações do VOS', description: 'Um administrador do sistema VOS pode abrir uma sessão somente leitura de 15 minutos. Cada reinício ou limpeza precisa de confirmação separada.',
+  authorize: 'Autorizar diagnóstico', refresh: 'Atualizar inventário', busy: 'Trabalhando…',
+  applications: 'Aplicações instaladas', containers: 'Contêineres de aplicações VOS', ports: 'Portas Docker publicadas',
+  images: 'Imagens sem tag e não utilizadas', none: 'Nada encontrado', logs: 'Ver logs recentes',
+  restart: 'Reiniciar aplicação', stopContainer: 'Parar contêiner antigo', removeContainer: 'Remover contêiner antigo', removeImage: 'Remover imagem',
+  confirm: 'Confirmar esta operação', cancel: 'Cancelar', confirmation: 'Verifique o destino exato abaixo. Esta confirmação expira em 60 segundos.',
+  accepted: 'Operação aceita. Atualize o inventário para verificar o progresso.',
+  pending: 'Aguardando sua confirmação. A operação ainda não foi executada.',
+  targetChanged: 'O destino mudou ou não é mais elegível. Atualize o inventário e solicite uma nova proposta.',
+  confirmationUnavailable: 'Esta confirmação expirou ou já foi usada. Verifique o estado atual antes de solicitar outra.',
+  failed: 'A solicitação falhou. Atualize o inventário ou autorize novamente se a sessão expirou.',
+  forbidden: 'São necessários permissão de administrador do sistema VOS e uma autorização de diagnóstico ativa.',
+  cleanup: 'A limpeza de contêineres exclui sua camada gravável e preserva os volumes. A limpeza de imagens aceita imagens sem referências de contêiner, incluindo imagens com tag.',
+  imageDeleteConflict: 'O Docker recusou remover esta imagem. Verifique múltiplas tags, imagens dependentes ou uma nova referência de contêiner.',
+  port: 'Filtrar por porta do host', closeLogs: 'Fechar logs', status: 'Ver status',
+  hostManagement: 'Contêineres de aplicações',
+  hostEnable: 'Habilitar gerenciamento de contêineres de aplicações',
+  hostDisable: 'Desativar gerenciamento de contêineres de aplicações',
+  hostDescription: 'Para esta conversa, o Agent pode listar contêineres de aplicações VOS e ler seus logs. Bancos de dados, modelos e contêineres de host não relacionados permanecem ocultos. Alterações em contêineres exigem sua confirmação. O acesso expira em 30 minutos.',
+  hostStart: 'Iniciar contêiner de aplicação', hostStop: 'Parar contêiner de aplicação',
+  hostRestart: 'Reiniciar contêiner de aplicação', hostRemove: 'Remover contêiner de aplicação',
+  proposalTitle: 'Confirmação de reparo do VOS',
+  targetList: 'Destinos', removed: 'Removido', removalFailed: 'Falha na remoção',
+  targetIdLabel: 'ID', targetName: 'Contêiner', targetImage: 'Imagem', targetVersion: 'Versão',
+
+  schedulerManage: 'Gerenciar nós de computação no V-Scheduler',
+  imageStudioManage: 'Implantar backends e preparar modelos no Image Studio',
+  nodes: 'Máquinas', targetNode: 'Máquina de destino', nodeLocal: 'Esta máquina',
+  nodeStatus: 'Status', nodeHealth: 'Saúde', nodeObserved: 'Observado', nodeFresh: 'Recente',
+  nodeStale: 'Desatualizado', nodeDraining: 'Esvaziando', nodeApps: 'Aplicações nesta máquina',
+  nodeHardwareOnly: 'Esta máquina informa apenas hardware; suas aplicações não são coletadas.',
+  nodeRemoteOnly: 'Outras máquinas expõem saúde e aplicações instaladas. Trabalhos com contêineres permanecem nesta máquina.',
+  nodesNone: 'O V-Scheduler não retornou máquinas; exibindo esta máquina.',
+  backends: 'Backends de aplicações', backendState: 'Estado', backendEndpoint: 'Endpoint',
+  backendError: 'Último erro', backendNone: 'O V-Scheduler não informa backends de aplicações.',
+  backendUnavailable: 'O V-Scheduler está inacessível; os estados dos backends são desconhecidos.',
+  backendStart: 'Iniciar backend', backendStop: 'Parar backend',
+  backendContainer: 'Contêiner', backendProbe: 'Sonda', backendDiagnose: 'Diagnosticar este backend',
+  closeFacts: 'Fechar detalhes',
+  backendTruncated: 'O registro retornou seus 200 registros mais recentes; instâncias antigas podem estar ausentes.',
+  nodeStaleData: 'O V-Scheduler está inacessível. Exibindo a última lista de máquinas que ele retornou.',
+  nodeObservationOnly: 'Somente observação',
+  nodeDiagnose: 'Diagnosticar máquina', nodeFindings: 'Constatações', nodeInstanceStates: 'Instâncias por estado',
+  nodeRescan: 'Atualizar perfil de hardware', nodeDrain: 'Esvaziar máquina', nodeUndrain: 'Retomar agendamento',
+  nodeRevoke: 'Revogar máquina',
+  schedulerForbidden: 'O V-Scheduler não aceita esta conta como administrador.',
+  schedulerFailed: 'O V-Scheduler recusou a solicitação.',
+
+  issues: 'Problemas', issuesNone: 'Nada precisa de atenção no momento.',
+  issueErrors: 'Erros', issueWarnings: 'Avisos',
+  issuesDegraded: 'Alguns registros não puderam ser lidos; eles estão listados acima.',
+  deployments: 'Implantações de inferência', deploymentHealth: 'Saúde', deploymentModel: 'Modelo servido',
+  deploymentNode: 'Máquina', deploymentRouter: 'Roteador',
+  deploymentNone: 'O ModelInfer não retornou implantações de inferência.',
+  deploymentUnavailable: 'As implantações de inferência não podem ser lidas no momento.',
+  deploymentStart: 'Iniciar implantação', deploymentStop: 'Parar implantação',
+
+  skip: 'Ignorar', close: 'Encerrar diagnóstico', tagged: 'Imagens com tag sem referências de contêiner',
+} satisfies Record<VosOpsKey, string>
 const hostLabels = {
   'host-start': 'hostStart', 'host-stop': 'hostStop', 'host-restart': 'hostRestart', 'host-remove': 'hostRemove',
 } as const
@@ -297,6 +662,18 @@ function stateLine(counts: Record<string, number>): string {
   return Object.entries(counts).map(([state, count]) => `${state} ${count}`).join(' · ')
 }
 
+/**
+ * Read the error code of one refused VOS operations request.
+ * @param response - the refusal response.
+ * @returns the code the endpoint named, or undefined when it named none.
+ */
+async function errorCode(response: Response): Promise<string | undefined> {
+  const body: unknown = await response.json().catch(() => undefined)
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return undefined
+  const { error } = body as Record<string, unknown>
+  return typeof error === 'string' ? error : undefined
+}
+
 async function request<T>(path: string, grant?: string, body?: object): Promise<T> {
   const response = await fetch('/__vh/vos-ops/' + path, {
     method: body ? 'POST' : 'GET', cache: 'no-store', credentials: 'same-origin',
@@ -305,15 +682,14 @@ async function request<T>(path: string, grant?: string, body?: object): Promise<
     ...(body ? { body: JSON.stringify(body) } : {}),
   })
   if (!response.ok) {
-    const failure = await response.json().catch(() => null)
-    if (failure?.error === 'target-changed') throw new Error('targetChanged')
-    if (failure?.error === 'image-delete-conflict') throw new Error('imageDeleteConflict')
-    if (failure?.error === 'confirmation-unavailable') throw new Error('confirmationUnavailable')
+    const error = await errorCode(response)
+    if (error === 'target-changed') throw new Error('targetChanged')
+    if (error === 'image-delete-conflict') throw new Error('imageDeleteConflict')
+    if (error === 'confirmation-unavailable') throw new Error('confirmationUnavailable')
     // The scheduler refusing this account is not an expired VOS session, and
     // clearing the grant would send the administrator after the wrong fix.
-    if (failure?.error === 'scheduler-forbidden' || failure?.error === 'scheduler-rejected'
-        || failure?.error === 'inference-rejected') {
-      throw new Error(failure.error === 'scheduler-forbidden' ? 'schedulerForbidden' : 'schedulerFailed')
+    if (error === 'scheduler-forbidden' || error === 'scheduler-rejected' || error === 'inference-rejected') {
+      throw new Error(error === 'scheduler-forbidden' ? 'schedulerForbidden' : 'schedulerFailed')
     }
     throw new Error(String(response.status))
   }
@@ -389,7 +765,7 @@ export function VosOpsSection({ t }: PropsLocale<'settings.vh-ops'>) {
       error: report.sources.deployments.error ?? null,
       truncated: report.sources.deployments.truncated === true,
       total: report.sources.deployments.total ?? 0,
-      deployments: report.deploymentRows ?? [],
+      deployments: report.deploymentRows,
     })
   }
   const authorize = () => run(async () => {
@@ -449,8 +825,8 @@ export function VosOpsSection({ t }: PropsLocale<'settings.vh-ops'>) {
   })
   const pre = { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 260, overflow: 'auto' } as const
   const selected = node === 'local' ? undefined : nodes?.find(row => row.id === node)
-  const button = (label: VosOpsKey, onClick: () => void) =>
-    <button type="button" disabled={busy} onClick={onClick}>{t(label)}</button>
+  const button = (label: VosOpsKey, onClick: () => void | Promise<void>) =>
+    <button type="button" disabled={busy} onClick={() => { void onClick() }}>{t(label)}</button>
 
   return <div>
     <p>{t('description')}</p>
@@ -483,7 +859,7 @@ export function VosOpsSection({ t }: PropsLocale<'settings.vh-ops'>) {
       <p>{t('confirmation')}</p>
       <pre style={pre}>{JSON.stringify(preview.target, null, 2)}</pre>
       {button('confirm', () => void execute(preview))}{' '}
-      {button('skip', () => setPreview(undefined))}
+      {button('skip', () => { setPreview(undefined) })}
     </section>}
     {issues && <section aria-label={t('issues')}>
       <h3>{t('issues')} · {t('issueErrors')} {issues.counts.error} · {t('issueWarnings')} {issues.counts.warning}</h3>
@@ -613,11 +989,11 @@ export function VosOpsSection({ t }: PropsLocale<'settings.vh-ops'>) {
         {button('backendDiagnose', () => diagnoseBackend(backend.id))}
       </li>)}</ul>
       {backendLog && <section aria-label={t('logs')}>
-        <code>{backendLog.id}</code> {button('closeFacts', () => setBackendLog(undefined))}
+        <code>{backendLog.id}</code> {button('closeFacts', () => { setBackendLog(undefined) })}
         <pre style={pre}>{backendLog.text || t('none')}</pre>
       </section>}
       {backendFacts !== undefined && <section aria-label={t('backendDiagnose')}>
-        {button('closeFacts', () => setBackendFacts(undefined))}
+        {button('closeFacts', () => { setBackendFacts(undefined) })}
         <pre style={pre}>{JSON.stringify(backendFacts, null, 2)}</pre>
       </section>}
     </section>}
@@ -635,7 +1011,7 @@ export function VosOpsSection({ t }: PropsLocale<'settings.vh-ops'>) {
       </li>)}</ul>
       <h3>{t('containers')}</h3>
       {log && <section aria-label={t('logs')}>
-        <code>{log.id}</code> {button('closeLogs', () => setLog(undefined))}
+        <code>{log.id}</code> {button('closeLogs', () => { setLog(undefined) })}
         <pre style={pre}>{log.text || t('none')}</pre>
       </section>}
       <ul>{inventory.containers.map(container => <li key={container.id}>
@@ -648,7 +1024,7 @@ export function VosOpsSection({ t }: PropsLocale<'settings.vh-ops'>) {
           button('removeContainer', () => prepare('remove-container', container.id))}
       </li>)}</ul>
       <h3>{t('ports')}</h3>
-      <label>{t('port')} <input type="search" inputMode="numeric" value={port} onChange={e => setPort(e.target.value)} /></label>
+      <label>{t('port')} <input type="search" inputMode="numeric" value={port} onChange={(e) => { setPort(e.target.value) }} /></label>
       <ul>{inventory.publishedPorts.filter(p => !port || String(p.hostPort) === port.trim()).map((p, i) =>
         <li key={i}><code>{p.address}:{p.hostPort}/{p.protocol}</code> → {p.container}:{p.containerPort}</li>)}</ul>
       <h3>{t('images')}</h3>
@@ -759,7 +1135,7 @@ export function VosOpsConfirmation({ t, useSessions }: PropsLocale<'settings.vh-
       {hostPrompt ? <section role="group" aria-label={t('hostManagement')} style={panel}>
         <p style={{ margin: '0 0 0.5rem' }}>{t('hostDescription')}</p>
         <button type="button" disabled={hostBusy} onClick={() => void setHostEnabled(true)}>{t('hostEnable')}</button>{' '}
-        <button type="button" disabled={hostBusy} onClick={() => setHostPrompt(false)}>{t('cancel')}</button>
+        <button type="button" disabled={hostBusy} onClick={() => { setHostPrompt(false) }}>{t('cancel')}</button>
       </section> : <button type="button" disabled={hostBusy} onClick={() => {
         if (activeHostMode.enabled) void setHostEnabled(false)
         else setHostPrompt(true)
@@ -795,7 +1171,7 @@ export function VosOpsConfirmation({ t, useSessions }: PropsLocale<'settings.vh-
         </ul>
         <button type="button" disabled={busy} onClick={() => void settle(true)}>{t('confirm')}</button>{' '}
         <button type="button" disabled={busy} onClick={() => void settle(false)}>{t('skip')}</button>
-      </section> : <button type="button" onClick={() => setResult(undefined)}>{t('cancel')}</button>}
+      </section> : <button type="button" onClick={() => { setResult(undefined) }}>{t('cancel')}</button>}
     </dialog>}
   </>
 }

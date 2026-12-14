@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write skills/archify/schemas/README.md
+/archify-json-ir-schemas:
+  en: 01770faff15dc682
+  zh: 5348793c8f7ea8e6
+/archify-json-ir-schemas/files:
+  en: e5cc65298ed32c1f
+  zh: e780f86d28aaa663
+/archify-json-ir-schemas/files/legend-presentation-contract:
+  en: c8cda40d18e210b6
+  zh: 4f64acc2c197c26f
+/archify-json-ir-schemas/schema-version-policy:
+  en: bda4c478d64d75c2
+  zh: d449646d7c609e3a
+/archify-json-ir-schemas/shared-definitions-common-schema-json:
+  en: e4eb0f9eab0a128f
+  zh: bd908aa17c895e69
+/archify-json-ir-schemas/runtime-validation:
+  en: 6f9e254760b5eb16
+  zh: 3896daf4c169d42c
+/archify-json-ir-schemas/visual-quality-and-engineering-truth:
+  en: 923b2b93d0bb863b
+  zh: b37ef0b0b07c1585
+/archify-json-ir-schemas/error-format:
+  en: 2900b4f63725afb2
+  zh: 50d191b2d44cbddf

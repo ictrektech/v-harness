@@ -19,7 +19,7 @@
   display: grid;
   gap: 0.25rem;
   padding: 0.5rem 0.75rem;
-  border: 1px solid var(--dsh-border-color, #2a2e35);
+  border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: 0.5rem;
 }
 
@@ -33,7 +33,7 @@
 .rowError {
   margin: 0;
   font-size: 0.8rem;
-  color: var(--dsh-danger-color, #e5534b);
+  color: var(--dsw-alias-state-error-primary);
   overflow-wrap: anywhere;
 }
 
@@ -42,11 +42,12 @@
   width: 0.55rem;
   height: 0.55rem;
   border-radius: 50%;
-  background: var(--dsh-text-muted, #6b7280);
+  corner-shape: round;
+  background: var(--dsw-alias-label-tertiary);
 }
 
 .dotOn {
-  background: var(--dsh-success-color, #34c06b);
+  background: var(--dsw-alias-state-success-primary);
 }
 
 .name {
@@ -75,14 +76,16 @@
   font-size: 0.85rem;
   padding: 0.1rem 0.6rem;
   border-radius: 0.4rem;
-  border: 1px solid var(--dsh-border-color, #2a2e35);
+  border: 0.5px solid var(--dsw-alias-border-l2);
   background: transparent;
   color: inherit;
   cursor: pointer;
 }
 
-.tool:hover {
-  border-color: var(--dsh-border-hover-color, #3d434c);
+@media (hover: hover) {
+  .tool:hover {
+    border-color: var(--dsw-alias-border-l3);
+  }
 }
 
 .tool:disabled {
@@ -90,8 +93,10 @@
   cursor: default;
 }
 
-.tool:disabled:hover {
-  border-color: var(--dsh-border-color, #2a2e35);
+@media (hover: hover) {
+  .tool:disabled:hover {
+    border-color: var(--dsw-alias-border-l2);
+  }
 }
 
 .note {

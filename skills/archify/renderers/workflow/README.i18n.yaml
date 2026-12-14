@@ -1,0 +1,31 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write skills/archify/renderers/workflow/README.md
+/workflow-renderer:
+  en: a35c168e21221aed
+  zh: f747f382b2b7773c
+/workflow-renderer/input:
+  en: d76ba72f3f69229b
+  zh: c09004215538cfd7
+/workflow-renderer/migration-and-layout-receipt:
+  en: d95c4d3572d6d5d9
+  zh: f2a4991a4642bee8
+/workflow-renderer/legend:
+  en: 61c338202e7746d8
+  zh: 58bd155b40e3c92b
+/workflow-renderer/layout-contracts:
+  en: c0c4abdbef28f8aa
+  zh: 104371ad0c216683
+/workflow-renderer/layout-contracts/fixed-v1:
+  en: 23ef10545ae9cf8f
+  zh: 2d840c757da88c2c
+/workflow-renderer/layout-contracts/readable-v2:
+  en: b8cd673b340d1166
+  zh: eeb55dde73e572dc
+/workflow-renderer/design-rules:
+  en: 4f05874e7105f064
+  zh: 50890dfe60260887
+/workflow-renderer/design-rules/optional-semantic-checks:
+  en: 9133e118408e785c
+  zh: 25cb6d701d1f75af

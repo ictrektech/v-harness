@@ -5,7 +5,7 @@
  * boundary for a running selection change.
  */
 import { AgentModel, modelSelectionProjectionDefinition } from '@deepseek-ai/dsh-agent'
-import { createInboxStub } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createInboxStub, createLiveSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 
 import { describe, expect, it, vi, onTestFinished } from 'vitest'
@@ -20,7 +20,7 @@ import type {
   LlmModelReasoningInfo, LlmProviderInfo, LlmResolvedModelInfo, StreamChunk,
   UserMessage,
 } from '@deepseek-ai/dsh-llm'
-import SessionStore from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionPromptRequest, SessionRequestId } from '../src/types.ts'
 import { buildModelCatalog, hasProviderApiKey } from '../src/catalog.ts'
@@ -33,6 +33,7 @@ function request<P>(payload: P): P {
 }
 
 let nextRequestId = 1
+let nextSessionId = 1
 function promptRequest(
   payload: Omit<SessionPromptRequest, 'requestId'>,
 ): SessionPromptRequest {
@@ -97,6 +98,7 @@ async function harness(logged?: {
   sessionId: SessionId
 }> {
   await ctx.plugin(SessionStore)
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt, { personaPrefix: '' })
   await ctx.plugin(LlmRuntime)
@@ -120,7 +122,7 @@ async function harness(logged?: {
     { provider: 'duplicate', id: 'same', name: 'Same' },
     { provider: 'duplicate', id: 'same', name: 'Same Again' },
   ]))
-  const session = ctx.sessions.create()
+  const session = await createLiveSession(ctx, { id: brandString<SessionId>(`models-${String(nextSessionId++)}`) })
   if (logged !== undefined) {
     const { adapterDefaults, ...config } = logged
     session.append('request/header', {
@@ -171,7 +173,7 @@ function registerTextOnly(ctx: Context): void {
 function currentSelection(ctx: Context, sessionId: SessionId) {
   const session = ctx.sessions.get(sessionId)
   if (session === undefined) throw new Error('expected a live test Session')
-  return ctx.sessionProjections.snapshot(session).values.modelSelection?.next
+  return ctx.sessionProjections.getProjections(session).values.modelSelection?.next
     ?? ctx.agentDefaultModel.currentSelection()
 }
 
@@ -573,7 +575,7 @@ describe('Web session model selection', () => {
     })
     ctx.agents.setFactory({
       async createAgent(ownerCtx, options) {
-        const session = ctx.sessions.create(options.sessionId)
+        const session = await createLiveSession(ctx, { id: options.sessionId })
         const agentOptions = options.agentOptions ?? {}
         const projection = await ownerCtx.sessionProjections.register(modelSelectionProjectionDefinition)
         const model = new AgentModel(() => projection.stateOf(session), session, agentOptions)
@@ -583,6 +585,7 @@ describe('Web session model selection', () => {
         return { agent, dispose: () => Promise.resolve() }
       },
       resume: () => Promise.reject(new Error('unexpected resume')),
+      createFromData: () => Promise.reject(new Error('unexpected createFromData')),
     })
     const first = expectValue(await remote.create({ cwd: '/tmp' }))
     const second = expectValue(await remote.create({ cwd: '/tmp' }))

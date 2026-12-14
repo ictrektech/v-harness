@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write skills/vos-local-app-dev/assets/repo-template/README.md
+/local-vos-app-template:
+  en: 4a464f41cd324c39
+  zh: 6d39af133d3ec3d7
+/local-vos-app-template/layout:
+  en: b91e71ec81b5ac52
+  zh: 14de2fd185dc7167
+/local-vos-app-template/getting-started:
+  en: 0416af9291e73192
+  zh: fb908d7e88d4fae7
+/local-vos-app-template/build:
+  en: ed0db7592331e291
+  zh: cddfab51972bc8d3
+/local-vos-app-template/install:
+  en: 72e99c0d6fc5acc1
+  zh: b772ecc96b161b31
+/local-vos-app-template/notes:
+  en: 2ee3600da79c17de
+  zh: 0ea8c3d747efe72a

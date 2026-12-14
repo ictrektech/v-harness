@@ -79,6 +79,26 @@ it.each([
   finally { spy.mockRestore() }
 })
 
+it('reports a journal mode that stays off WAL past the wait budget instead of writing in rollback mode', async () => {
+  const fixture = await persistenceFixture()
+  const backend = await fixture.mount('sqlite', 'none', 'report')
+  // The statement itself succeeds; only the mode it kept reveals the refused switch.
+  const clock = vi.spyOn(performance, 'now').mockReturnValueOnce(0).mockReturnValue(5000)
+  // oxlint-disable-next-line typescript/unbound-method -- Forwarded with the intercepted connection as receiver.
+  const prepare = DatabaseSync.prototype.prepare
+  const spy = vi.spyOn(DatabaseSync.prototype, 'prepare').mockImplementation(function (this: DatabaseSync, sql) {
+    const statement = prepare.call(this, sql)
+    if (sql === 'PRAGMA journal_mode') vi.spyOn(statement, 'get').mockReturnValue({ journal_mode: 'delete' })
+    return statement
+  })
+  try {
+    const failure = await backend.persistence.create(meta('stuck-rollback')).catch((error: unknown) => error)
+    expect(failure).toMatchObject({ code: 'SESSION_STORAGE_LOCKED' })
+    if (!(failure instanceof Error)) throw failure
+    expect(failure.message).toContain('stayed in "delete" journalling')
+  } finally { spy.mockRestore(); clock.mockRestore() }
+})
+
 it('initializes the schema once when two providers create Sessions simultaneously', async () => {
   const fixture = await persistenceFixture()
   const first = await fixture.mount('sqlite')

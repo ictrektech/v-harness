@@ -238,7 +238,7 @@ export function registerImageStudioTool(ctx: Context, runtime: ImageStudioToolRu
             ? JSON.stringify(value)
             : `${JSON.stringify(value)}\n\n图片已在上方结果卡片里永久展示（存在会话附件库，不受工作区文件清理影响）。不要在回复正文里写任何 markdown 图片引用或文件路径链接，直接用一句话说明结果即可。`,
         },
-        ...(value.images ?? []).map(image => ({
+        ...value.images.map(image => ({
           type: 'image' as const,
           attachment: {
             attachmentId: AttachmentId(image.attachmentId),
@@ -310,7 +310,7 @@ export function registerImageStudioTool(ctx: Context, runtime: ImageStudioToolRu
         markdown: '',
       } satisfies GenerateOutput
       const first = files.find(file => IMAGE_MEDIA[file.filename.split('.').pop()?.toLowerCase() ?? ''] !== undefined)
-      if (first !== undefined && exec.agent !== undefined) {
+      if (first !== undefined) {
         try {
           const cwd = await ctx.workingDirectory.ensure(exec.agent, exec.signal)
           output.markdown = `![${first.filename}](${relative(cwd, first.path).split('\\').join('/')})`

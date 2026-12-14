@@ -140,6 +140,17 @@ export function expand(query: string): string[] {
   return [...out]
 }
 
+/**
+ * Render one engine field as text.
+ * @param value - the field as the engine returned it.
+ * @returns the string or number as text; anything else has no label.
+ */
+function textOf(value: unknown): string {
+  if (typeof value === 'string') return value
+  if (typeof value === 'number') return String(value)
+  return ''
+}
+
 /** One entry of the engine's command list, normalised. */
 function toSpec(entry: unknown): CommandSpec {
   const item = entry as {
@@ -153,8 +164,8 @@ function toSpec(entry: unknown): CommandSpec {
     needsDocument?: unknown
   }
   return {
-    id: String(item.id ?? ''),
-    label: String(item.label ?? item.description ?? ''),
+    id: textOf(item.id),
+    label: textOf(item.label) || textOf(item.description),
     params: typeof item.params === 'string' ? item.params : JSON.stringify(item.params ?? ''),
     menu: Array.isArray(item.menu) ? item.menu.map(String) : [],
     enabled: item.enabled !== false,
@@ -189,7 +200,7 @@ export class CommandIndex {
   }
 
   async #load(): Promise<CommandSpec[]> {
-    const raw = await this.#client.call('command_list') as unknown
+    const raw = await this.#client.call('command_list')
     const list = Array.isArray(raw)
       ? raw
       : (raw as { commands?: unknown }).commands ?? (raw as { items?: unknown }).items
@@ -217,7 +228,7 @@ export class CommandIndex {
 
   /** One engine filter pass, parsed like the full list. */
   async #filter(term: string): Promise<CommandSpec[]> {
-    const raw = await this.#client.call('command_list', { filter: term }) as unknown
+    const raw = await this.#client.call('command_list', { filter: term })
     const list = Array.isArray(raw) ? raw : (raw as { commands?: unknown }).commands
     return Array.isArray(list) ? list.map(toSpec).filter(spec => spec.id !== '') : []
   }

@@ -1,5 +1,7 @@
 # Entity-Relationship Renderer
 
+English | [中文](README.zh.md)
+
 Render `diagram_type: "erd"` JSON files into the standard Archify HTML template.
 
 ```bash

@@ -1,5 +1,7 @@
 # Case-derived Prototype Record
 
+English | [中文](README.zh.md)
+
 This directory stores metadata only. Prototype records must reference the
 single source case directory; do not copy PPTX, PNG, PDF, SVG, or other binary
 assets here.

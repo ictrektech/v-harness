@@ -60,6 +60,7 @@ export interface Chunk {
 let lastFailure: string | undefined
 
 /**
+ * The gateway's reason for the most recent call's failure, cleared on success.
  * @returns why the last call failed, or undefined when it worked.
  */
 export function failureOf(): string | undefined {
@@ -255,6 +256,7 @@ export function citationOf(row: unknown): Citation | undefined {
 }
 
 /**
+ * Narrow a parsed JSON value to a string-keyed object for field access.
  * @param value - a parsed JSON value.
  * @returns whether it is a non-array object.
  */
@@ -263,6 +265,7 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
+ * Read a parsed JSON field as a non-empty string.
  * @param value - a parsed JSON value.
  * @returns it when it is a non-empty string.
  */
@@ -271,6 +274,7 @@ export function text(value: unknown): string | undefined {
 }
 
 /**
+ * Read a parsed JSON field as a chunk position.
  * @param value - a parsed JSON value.
  * @returns the chunk position, defaulting to the first one.
  */
@@ -279,6 +283,7 @@ export function indexOf(value: unknown): number {
 }
 
 /**
+ * Read a passage and cap its length for a citation preview.
  * @param value - a parsed JSON value holding passage text.
  * @returns the passage, capped at {@link SNIPPET_CHARS}.
  */

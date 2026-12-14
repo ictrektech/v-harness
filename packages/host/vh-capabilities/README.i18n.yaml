@@ -10,10 +10,10 @@
   zh: e3f4ae093a1b13ed
 /deepseek-ai-dsh-host-vh-capabilities/summary:
   en: e33cd9cee439c7ff
-  zh: 090d883bf0aa3212
+  zh: 5e876e8618ee6df4
 /deepseek-ai-dsh-host-vh-capabilities/table-of-contents:
   en: d152484eb41ac6b4
-  zh: d152484eb41ac6b4
+  zh: ffab54373e9e61f0
 /deepseek-ai-dsh-host-vh-capabilities/use-this-package:
   en: 0500a2c7f6b5f7e2
   zh: c517b89fecd9a7cd
@@ -42,5 +42,11 @@
   en: ec1684c585ce1958
   zh: cce9bdd5c74bcc87
 /deepseek-ai-dsh-host-vh-capabilities/known-limitations-and-deferred-work/dev-note:
-  en: 2d5e3976198f8db2
-  zh: eeda06813cdc42f4
+  en: c80212b35a1b31e1
+  zh: 045874c4618f11d0
+/deepseek-ai-dsh-host-vh-capabilities/known-limitations-and-deferred-work/application-containers:
+  en: cadccdd21b54f6c8
+  zh: 6dc2546fc7025785
+/deepseek-ai-dsh-host-vh-capabilities/known-limitations-and-deferred-work/batch-cleanup:
+  en: e9e088c19fce1dc4
+  zh: 78bb9359da1e25c6

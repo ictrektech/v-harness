@@ -6,7 +6,43 @@ import type {} from '@deepseek-ai/dsh-agent-preset-registry'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 
 const PRESET = 'vos-full-access'
-function proposalTargets(result: { id?: string; ids?: string[] }): string {
+/** Fields a VOS operations endpoint returns in a JSON body that these tools read. */
+interface VosOpsReply {
+  readonly error?: string
+  readonly detail?: string
+  readonly action?: string
+  readonly expiresIn?: number
+  readonly id?: string
+  readonly ids?: string[]
+}
+
+/**
+ * Read the JSON object body of one VOS operations response.
+ * @param response - the endpoint response being read.
+ * @returns the fields this module reads, or undefined when the body is not a JSON object.
+ */
+async function vosOpsReply(response: Response): Promise<VosOpsReply | undefined> {
+  const body: unknown = await response.json().catch(() => undefined)
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return undefined
+  const fields = body as Record<string, unknown>
+  const rawIds: unknown[] = Array.isArray(fields.ids) ? fields.ids : []
+  const ids = rawIds.filter((item: unknown): item is string => typeof item === 'string')
+  return {
+    ...typeof fields.error === 'string' ? { error: fields.error } : {},
+    ...typeof fields.detail === 'string' ? { detail: fields.detail } : {},
+    ...typeof fields.action === 'string' ? { action: fields.action } : {},
+    ...typeof fields.expiresIn === 'number' ? { expiresIn: fields.expiresIn } : {},
+    ...typeof fields.id === 'string' ? { id: fields.id } : {},
+    ...ids.length === rawIds.length ? { ids } : {},
+  }
+}
+
+/**
+ * Name the target of a pending proposal.
+ * @param result - the reply carrying the proposed target.
+ * @returns the target IDs, or an empty string when the reply names none.
+ */
+function proposalTargets(result: VosOpsReply): string {
   return result.ids?.join(', ') ?? result.id ?? ''
 }
 
@@ -15,7 +51,12 @@ const DOCKER_ID = /^(?:sha256:)?[a-f0-9]{64}$/i
 const MACHINE_ID = /^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/
 const NODE_ACTIONS = ['node-rescan', 'node-drain', 'node-undrain', 'node-revoke']
 
-/** Attach read-only diagnostics to the explicitly authorized Session. */
+/**
+ * Attach read-only diagnostics to the explicitly authorized Session.
+ * @param ctx - Cordis context that owns the tools and their lifecycle registrations.
+ * @param gateway - base URL that resolves the VOS operations gateway endpoints.
+ * @param key - capability key sent to the gateway to authorize each request.
+ */
 export function registerVosOps(ctx: Context, gateway: string, key: string): void {
   const hostRequest = (sessionId: string, path: string, signal: AbortSignal, body?: object) =>
     fetch(new URL('/__vh/vos-ops/agent/' + path, gateway), {
@@ -59,12 +100,13 @@ export function registerVosOps(ctx: Context, gateway: string, key: string): void
       if (pattern !== undefined) params.set('pattern', pattern)
       if (context !== undefined) params.set('context', String(context))
       const path = operation === 'list' ? 'host-containers'
-        : read ? (operation === 'logs' ? 'host-logs' : 'host-diagnose') + '?' + params
+        : read ? (operation === 'logs' ? 'host-logs' : 'host-diagnose') + '?' + params.toString()
           : 'proposal'
       const response = await hostRequest(agent.id, path, timeout, body)
       if (response.ok && !body) return (await response.text()).slice(0, 48 * 1024)
-      const result = await response.json().catch(() => null)
+      const result = await vosOpsReply(response)
       if (response.ok || result?.error === 'confirmation-pending') {
+        if (result === undefined) throw new Error('Application container management returned no proposal detail.')
         return `Awaiting confirmation for ${result.action} on ${proposalTargets(result)} (${result.expiresIn}s). This proposal has not run. Ask the user to confirm or cancel it in the conversation, then end the turn.`
       }
       if (response.status === 401 || response.status === 403) throw new Error('A VOS system administrator must enable application container management in this conversation.')
@@ -118,7 +160,7 @@ export function registerVosOps(ctx: Context, gateway: string, key: string): void
           signal: AbortSignal.any([execution.signal, AbortSignal.timeout(35000)]),
         })
         if (!listing.ok) {
-          const failure = await listing.json().catch(() => null)
+          const failure = await vosOpsReply(listing)
           if (listing.status === 401 || listing.status === 403) {
             throw new Error('A VOS system administrator must enable VOS operations in this conversation.')
           }
@@ -176,7 +218,7 @@ export function registerVosOps(ctx: Context, gateway: string, key: string): void
         signal: AbortSignal.any([execution.signal, AbortSignal.timeout(35000)]),
       })
       if (!res.ok) {
-        const failure = await res.json().catch(() => null)
+        const failure = await vosOpsReply(res)
         // The scheduler refusing this account is not a VOS session problem, and
         // telling the user to sign in again would send them after the wrong fix.
         if (failure?.error === 'scheduler-forbidden') {
@@ -201,7 +243,8 @@ export function registerVosOps(ctx: Context, gateway: string, key: string): void
           + `${failure?.error ? `: ${failure.error}` : ''}${failure?.detail ? ` (${failure.detail})` : ''}).`)
       }
       if (proposing) {
-        const proposal = await res.json()
+        const proposal = await vosOpsReply(res)
+        if (proposal === undefined) throw new Error('VOS operations returned no confirmation detail.')
         return `Awaiting your confirmation: ${proposal.action} on ${proposalTargets(proposal)} (${proposal.expiresIn}s). No operation has run. Ask the user to confirm or cancel it in this conversation, then end the turn.`
       }
       return (await res.text()).slice(0, 48 * 1024)

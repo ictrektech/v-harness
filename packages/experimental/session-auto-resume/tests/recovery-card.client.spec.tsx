@@ -21,7 +21,7 @@ const view = (items: SessionAutoResumeItem[], extra: Partial<SessionAutoResumeVi
 
 function show(initial: SessionAutoResumeView | null, dictionary: Record<string, string> = en, active = 'en') {
   const store = createSnapshotStore<SessionAutoResumeView | null>(initial)
-  const locale = createSnapshotStore<LocaleSnapshot>({ active, locales: [], revision: 0 })
+  const locale = createSnapshotStore<LocaleSnapshot>({ active, locales: [], following: false, revision: 0 })
   const accepted = { value: true }
   const decide = vi.fn(() => Promise.resolve(accepted.value))
   const openSession = vi.fn()

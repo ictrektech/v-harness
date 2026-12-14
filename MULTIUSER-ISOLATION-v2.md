@@ -79,7 +79,7 @@ P6 内部顺序：先 5.1（没有私有 docker，"嵌套容器端口"那条边�
 
 | # | v1 | v2 | 理由 |
 |---|---|---|---|
-| D1 | 物理目录搬到 `/data/users/<account>` | **物理布局保持 `<DATA_ROOT>/<account>`** | entrypoint 已完成 `/data/users/<ns>` → `/data/<account>` 迁移（`bin/entrypoint:36-47`），commit `6d1971db` 专门做了这次收敛。再搬一次只增加风险，无隔离收益 |
+| D1 | 物理目录搬到 `/data/users/<account>` | **物理布局保持 `<DATA_ROOT>/<account>`** | entrypoint 已完成 `/data/users/<ns>` → `/data/<account>` 迁移（`bin/entrypoint:36-47`），该迁移是一次专门的收敛提交。再搬一次只增加风险，无隔离收益 |
 | D2 | jail 内 home 挂在 `/data/<account>` | **jail 内挂在 `/home/<account>`，`/data` 不存在** | 达成 v1 的 ENOENT 目标（v8 验收 `ls /data` → No such file），同时物理卷不动（D1）。挂载点与物理路径解耦即可 |
 | D3 | 会话表 `/data/sessions.db` | **`$STATE_ROOT/sessions.db`** | 网关状态与租户 home 分离是既定原则（`instances.mjs` 注释、entrypoint 0700）；`/data` 是 home 根，不该混入网关文件 |
 | D4 | cookie 名 `__Host-vh_sid` | **保留现名 `vh_session`**，HTTPS 时附加 `Secure` | 拒绝 `__Host-`：它要求 HTTPS 源，而 bootstrap 页注释明确"内部 VOS portal 常为纯 HTTP"（`server.mjs:172`），HTTP 部署上 cookie 直接写不进去。也不改名（`vh_sid` 之类）：现名是 `vh_session`（`session.mjs:14`），改值不改名，重命名等于全员强制重登，无安全收益 |

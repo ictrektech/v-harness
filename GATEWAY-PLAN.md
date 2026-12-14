@@ -55,7 +55,7 @@
 | # | 缺口 | 当前状态 | P6 处置 |
 |---|---|---|---|
 | 1 | 带会话的浏览器转发前不校验 `Origin` / `Sec-Fetch-Site`（`/__vh/egress/*` 已一律拒绝浏览器形态） | 部分缓解：若干状态变更路由已有 `sec-fetch-site: cross-site` 拒绝与 CSRF 双提交；通用转发 fallthrough 仍依赖 `SameSite` 与 cookie 分区 | **书面接受**：全局 Origin 白名单会打断平台同源反代与嵌入页面；状态变更已有 CSRF 双提交，egress 独立拒绝浏览器形态。灰度窗口内复核，不阻塞 P6 |
-| 2 | 入口全放行：未认领根路径都进容器 | `ea48ecd7` 已从 Traefik 移除 root catch-all，平台层不再把未认领根路径交给本容器；容器内 fallthrough 仍把带会话的未认领路径反代到租户实例 | **书面接受**：这是工作区应用的正常反代语义（会话即授权），未认证请求在 `requireUser` 被挡；平台层抢占问题已修 |
+| 2 | 入口全放行：未认领根路径都进容器 | 平台侧已从 Traefik 移除 root catch-all，平台层不再把未认领根路径交给本容器；容器内 fallthrough 仍把带会话的未认领路径反代到租户实例 | **书面接受**：这是工作区应用的正常反代语义（会话即授权），未认证请求在 `requireUser` 被挡；平台层抢占问题已修 |
 | 3 | 浏览器 localStorage 跨账号残留 | 按 sessionId 分键的已缓解（`ui-sidebar-right` 的 `persistence.ts`）；固定键仍在（`shortcuts` 的 `dsh.keybindings.v1`） | **书面接受**：残留的是键位偏好等非敏感 UI 状态，不承载凭据；逐插件按 sessionId 分键列入后续清理，不阻塞 P6 |
 | 4 | MCP 服务端会话失效（`-32001`）客户端不自动重新握手 | 仓库内无 `-32001` 处理逻辑，属于 MCP 客户端/服务端握手行为 | **书面接受**：可用性问题而非安全问题，修复点在 dsh MCP 客户端，不在本仓库范围 |
 
@@ -77,7 +77,7 @@
 | 「重启 3 次」 | 旧容器名已不存在 = **容器重建**，不是同容器 `docker restart`。容器内任何进程都救不了容器重建，只能救「网关进程重启」 | `docker ps -a`；`GATEWAY-ISSUES.md:45` |
 | 实例状态 | `state-instances.json` 线上两个租户，字段只有 `cookie,cookieExpiresAt`，且**从不读回**；`reclaimPort` 会把健康的旧实例 SIGTERM→SIGKILL | `gateway/instances.mjs:111-139,471-492,743-745,856` |
 | 上游网络 | `mcphub` 192.168.64.56/.53、`v-office-storage` .34、`hybrag-app` .52、`image-studio-backend` .28，全在 `192.168/16` DROP 里且 IP 动态；`VH_NET_ALLOW_CIDRS` 只有 CIDR 粒度、无端口、全局共享 → **租户直连上游不可行** | `bin/vh-jail:128-146`；`getent hosts` |
-| 文件抽屉 | `/__vh/files*` 曾是正式对外 API（`884c5496` 的 api-reference + routers.yml），文档虽被 `2f399419` revert，**接口仍在**且 `/__vh` 无条件可达 → 公开契约，必须保留同名路由 | `ictrek.app/src/docker-compose.yml:87-89` |
+| 文件抽屉 | `/__vh/files*` 曾是正式对外 API（相关 api-reference + routers.yml 提交后来被回滚），文档虽被回滚，**接口仍在**且 `/__vh` 无条件可达 → 公开契约，必须保留同名路由 | `ictrek.app/src/docker-compose.yml:87-89` |
 | 插件承载 | `packages/**/src` 无插件自监听 unix socket 的先例，但 `WebServer` 的 `ctx.effect` + `register` 可承载；新增插件最少 4 个文件，构建期有断言；**skills 逐 CLI 核对后确实零改动** | `scripts/stage-agent-plugins.ts:132-151`；`packages/experimental/webhook-github/src/index.ts:47-62` |
 | 验收骨架 | `ictrek.app/scripts/verify_runtime.mjs:18-29` 已有「起 entrypoint → health → session → auth → 取页 → kill」；网关测试是 `node --test gateway/*.test.mjs` | 仓库内 |
 

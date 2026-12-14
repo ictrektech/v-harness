@@ -21,6 +21,8 @@ interface PresetSpec {
   name?: string
   /** One user-facing sentence on what the preset means; omitted when not configured. */
   description?: string
+  /** Exclude an explicit session opt-in from default selection and automatic inference. */
+  sessionOnly?: boolean
 }
 ```
 

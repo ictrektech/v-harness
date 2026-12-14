@@ -39,6 +39,17 @@ export interface PhotocraftToolsRuntime {
  */
 const ATTACHMENT_ROOT = join(process.env.DSH_HOME ?? join(homedir(), '.dsh'), 'attachments')
 
+/**
+ * Render one engine-provided field as text.
+ * @param value - the field as the engine returned it.
+ * @returns the string or number as text; other values state nothing.
+ */
+function textOf(value: unknown): string | undefined {
+  if (typeof value === 'string') return value
+  if (typeof value === 'number') return String(value)
+  return undefined
+}
+
 /** Long-edge bounds of a preview, shared with the plugin config's own range. */
 export const PREVIEW_SIDE_MIN = 64
 export const PREVIEW_SIDE_MAX = 2048
@@ -1031,7 +1042,7 @@ export function registerPhotocraftTools(ctx: Context, runtime: PhotocraftToolsRu
         // file the caller asked for is the file that exists.
         if (id === 'doc_export' || id === 'doc_save') {
           const requested = typeof params.path === 'string' ? params.path.trim() : ''
-          const name = deliveredNameOf(requested, String(params.format ?? ''))
+          const name = deliveredNameOf(requested, textOf(params.format) ?? '')
           const format = extname(name).slice(1).toLowerCase() || 'png'
           await ensureScratch(bridge)
           const scratch = `wish-${String(Date.now())}.${format === 'jpeg' ? 'jpg' : format}`
@@ -1058,16 +1069,17 @@ export function registerPhotocraftTools(ctx: Context, runtime: PhotocraftToolsRu
         return id
       }
       if (Array.isArray(steps) && steps.length > 0) {
+        const list: readonly { id?: unknown; params?: unknown }[] = steps
         const report: string[] = []
         let batch: { id: string; params: Record<string, unknown> }[] = []
         const flush = async (): Promise<void> => {
           if (batch.length === 0) return
           const outcome = await mcp.call('command_batch', { steps: batch }) as { completed?: unknown; failed?: unknown }
-          report.push(`命令 ${String(batch.length)} 条：完成 ${String(outcome.completed ?? '?')}，失败 ${String(outcome.failed ?? '?')}`)
+          report.push(`命令 ${String(batch.length)} 条：完成 ${textOf(outcome.completed) ?? '?'}，失败 ${textOf(outcome.failed) ?? '?'}`)
           batch = []
         }
-        for (const step of steps) {
-          const id = String(step.id ?? '')
+        for (const step of list) {
+          const id = textOf(step.id) ?? ''
           if (id === '') throw new Error('photocraft: every step needs an `id`')
           const params = (step.params ?? {}) as Record<string, unknown>
           if (SESSION_TOOLS.has(id)) {

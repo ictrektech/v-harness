@@ -1,5 +1,7 @@
 # Event Timeline Renderer
 
+English | [中文](README.zh.md)
+
 Render `diagram_type: "timeline"` JSON files into the standard Archify HTML template.
 
 ```bash

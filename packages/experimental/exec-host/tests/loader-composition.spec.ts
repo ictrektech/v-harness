@@ -1586,7 +1586,9 @@ describe('protocol 1.0 between this host and its daemon', () => {
     await expect(ctx.execHosts.capabilities(target(ctx), { signal })).resolves
       .toMatchObject({ sandbox: { runners: ['bwrap'], enforcement: 'full' } })
     const allowed = join(root!, 'inside.txt')
-    // The workspace's parent exists inside the runner's profile and stays read-only, so writing there is a denial.
+    // The workspace's parent sits in the runner's ephemeral `/tmp` tmpfs: the
+    // write lands there and vanishes with the sandbox, so the host never sees
+    // the file — the runner reports no denial, the host finds nothing.
     const denied = join(root!, '..', `${basename(root!)}-denied.txt`)
     const command = ctx.execHosts.define(async (paths: { allowed: string; denied: string }, env) => {
       const written = await env.exec(['sh', '-c', 'echo confined > "$0"', paths.allowed])
@@ -1597,7 +1599,7 @@ describe('protocol 1.0 between this host and its daemon', () => {
       }
     }, { result: z.object({ written: z.string(), refused: z.string() }) })
     await expect(command(target(ctx), { allowed, denied }, { signal, sandbox: { mode: 'workspace-write', workspaceRoot: root! } }))
-      .resolves.toEqual({ written: '0 false full', refused: 'failed true full' })
+      .resolves.toEqual({ written: '0 false full', refused: 'ok false full' })
     expect(await readFile(allowed, 'utf8')).toBe('confined\n')
     await expect(access(denied)).rejects.toThrow('ENOENT')
   })

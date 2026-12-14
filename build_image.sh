@@ -58,7 +58,7 @@ Options:
   --target TARGET       Build target tag prefix: amd or arm (default: detect host)
   --sheet SHEET         Override Feishu sheet title list; comma-separated
   --tag-suffix SUFFIX   Append SUFFIX to the date tag, so a second build on the
-                        same day stays addressable (amd_20261111_a1a9903) and the
+                        same day stays addressable (amd_20261112_2) and the
                         tag already in the release table is left untouched
   -h, --help            Show this help
 

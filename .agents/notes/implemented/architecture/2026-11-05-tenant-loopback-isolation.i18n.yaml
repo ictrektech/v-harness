@@ -6,17 +6,20 @@
   en: 696f7b7d1ed02dee
   zh: bba2e24a9c32d8b7
 /agent-note-tenant-loopback-isolation/problem:
-  en: f31287db3f49257f
-  zh: 7c90ff0c21c2e29e
-/agent-note-tenant-loopback-isolation/proposal:
-  en: 6752e10a8b1b4ba5
-  zh: 9edb600e2d6a6d7c
-/agent-note-tenant-loopback-isolation/what-the-measurements-say:
-  en: e712d8ba9f06e656
-  zh: 6fedb7188635aaeb
+  en: c109537325635d20
+  zh: c899572519eb0d2b
+/agent-note-tenant-loopback-isolation/decision:
+  en: 37b3a96ebb6f2bdf
+  zh: 2a1e6fcd69ae073e
+/agent-note-tenant-loopback-isolation/consequences:
+  en: cbb839f25a1ef12e
+  zh: 191c0520e9099123
+/agent-note-tenant-loopback-isolation/testing:
+  en: 82d3a91d580b1487
+  zh: d1b5198c97dada54
 /agent-note-tenant-loopback-isolation/alternatives-considered:
-  en: a11df9c259792e9d
-  zh: 8d51a8c8910d269b
+  en: de1173eaf01ee66c
+  zh: 11239526e2d9f406
 /agent-note-tenant-loopback-isolation/revisit-condition:
   en: b5e0ae03969a9486
   zh: 719b8ad0ac9e1f53

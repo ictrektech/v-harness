@@ -91,7 +91,7 @@ CLI 是零依赖 ESM 脚本。端点依次取自 `--base-url`、`IMAGE_STUDIO_BA
 <a id="model-experience"></a>
 ## 模型体验
 
-两个面：tools、question 与 shell 服务都挂载时是 `image_studio_generate` 工具，否则经由 `dsh-tool-skill`：初始目录给出三条 Image Studio 摘要，`skill(name)` 返回路由或所选子 skill 的完整指令。工具只携带一个正向提示词、可选的模型与负向提示词，因此模型说明意图，其余参数由用户在对话框里确认。
+间接通过 `image_studio_generate` 与路由后的 `dsh-tool-skill` 目录，模型说明意图，由用户在对话框里确认模型与提示词，运行环境块则给出 Node、CLI、端点与 auth 文件路径。
 
 #### KV Cache 影响
 

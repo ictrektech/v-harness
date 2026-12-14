@@ -74,7 +74,7 @@ export function ServicesBody({ useTabInfo, useStore, actions, t }: ServicesBodyP
   useEffect(() => {
     void read()
     const timer = setInterval(() => { void read() }, REFRESH_MS)
-    return () => clearInterval(timer)
+    return () => { clearInterval(timer) }
   }, [read])
 
   const run = (port: number, action: 'restart' | 'stop'): void => {
@@ -138,7 +138,7 @@ export function ServicesBody({ useTabInfo, useStore, actions, t }: ServicesBodyP
                       className={css.tool}
                       disabled={pending !== undefined}
                       aria-busy={busy === 'restart'}
-                      onClick={() => run(service.port, 'restart')}
+                      onClick={() => { run(service.port, 'restart') }}
                     >
                       {busy === 'restart' ? t('restarting') : t('restart')}
                     </button>
@@ -149,7 +149,7 @@ export function ServicesBody({ useTabInfo, useStore, actions, t }: ServicesBodyP
                       className={css.tool}
                       disabled={pending !== undefined}
                       aria-busy={busy === 'stop'}
-                      onClick={() => run(service.port, 'stop')}
+                      onClick={() => { run(service.port, 'stop') }}
                     >
                       {busy === 'stop' ? t('stopping') : t('stop')}
                     </button>

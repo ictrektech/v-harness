@@ -1,0 +1,172 @@
+# Bilingual-pair consistency record for reimbursement-skill-prd.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/reimbursement-skill-prd.md
+/v-harness-expense-claim-skill-requirements:
+  en: c2c7438e0fc3e7ad
+  zh: 37c78f3ab2ad5124
+/v-harness-expense-claim-skill-requirements/1-background:
+  en: 3230f99bdc0b44df
+  zh: 40479efbc466bfdf
+/v-harness-expense-claim-skill-requirements/1-background/1-1-target-users-and-scenarios:
+  en: 2fb74433d46076d8
+  zh: 52d6f0936af20e1d
+/v-harness-expense-claim-skill-requirements/1-background/1-2-current-state:
+  en: 08e0e62f916281d6
+  zh: 0ce00bb34aae0bfa
+/v-harness-expense-claim-skill-requirements/1-background/1-3-problems-to-solve:
+  en: bd09e0166127bbb5
+  zh: ed22365ffd657fa9
+/v-harness-expense-claim-skill-requirements/2-goals-and-non-goals:
+  en: f8d669f0755c73a7
+  zh: 53905f1c494344f9
+/v-harness-expense-claim-skill-requirements/2-goals-and-non-goals/2-1-goals:
+  en: 1456660de8a5f898
+  zh: 9d762ca8c6a1b5a3
+/v-harness-expense-claim-skill-requirements/2-goals-and-non-goals/2-2-non-goals:
+  en: 6918cf32fba889b0
+  zh: 1e85b8db19d5460e
+/v-harness-expense-claim-skill-requirements/3-terminology:
+  en: 37f05336f062ccb8
+  zh: 0508674cde72bcdd
+/v-harness-expense-claim-skill-requirements/4-user-flow:
+  en: 2c62f5bfd9356897
+  zh: 4d12587b27a8db03
+/v-harness-expense-claim-skill-requirements/4-user-flow/4-1-wechat-conversation-main-flow:
+  en: 0f07d4b346fb00e1
+  zh: 61b3b0eeeff8117a
+/v-harness-expense-claim-skill-requirements/4-user-flow/4-2-web-manual-file-flow:
+  en: c60208a14a42c562
+  zh: 64ce2a665644688e
+/v-harness-expense-claim-skill-requirements/4-user-flow/4-3-completion-signal:
+  en: a15b0428a172b36e
+  zh: 138ebf046fb8df8a
+/v-harness-expense-claim-skill-requirements/5-functional-requirements:
+  en: b82ebf440e322a76
+  zh: 6faf95530d5b3e95
+/v-harness-expense-claim-skill-requirements/5-functional-requirements/f1-material-intake-p0:
+  en: 4e24f37f2c661a3c
+  zh: 9c4a0a8bab482c9b
+/v-harness-expense-claim-skill-requirements/5-functional-requirements/f2-application-session-p0:
+  en: 58d75532f537e534
+  zh: 1edddbcb888a2d90
+/v-harness-expense-claim-skill-requirements/5-functional-requirements/f3-invoice-field-extraction-p0:
+  en: 80a788028cd04112
+  zh: c1cd91b9f4f87ba5
+/v-harness-expense-claim-skill-requirements/5-functional-requirements/f4-category-and-expense-account-p0:
+  en: 677a041b116715fd
+  zh: 368ab197a9ba5ff1
+/v-harness-expense-claim-skill-requirements/5-functional-requirements/f5-template-filling-p0:
+  en: 6469cf1a14ef3a96
+  zh: cd50773383a67615
+/v-harness-expense-claim-skill-requirements/5-functional-requirements/f6-validation-p0:
+  en: 6519963ae9989d5c
+  zh: bf903db1730b25ea
+/v-harness-expense-claim-skill-requirements/5-functional-requirements/f7-output-and-delivery-p0:
+  en: 9215fb15189369f1
+  zh: 9416708a5db96bf5
+/v-harness-expense-claim-skill-requirements/5-functional-requirements/f8-searchable-records-minimum-p0:
+  en: 90f7765136bf243b
+  zh: 1dba44e78580c622
+/v-harness-expense-claim-skill-requirements/5-functional-requirements/f9-errors-retries-and-degradation-p0:
+  en: 0636253a026a8cbf
+  zh: b2978b3a0ff2302f
+/v-harness-expense-claim-skill-requirements/6-template-contract:
+  en: 025d56d33d5f8b8c
+  zh: cc39dfda73923d6a
+/v-harness-expense-claim-skill-requirements/7-policy-rules:
+  en: 6e93f888aecd4dd5
+  zh: e710c674da6438c2
+/v-harness-expense-claim-skill-requirements/7-policy-rules/7-1-categories:
+  en: e1ae8d7df0f0b572
+  zh: 1198f42d67e6de65
+/v-harness-expense-claim-skill-requirements/7-policy-rules/7-2-expense-accounts:
+  en: 1896bddedde1d445
+  zh: 66b48894c8631c33
+/v-harness-expense-claim-skill-requirements/7-policy-rules/7-3-approval-routing:
+  en: 656c69da42379552
+  zh: 87ccb116e695b309
+/v-harness-expense-claim-skill-requirements/7-policy-rules/7-4-travel-and-overtime-limits:
+  en: 9010c279a728d4e1
+  zh: fc6ec541a3f4a2ae
+/v-harness-expense-claim-skill-requirements/7-policy-rules/7-5-attachment-list:
+  en: 009fcd3776c6ed8f
+  zh: ff7059d5aee3f15f
+/v-harness-expense-claim-skill-requirements/8-data-and-file-layout:
+  en: fa76ce1f08979a13
+  zh: 1a0757ab34017dc4
+/v-harness-expense-claim-skill-requirements/8-data-and-file-layout/8-1-workspace:
+  en: e3c7291274d7b7d3
+  zh: 3daff40343597bbb
+/v-harness-expense-claim-skill-requirements/8-data-and-file-layout/8-2-manifest-json:
+  en: e7ea2839c245430c
+  zh: e7ea2839c245430c
+/v-harness-expense-claim-skill-requirements/9-interfaces:
+  en: 9236c3bd93b5117b
+  zh: 00497e6c84662494
+/v-harness-expense-claim-skill-requirements/9-interfaces/9-1-skill-entry-proposed:
+  en: 164da26a1229868c
+  zh: 35b0e3ae85324936
+/v-harness-expense-claim-skill-requirements/9-interfaces/9-2-v-lens-extraction-contract-dependency:
+  en: ecb238718a9fb5e4
+  zh: e2b1ddc93678d6b9
+/v-harness-expense-claim-skill-requirements/9-interfaces/9-3-dsh-im-requirements-dependency:
+  en: 0cf388d107eba6da
+  zh: baf507b4d21d84a8
+/v-harness-expense-claim-skill-requirements/9-interfaces/9-4-authentication-and-tenancy:
+  en: f4786f676af135fa
+  zh: 07c62f548b826015
+/v-harness-expense-claim-skill-requirements/10-non-functional-requirements:
+  en: 47aedc5f43ed8e4f
+  zh: d47ca2991ba0cb4e
+/v-harness-expense-claim-skill-requirements/10-non-functional-requirements/10-1-determinism:
+  en: 943d66f6eaaffa62
+  zh: 061d205d77484703
+/v-harness-expense-claim-skill-requirements/10-non-functional-requirements/10-2-privacy-and-security:
+  en: 678a25e7f2add97a
+  zh: 5708feaab2682421
+/v-harness-expense-claim-skill-requirements/10-non-functional-requirements/10-3-idempotency-and-concurrency:
+  en: 431eeee4e60ba1c4
+  zh: c010dd97ab2b4168
+/v-harness-expense-claim-skill-requirements/10-non-functional-requirements/10-4-limits:
+  en: d641c4a55f5ccf7c
+  zh: 2ab84bc7347084a5
+/v-harness-expense-claim-skill-requirements/10-non-functional-requirements/10-5-performance-and-token-cost:
+  en: 4e7ecd6ac6a2b1d5
+  zh: 552c46acd92a9285
+/v-harness-expense-claim-skill-requirements/10-non-functional-requirements/10-6-compatibility:
+  en: 45c6f2fca4dd1da5
+  zh: ed9a16420fca5217
+/v-harness-expense-claim-skill-requirements/11-acceptance-criteria:
+  en: d9dfb7a46023742b
+  zh: 2b014548728f1f8b
+/v-harness-expense-claim-skill-requirements/12-test-plan:
+  en: 3287217062c27281
+  zh: 957f678be112aa61
+/v-harness-expense-claim-skill-requirements/13-phasing:
+  en: d7e08f5b9494c213
+  zh: b4b900a4ca8e0206
+/v-harness-expense-claim-skill-requirements/13-phasing/p0-this-iteration:
+  en: c96826795b90bdf9
+  zh: 4faf50e7c3a50d4c
+/v-harness-expense-claim-skill-requirements/13-phasing/p1:
+  en: 78c75ba6a8aa674a
+  zh: cf4cde0c9c1bb1f1
+/v-harness-expense-claim-skill-requirements/13-phasing/p2:
+  en: 277c09d2ba3063d2
+  zh: c49626ff2bedbfb1
+/v-harness-expense-claim-skill-requirements/14-risks-and-open-questions:
+  en: ce6a2f962013c0fa
+  zh: 61d35409bde37614
+/v-harness-expense-claim-skill-requirements/15-appendix:
+  en: 259dcd8ac65f7ad4
+  zh: 1ceb1128200cb5df
+/v-harness-expense-claim-skill-requirements/15-appendix/a-template-data-validation:
+  en: 57adf2f5a32b06f8
+  zh: 20b0476d032a731d
+/v-harness-expense-claim-skill-requirements/15-appendix/b-the-28-expense-accounts:
+  en: 8a25cb8312d14b65
+  zh: 4c31a2b42663bfd8
+/v-harness-expense-claim-skill-requirements/15-appendix/c-reference-documents:
+  en: 2004e1ae98016f3a
+  zh: 239c346fa108e0b0

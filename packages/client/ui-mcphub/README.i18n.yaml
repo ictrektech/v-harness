@@ -1,0 +1,34 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/client/ui-mcphub/README.md
+/:
+  en: bff7e7908f644cee
+  zh: c8f6a4afdc757365
+/deepseek-ai-dsh-client-ui-mcphub:
+  en: 62f69012ec93f0fa
+  zh: 8289856e54530055
+/deepseek-ai-dsh-client-ui-mcphub/summary:
+  en: 80c1b219f36f89d1
+  zh: e7b2a62f4359503f
+/deepseek-ai-dsh-client-ui-mcphub/table-of-contents:
+  en: 5da65cafa59703e5
+  zh: 9dedfc6ad5f4984c
+/deepseek-ai-dsh-client-ui-mcphub/use-this-package:
+  en: 99fb2c753cddab11
+  zh: e8e3fc7877b02f41
+/deepseek-ai-dsh-client-ui-mcphub/understand-the-implementation:
+  en: a37e311f4e123b7e
+  zh: b8068909bbc65594
+/deepseek-ai-dsh-client-ui-mcphub/model-experience:
+  en: f63b562b1d486bc5
+  zh: 3b6c141cf5827e56
+/deepseek-ai-dsh-client-ui-mcphub/model-experience/kv-cache-effect:
+  en: 37facbf79d868f5a
+  zh: 91eb761b1898a15f
+/deepseek-ai-dsh-client-ui-mcphub/known-limitations-and-deferred-work:
+  en: c454b3b7546a27b9
+  zh: bf75e9b97af32f00
+/deepseek-ai-dsh-client-ui-mcphub/known-limitations-and-deferred-work/dev-note:
+  en: 7dc981d69d3a1e12
+  zh: d81c00677bb9eb71

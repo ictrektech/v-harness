@@ -1,6 +1,7 @@
 /** Public contact options shared by Host and Client. */
 import z from '@deepseek-ai/schemastery'
 
+/** Contact-form and sign-in settings exposed to Host and Client. */
 export interface ContactConfig {
   /** HTTPS questionnaire URL; override for a test form. */
   contactFormUrl: string

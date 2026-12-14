@@ -28,6 +28,7 @@ const MARKER = new RegExp(`<${TAG} id="([^"<>]+)">([^<>]+)</${TAG}>`, 'gu')
 const SEPARATOR = '/'
 
 /**
+ * Serialize a container id and name into one source-owned reference.
  * @param id - the container's full identifier.
  * @param name - the container's Docker name.
  * @returns the opaque reference this source stores in a picked chip.
@@ -37,6 +38,7 @@ export function refOf(id: string, name: string): string {
 }
 
 /**
+ * Recover the container id and name from a stored reference.
  * @param ref - one source-owned reference.
  * @returns the container id and name it carries.
  */
@@ -50,6 +52,7 @@ export function partsOf(ref: string): { readonly id: string; readonly name: stri
 }
 
 /**
+ * Read the container name carried by a stored reference.
  * @param ref - one source-owned reference.
  * @returns the container name inside it.
  */
@@ -58,6 +61,7 @@ export function nameOf(ref: string): string {
 }
 
 /**
+ * Serialize a stored reference into the model-facing container marker.
  * @param ref - one source-owned reference.
  * @returns its model-facing marker text.
  */

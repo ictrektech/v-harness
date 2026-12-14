@@ -660,7 +660,7 @@ describe('presentation', () => {
 
   /** One canonical result value. */
   function valueOf(extra: Record<string, unknown>): JsonValue {
-    return { file: 'wish-1.png', source: 'wish-1.psd', bytes: 2048, applied: 'edited: 调成电影感', metrics: { canvas: '547×365' }, ...extra } as JsonValue
+    return { file: 'wish-1.png', source: 'wish-1.psd', bytes: 2048, applied: 'edited: 调成电影感', metrics: { canvas: '547×365' }, ...extra }
   }
 
   const preview = {

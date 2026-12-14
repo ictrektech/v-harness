@@ -141,8 +141,9 @@
   padding: 0;
   border: none;
   border-radius: 999px;
-  background: rgb(0 0 0 / 55%);
-  color: #fff;
+  corner-shape: round;
+  background: var(--dsw-alias-bg-mask-1);
+  color: var(--dsw-alias-label-on-color);
   font-size: 10px;
   line-height: 16px;
   text-align: center;
@@ -151,7 +152,7 @@
 
 .regionBadgeOn {
   background: var(--dsw-alias-brand-primary);
-  color: #fff;
+  color: var(--dsw-alias-label-on-color);
 }
 
 .regionChips {
@@ -168,19 +169,20 @@
   padding: 2px 8px;
   border: 1px solid var(--dsw-alias-brand-primary);
   border-radius: 999px;
+  corner-shape: round;
   color: var(--dsw-alias-brand-primary);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
 
 .regionChipCut {
-  border-color: #ff2d55;
-  color: #ff2d55;
+  border-color: var(--dsw-alias-state-error-primary);
+  color: var(--dsw-alias-state-error-primary);
 }
 
 .regionChipPlace {
-  border-color: #3ddc84;
-  color: #2aa665;
+  border-color: var(--dsw-alias-state-success-primary);
+  color: var(--dsw-alias-state-success-primary);
 }
 
 .regionChip button {
@@ -195,5 +197,5 @@
   margin: 6px 0 0;
   font-size: 11px;
   line-height: 16px;
-  color: var(--dsw-alias-text-l3);
+  color: var(--dsw-alias-label-tertiary);
 }

@@ -9,6 +9,9 @@ import { historicalSchemaRegion } from './historical-schema-region.ts'
 const root = resolve(import.meta.dirname, '..')
 const blockedTerm = 'prove' + 'nance'
 const excludedPrefixes = ['vendor/', '.agents/notes/archived/'] as const
+// Bundled third-party skills are pinned upstream snapshots (skills/THIRD_PARTY.md) and are not
+// renamed locally; image build scripts pass one Docker Buildx attestation flag verbatim.
+const imageBuildScripts: readonly string[] = ['build_image.sh', 'build_local_image.sh']
 
 /** One blocked term occurrence in a tracked path or text line. */
 export interface ConcreteTermViolation {
@@ -20,10 +23,18 @@ export interface ConcreteTermViolation {
 
 function isExcluded(file: string): boolean {
   return excludedPrefixes.some(prefix => file.startsWith(prefix))
+    // Bundled third-party skills are pinned upstream snapshots and are not edited locally.
+    || file.startsWith('skills/archify/')
+    || file.startsWith('skills/ppt-design-skill/')
     // Release snapshots retain the identifiers present in their pinned source;
     // historical-format pairing records key sections by those identifiers' headings.
     || /^docs\/persistence-changes\/releases\/dsh-v\d+\.\d+\.\d+-(?:alpha|rc)\.\d+\.schema\.json$/u.test(file)
     || /^docs\/persistence-changes\/historical-formats\/v(?:0|[1-9]\d*)\.(?:schema\.json|i18n\.yaml)$/u.test(file)
+}
+
+/** Docker Buildx's flag name, referenced by the image build scripts without repeating it there. */
+function isBuildxFlagLine(file: string, line: string): boolean {
+  return imageBuildScripts.includes(file) && line.includes('--' + blockedTerm + '=false')
 }
 
 function containsBlockedTerm(value: string): boolean {
@@ -34,7 +45,8 @@ function containsBlockedTerm(value: string): boolean {
  * Find the blocked term in one maintained tracked file.
  * @param file - repository-relative tracked path.
  * @param source - text contents or symlink target.
- * @returns violations outside vendored sources, frozen Agent Notes, historical schemas and their checked generated regions.
+ * @returns violations outside vendored sources, frozen Agent Notes, bundled third-party skills,
+ * historical schemas, and their checked generated regions.
  */
 export function findConcreteTermViolations(file: string, source: string): ConcreteTermViolation[] {
   if (isExcluded(file)) return []
@@ -44,7 +56,7 @@ export function findConcreteTermViolations(file: string, source: string): Concre
   const schemaRegion = historicalSchemaRegion(file, source)
   for (const [index, line] of lines.entries()) {
     if (schemaRegion !== undefined && index >= schemaRegion[0] && index < schemaRegion[1]) continue
-    if (containsBlockedTerm(line)) violations.push({ file, line: index + 1 })
+    if (containsBlockedTerm(line) && !isBuildxFlagLine(file, line)) violations.push({ file, line: index + 1 })
   }
   return violations
 }

@@ -18,15 +18,21 @@ export interface ServiceEntry {
 /** The gateway has no session for this browser: a reload re-runs the auth hop. */
 const SESSION_EXPIRED = '登录状态已失效，请刷新页面后重试'
 
+/** Whether a `/__vh/services` payload carries the array the list needs. */
+function isServiceArray(value: unknown): value is readonly ServiceEntry[] {
+  return Array.isArray(value)
+}
+
 /**
+ * List the tenant's registered services, throwing when the session has expired or the gateway fails.
  * @returns the tenant's own services, newest heartbeat order kept by the gateway.
  */
 export async function fetchServices(): Promise<ServiceEntry[]> {
   const response = await fetch('/__vh/services', { credentials: 'same-origin', cache: 'no-store' })
   if (response.status === 401) throw new Error(SESSION_EXPIRED)
   if (!response.ok) throw new Error(`HTTP ${String(response.status)}`)
-  const body = await response.json() as { services?: readonly ServiceEntry[] }
-  return Array.isArray(body?.services) ? [...body.services] : []
+  const body = await response.json() as { services?: unknown }
+  return isServiceArray(body.services) ? [...body.services] : []
 }
 
 /**
@@ -51,6 +57,7 @@ export async function serviceAction(port: number, action: 'restart' | 'stop'): P
  * `/__vh/svc/<port>/<rest>` to `127.0.0.1:<port>` for the owning session.
  * @param port - the service's registered loopback port.
  * @param basePath - path prefix the app expects, when it declared one.
+ * @returns the browser-facing URL that opens the service through the gateway.
  */
 export function serviceUrlFor(port: number, basePath: string | undefined): string {
   return `/__vh/svc/${String(port)}${basePath ?? '/'}`

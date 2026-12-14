@@ -74,6 +74,19 @@ function isUnreadable(error: unknown): boolean {
   const code = (error as { errcode?: unknown } | null)?.errcode
   return typeof code === 'number' && [SQLITE_CORRUPT, SQLITE_NOTADB].includes(code & 0xff)
 }
+/** The row `PRAGMA journal_mode` answers with. */
+const journalModeRow = z.object({ journal_mode: z.string() })
+/**
+ * Read the journal mode the connection is in.
+ *
+ * `PRAGMA journal_mode = WAL` answers with the resulting mode instead of failing when another connection's lock blocks
+ * the switch, so the open must read the mode back rather than trust a clean statement.
+ * @param db - the connection just opened, before any schema or Session write.
+ * @returns the journal mode; `wal` means the switch happened.
+ */
+function journalMode(db: DatabaseSync): string {
+  return journalModeRow.parse(db.prepare('PRAGMA journal_mode').get()).journal_mode
+}
 /** How an open recovers a database it cannot use; see {@link SqliteStoreOptions.recovery}. */
 export type Recovery = 'replace' | 'report'
 /**
@@ -392,6 +405,22 @@ export class SqliteStore {
     'SESSION_STORAGE_LOCKED', { cause: asError(error) })
   }
 
+  /**
+   * Report a WAL switch that kept another journal mode past the busy timeout.
+   *
+   * SQLite answers `PRAGMA journal_mode = WAL` with the mode it kept rather than failing, and a lock held by another
+   * connection is what keeps it off WAL. The store must not write in rollback journal mode: its durability and
+   * concurrent-reader guarantees assume WAL.
+   * @param mode - the journal mode SQLite reported.
+   * @returns the error to throw.
+   */
+  private journalOutcome(mode: string): Error {
+    return new HarnessError(`SQLite Session database "${this.path}" stayed in "${mode}" journalling instead of WAL, `
+      + 'which a lock held by another process can cause; close every other DSH process that uses this storage root and '
+      + 'open the Session again',
+    'SESSION_STORAGE_LOCKED')
+  }
+
   /** Open, create, and validate the configured database. */
   private async openDatabase(): Promise<DatabaseSync> {
     await this.assertRoutingDatabase()
@@ -414,14 +443,20 @@ export class SqliteStore {
       opened.exec('PRAGMA foreign_keys = ON; PRAGMA synchronous = FULL; PRAGMA page_size = 16384; PRAGMA journal_size_limit = 67108864;')
       const deadline = performance.now() + BUSY_TIMEOUT_MS
       for (;;) {
-        try { opened.exec('PRAGMA journal_mode = WAL'); break }
+        try { opened.exec('PRAGMA journal_mode = WAL') }
         catch (error: unknown) {
           if (!isBusy(error)) throw error
           if (performance.now() >= deadline) throw this.lockOutcome(error)
           // SQLite can bypass its busy handler during the journal-mode lock upgrade.
           // No schema or Session writes have started, so retrying this pragma is safe.
           await setImmediate()
+          continue
         }
+        const mode = journalMode(opened)
+        if (mode === 'wal') break
+        // A lock elsewhere can refuse the switch without failing the statement; retry until the deadline.
+        if (performance.now() >= deadline) throw this.journalOutcome(mode)
+        await setImmediate()
       }
       this.transaction(opened, () => {
         prepareSchema(opened, { path: this.path, compression: this.compression, sql: this.sql,

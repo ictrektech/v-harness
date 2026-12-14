@@ -138,7 +138,6 @@ function ownsPath(path: string): boolean | undefined {
 /**
  * Build the source registered under `@` for this plugin.
  * @param t - the knowledge dictionary.
- * @param openPanel - opens the evidence panel in the right column.
  * @returns the trigger source to register.
  */
 export function knowledgeSource(t: Translate): InputTriggerSource {

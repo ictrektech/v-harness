@@ -1,0 +1,46 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write ictrek.app/README.md
+/v-harness-vos-application-notes:
+  en: 31696fa1581ad2df
+  zh: 3a6ba85898ad53b6
+/v-harness-vos-application-notes/brand-assets:
+  en: 28a9eb4499ac42c9
+  zh: ca1ab9066d76157f
+/v-harness-vos-application-notes/application-form:
+  en: b73fafa03a51dc12
+  zh: 8837d8c9ad40cfda
+/v-harness-vos-application-notes/plugin-installation:
+  en: 2594a92858819e9b
+  zh: ffd31ee92a1044cc
+/v-harness-vos-application-notes/vos-authentication:
+  en: afc31f63c227a165
+  zh: 29d694c0c24c57e8
+/v-harness-vos-application-notes/users-and-data:
+  en: da7ae8108b9939e1
+  zh: 6ef41c91887e91ea
+/v-harness-vos-application-notes/installation-configuration:
+  en: 8780908a35922483
+  zh: a22ffc266b7735f8
+/v-harness-vos-application-notes/build-and-release:
+  en: df53a1c9cc0dc793
+  zh: b58f01b20abbb18a
+/v-harness-vos-application-notes/known-limitations:
+  en: 48d2e6de7a7dc320
+  zh: eaeab64a5557369e
+/v-harness-vos-application-notes/api-usage:
+  en: b358be9b25528955
+  zh: 75e37eaafad73bf6
+/v-harness-vos-application-notes/vos-operations:
+  en: fe6d806424628d27
+  zh: 71ff05bc37240a32
+/v-harness-vos-application-notes/built-in-pgv-skill:
+  en: 6547987763fe2beb
+  zh: 6c41695d7ea77edf
+/v-harness-vos-application-notes/default-enabled-voice-and-experimental-features:
+  en: bce56fe1ae420320
+  zh: 6d4c4ac599bef1b1
+/v-harness-vos-application-notes/using-openmotion:
+  en: fc66b21cd1d6e4a8
+  zh: f5c05e8e6a0014bc

@@ -44,3 +44,87 @@ export const en = {
   'source.kindSlides': 'Presentation',
   'source.kindPdf': 'PDF',
 } satisfies Record<VofficeKey, string>
+
+/** Japanese dictionary. */
+export const ja = {
+  'source.section': 'V-Office',
+  'source.root': 'ドキュメント',
+  'source.rootHint': 'すべてのドキュメントを表示',
+  'source.back': '戻る',
+  'source.empty': 'ドキュメントはまだありません。V-Office で作成できます',
+  'source.failed': 'ドキュメント一覧を読み込めませんでした',
+  'source.kindWord': 'Word 文書',
+  'source.kindSheet': 'スプレッドシート',
+  'source.kindSlides': 'プレゼンテーション',
+  'source.kindPdf': 'PDF',
+} satisfies Record<VofficeKey, string>
+
+/** Spanish dictionary. */
+export const es = {
+  'source.section': 'V-Office',
+  'source.root': 'Documentos',
+  'source.rootHint': 'Mostrar todos los documentos',
+  'source.back': 'Atrás',
+  'source.empty': 'Aún no hay documentos: cree uno en V-Office',
+  'source.failed': 'No se pudo leer la lista de documentos',
+  'source.kindWord': 'Documento Word',
+  'source.kindSheet': 'Hoja de cálculo',
+  'source.kindSlides': 'Presentación',
+  'source.kindPdf': 'PDF',
+} satisfies Record<VofficeKey, string>
+
+/** French dictionary. */
+export const fr = {
+  'source.section': 'V-Office',
+  'source.root': 'Documents',
+  'source.rootHint': 'Afficher tous les documents',
+  'source.back': 'Retour',
+  'source.empty': 'Aucun document pour le moment — créez-en un dans V-Office',
+  'source.failed': 'Impossible de lire la liste des documents',
+  'source.kindWord': 'Document Word',
+  'source.kindSheet': 'Classeur',
+  'source.kindSlides': 'Présentation',
+  'source.kindPdf': 'PDF',
+} satisfies Record<VofficeKey, string>
+
+/** German dictionary. */
+export const de = {
+  'source.section': 'V-Office',
+  'source.root': 'Dokumente',
+  'source.rootHint': 'Alle Dokumente anzeigen',
+  'source.back': 'Zurück',
+  'source.empty': 'Noch keine Dokumente — legen Sie eines in V-Office an',
+  'source.failed': 'Die Dokumentliste konnte nicht gelesen werden',
+  'source.kindWord': 'Word-Dokument',
+  'source.kindSheet': 'Tabelle',
+  'source.kindSlides': 'Präsentation',
+  'source.kindPdf': 'PDF',
+} satisfies Record<VofficeKey, string>
+
+/** Russian dictionary. */
+export const ru = {
+  'source.section': 'V-Office',
+  'source.root': 'Документы',
+  'source.rootHint': 'Показать все документы',
+  'source.back': 'Назад',
+  'source.empty': 'Документов пока нет — создайте их в V-Office',
+  'source.failed': 'Не удалось прочитать список документов',
+  'source.kindWord': 'Документ Word',
+  'source.kindSheet': 'Таблица',
+  'source.kindSlides': 'Презентация',
+  'source.kindPdf': 'PDF',
+} satisfies Record<VofficeKey, string>
+
+/** Portuguese dictionary. */
+export const pt = {
+  'source.section': 'V-Office',
+  'source.root': 'Documentos',
+  'source.rootHint': 'Mostrar todos os documentos',
+  'source.back': 'Voltar',
+  'source.empty': 'Ainda não há documentos — crie um no V-Office',
+  'source.failed': 'Não foi possível ler a lista de documentos',
+  'source.kindWord': 'Documento Word',
+  'source.kindSheet': 'Planilha',
+  'source.kindSlides': 'Apresentação',
+  'source.kindPdf': 'PDF',
+} satisfies Record<VofficeKey, string>

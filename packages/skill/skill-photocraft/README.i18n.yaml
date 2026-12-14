@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/skill/skill-photocraft/README.md
+/:
+  en: 9584efc830468a06
+  zh: f40e9aaab3376480
+/deepseek-ai-dsh-skill-photocraft:
+  en: aa2ffb149db135a1
+  zh: 48635e6e8adaf9c1
+/deepseek-ai-dsh-skill-photocraft/summary:
+  en: 04f600ae65e88d54
+  zh: ab679e43874f6398
+/deepseek-ai-dsh-skill-photocraft/table-of-contents:
+  en: cbfb676bb9a7a2de
+  zh: f366d2759fbb78b1
+/deepseek-ai-dsh-skill-photocraft/use-this-package:
+  en: 907133484f078f9e
+  zh: f95649d0cbdd1547
+/deepseek-ai-dsh-skill-photocraft/understand-the-implementation:
+  en: bebfb77abb3521a0
+  zh: 0cc89684a13b1dde
+/deepseek-ai-dsh-skill-photocraft/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-skill-photocraft/model-experience/photo-editing-tools:
+  en: 8b28850397abc557
+  zh: 2d749cb8a93f795e
+/deepseek-ai-dsh-skill-photocraft/model-experience/photo-editing-tools/what-the-model-sees:
+  en: a3bd5361348ac682
+  zh: d6040dad5d678287
+/deepseek-ai-dsh-skill-photocraft/model-experience/photo-editing-tools/token-effect:
+  en: acbbf200e453c379
+  zh: dc71fd73c509b12f
+/deepseek-ai-dsh-skill-photocraft/model-experience/photo-editing-tools/kv-cache-effect:
+  en: 2ebddc5fe3051029
+  zh: b00cbf6bb055d135
+/deepseek-ai-dsh-skill-photocraft/known-limitations-and-deferred-work:
+  en: 96447c3a2a4bbb7f
+  zh: 8b72810618396e5e
+/deepseek-ai-dsh-skill-photocraft/known-limitations-and-deferred-work/dev-note:
+  en: 4648014a95ce5745
+  zh: 18de96ace40f1350

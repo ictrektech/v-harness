@@ -17,17 +17,21 @@ const KEY = 'c'.repeat(64)
 
 /**
  * A cordis context that records the disposer of the one effect it receives.
+ * The tool registration runs only once the real tools service exists, so its
+ * callback is recorded rather than invoked.
  * @returns the fake context and a disposer slot.
  */
-function fakeContext(): { ctx: Context; dispose: () => Promise<void> } {
+function fakeContext(): { ctx: Context; inject: ReturnType<typeof vi.fn>; dispose: () => Promise<void> } {
   let dispose: () => Promise<void> = async () => {}
+  const inject = vi.fn()
   const ctx = {
     effect: vi.fn(async (fn: () => Promise<() => Promise<void>>) => {
       dispose = await fn()
       return dispose
     }),
+    inject,
   } as unknown as Context
-  return { ctx, dispose: () => dispose() }
+  return { ctx, inject, dispose: () => dispose() }
 }
 
 /**
@@ -73,9 +77,10 @@ describe('apply', () => {
 
   it('listens for the delegated capabilities and closes them on dispose', async () => {
     const home = await delegate(await temporary())
-    const { ctx, dispose } = fakeContext()
+    const { ctx, inject, dispose } = fakeContext()
     await apply(ctx, { dshHome: home, gatewayUrl: 'http://127.0.0.1:1' })
     expect(ctx.effect).toHaveBeenCalledTimes(1)
+    expect(inject).toHaveBeenCalledWith(['tools', 'permissionPresets'], expect.any(Function))
     await expect(access(join(home, 'image-studio.sock'))).resolves.toBeUndefined()
     await expect(access(join(home, 'album.sock'))).rejects.toThrow()
     await dispose()

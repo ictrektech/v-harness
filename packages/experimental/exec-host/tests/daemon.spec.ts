@@ -806,7 +806,9 @@ describe('execution host sandbox', () => {
       }
     }
     const allowed = join(directory, 'inside.txt')
-    // The workspace's parent exists inside the profile and stays read-only, so writing there is a policy denial.
+    // The workspace's parent sits in the runner's ephemeral `/tmp` tmpfs: the
+    // write lands there and vanishes with the sandbox, so the host never sees
+    // the file — the runner reports no denial, the host finds nothing.
     const readOnly = join(directory, '..', 'dsh-exec-host-denied.txt')
     await expect(peer.request('run', {
       run: 7, ...shipped(source.toString(), []), args: { denied: readOnly, allowed, temp: join(outside, 'outside.txt') },
@@ -814,10 +816,11 @@ describe('execution host sandbox', () => {
     })).resolves.toEqual({
       policy: 'workspace-write full',
       allowed: '0 false full',
-      refused: 'failed true full',
+      refused: 'ok false full',
       guarded: 'allowed',
     })
     expect(await readFile(allowed, 'utf8')).toBe('confined\n')
+    await expect(access(readOnly)).rejects.toThrow('ENOENT')
     await rm(outside, { recursive: true, force: true })
   })
 

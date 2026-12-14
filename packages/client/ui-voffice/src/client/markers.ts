@@ -24,6 +24,7 @@ const TAG = 'voffice-document'
 const MARKER = new RegExp(`<${TAG}>([^<]+)</${TAG}>`, 'gu')
 
 /**
+ * Wrap a document's cloud name in its model-facing marker.
  * @param name - the document's cloud name.
  * @returns its model-facing marker text.
  */

@@ -36,7 +36,12 @@ export interface ImageStudioFileMeta {
   readonly bytes: number
 }
 
-/** Narrow `image.studio` metadata. */
+/**
+ * Narrow persisted `image.studio` presentation metadata into a card model.
+ * @param meta - unvalidated persisted tool-call presentation metadata.
+ * @returns an object with `jobId`, `status`, `seed`, and `files` for a well-formed `image.studio` record, or null for a
+ *   foreign kind, missing or non-array `files`, or malformed file row so the card uses the generic summary row.
+ */
 export function imageStudio(meta: unknown): {
   jobId: string
   status: string

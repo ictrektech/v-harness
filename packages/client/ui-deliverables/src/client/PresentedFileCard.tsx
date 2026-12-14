@@ -38,7 +38,7 @@ export function PresentedFileCard({ file, cwd, phase, host, onPreview, contextMe
   // A delivered picture is the answer, not a filename to open later: show it in
   // the card so the turn ends with the photo the user asked for.
   const photo = PHOTO_EXTENSIONS.has(fileExtension(name).toLowerCase())
-    ? fileMediaUrl(globalThis.document?.baseURI ?? '', resolveWorkspacePath(cwd, file.path))
+    ? fileMediaUrl(globalThis.document.baseURI, resolveWorkspacePath(cwd, file.path))
     : undefined
   const status = phase === undefined
     ? cardDescription(file.description, metadata)

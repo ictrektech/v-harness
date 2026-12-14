@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/client/ui-vos-container/README.md
+/:
+  en: 0326c57a4cdcf2e6
+  zh: 124e9deb451f14c4
+/deepseek-ai-dsh-client-ui-vos-container:
+  en: b58cced3bf06fb60
+  zh: 8b6715efe275ed54
+/deepseek-ai-dsh-client-ui-vos-container/summary:
+  en: aaa56a711e90db0c
+  zh: 373c8241045f0f1c
+/deepseek-ai-dsh-client-ui-vos-container/table-of-contents:
+  en: 76368b6b1da79c80
+  zh: ddafa933c150c4d1
+/deepseek-ai-dsh-client-ui-vos-container/use-this-package:
+  en: 58476af91dbb6940
+  zh: 480f6fca84cfcc94
+/deepseek-ai-dsh-client-ui-vos-container/understand-the-implementation:
+  en: 464234c8011b048e
+  zh: 7ca6a9bae4625258
+/deepseek-ai-dsh-client-ui-vos-container/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-client-ui-vos-container/model-experience/vos-container-file-reference:
+  en: ff6c7d7898620fd0
+  zh: 308deb6871e60a69
+/deepseek-ai-dsh-client-ui-vos-container/model-experience/vos-container-file-reference/what-the-model-sees:
+  en: 68be3e3d65006a3a
+  zh: bbc00833ec48bbe1
+/deepseek-ai-dsh-client-ui-vos-container/model-experience/vos-container-file-reference/token-effect:
+  en: f849f5cde4ce907b
+  zh: ca40064198e196f0
+/deepseek-ai-dsh-client-ui-vos-container/model-experience/vos-container-file-reference/kv-cache-effect:
+  en: e8cb92c86a671b30
+  zh: 416233faa54c4f62
+/deepseek-ai-dsh-client-ui-vos-container/known-limitations-and-deferred-work:
+  en: 6990d89ae2f41aeb
+  zh: ae93bbfea82266ca
+/deepseek-ai-dsh-client-ui-vos-container/known-limitations-and-deferred-work/dev-note:
+  en: ada09d2659b0333a
+  zh: e32056d7c0afa4c0

@@ -7,11 +7,11 @@ kind: "package-reference"
 
 [English](README.md) | 中文
 
-## Summary
+## 概述
 
 在 v-harness 部署里，每个 dsh 以自己的 Linux 账号运行，而 office、album、photocraft、image-studio、weknora 这些技能调用的能力 socket 都由网关持有。本包把这些 socket 搬进租户自己的进程，而不改动路径或线格式：网关把权威契约留在 root-only 状态目录，另写一份投递副本到 `DSH_HOME/capabilities.json`，插件只监听该副本点名的能力。每个请求再经 `/__vh/egress/*` 回到网关，由网关应用路由表并注入租户 VOS token。没有契约文件时插件不绑定任何东西。
 
-## Table of Contents
+## 目录
 
 - [Use this package](#use-this-package)
 - [Understand the implementation](#understand-the-implementation)
@@ -97,7 +97,7 @@ kind: "package-reference"
 
 <a id="dev-note"></a>
 
-### Dev Note
+### 开发备注
 
 <details>
 <summary>维护者工作说明——点击展开</summary>
@@ -105,3 +105,17 @@ kind: "package-reference"
 本包测试：`npx vitest run packages/host/vh-capabilities`。网关侧的契约与双轨用例在 `gateway/capability-contract.test.mjs`，用 `node --test gateway/*.test.mjs` 运行。
 
 </details>
+
+VOS 管理员可以在完全访问（VOS 操作）对话中，凭旧容器的完整 ID 确认停止该符合条件的容器。重启当前应用前请刷新清单以查看结果。
+
+进行 VOS 操作时，使用清单中的应用 ID 查询状态或执行重启。修复提案会等待确认并报告 `executed: false`。如果已有提案存在，HTTP 409 `confirmation-pending` 会在 `action`、`id` 与剩余 `expiresIn`（秒）中给出其内容。在对话中确认或取消。已过期或已消费的确认返回 409 `confirmation-unavailable`。向应用状态查询发送 Docker ID 会返回 400 `app-id-required`；请使用清单查看容器状态，或使用日志查看其输出。
+
+### 应用容器
+
+VOS 系统管理员打开一个对话，选择**应用容器**，并确认**启用应用容器管理**。随后 Agent 只会看到 VOS 应用栈的容器，以 VOS 平台标签与 `vos-app-*` 项目识别。数据库、模型与无关的宿主机容器保持隐藏，而卸载应用后遗留的栈容器仍会列出以便清理。Agent 可以读取近期日志，并按完整 ID 提议启动、停止、重启或删除容器。确认前请在对话中检查每个提议目标。删除要求容器已停止，并保留卷。选择**关闭应用容器管理**可提前结束访问。授权在 30 分钟后过期，每次调用都会对照管理员角色与 VOS 浏览器会话进行检查。见「设置 → API 文档」。
+
+在输入法中键入 `@`，打开 **VOS 容器**并选择一个容器即可在对话中引用它。引用会携带完整容器 ID，因此 Agent 可以针对该精确目标提议操作。该入口只对对话选择了**完全访问（VOS 操作）**的 VOS 系统管理员出现；否则该来源不会出现在菜单中。它只列出 VOS 应用栈容器。
+
+### 批量清理
+
+让 Agent 在一次提案中收集全部清理目标。确认窗口跟随 VOS 界面语言并列出每个目标。对整个批次只需选择一次**确认此操作**或**跳过**。结果会显示移除了哪些对象。VOS 操作接受处于 `created` 或 `exited` 状态的已识别退役容器。API 参考说明了批量限制与错误。

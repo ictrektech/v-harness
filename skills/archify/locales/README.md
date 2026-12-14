@@ -1,5 +1,7 @@
 # Bundled Viewer catalogs
 
+English | [中文](README.zh.md)
+
 `manifest.json` enrolls the catalogs that `meta.locale` selects automatically.
 The renderer reads only the files listed there, relative to this installed
 directory. It never scans this directory, the working directory, or anywhere

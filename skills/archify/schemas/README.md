@@ -1,5 +1,7 @@
 # Archify JSON IR Schemas
 
+English | [中文](README.zh.md)
+
 Each typed renderer consumes a JSON intermediate representation (IR) validated
 against one of the schemas in this folder before any layout work happens.
 

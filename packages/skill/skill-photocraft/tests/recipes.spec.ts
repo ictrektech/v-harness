@@ -92,8 +92,7 @@ const pixelDoc = (name: string): unknown =>
 
 /** The curves step, wherever the optional filters pushed it. */
 const curvesOf = (calls: Call[]): { points?: number[][]; red?: number[][]; blue?: number[][] } | undefined =>
-  calls.find(call => call.name === 'layer.newAdjustmentLayer.curves')?.args as
-    { points?: number[][]; red?: number[][]; blue?: number[][] } | undefined
+  calls.find(call => call.name === 'layer.newAdjustmentLayer.curves')?.args
 
 describe('film', () => {
   it('vignettes first, then stacks the adjustment layers', async () => {

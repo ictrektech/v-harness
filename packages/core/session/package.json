@@ -26,7 +26,7 @@
     "./package.json": "./package.json",
     "./surface": {
       "types": "./lib/types/surface.d.ts",
-      "default": "./lib/surface.js"
+      "default": "./lib/types/surface.js"
     }
   },
   "files": [

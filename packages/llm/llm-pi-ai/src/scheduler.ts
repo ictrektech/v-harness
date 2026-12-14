@@ -7,6 +7,7 @@ import { PiAiAdapter } from './adapter.ts'
 import { authContextFrom, credentialStoreFrom } from './auth.ts'
 import { resolveProfiles } from './config.ts'
 import type { PiAiModelProfile } from './config.ts'
+import type { PiAiModality } from './catalog.ts'
 
 const ROUTES = [
   ['v-scheduler', 'openai-completions', '/v1'],
@@ -14,6 +15,48 @@ const ROUTES = [
   ['v-scheduler-messages', 'anthropic-messages', ''],
   ['v-scheduler-completion', 'text-completions', '/text/v1'],
 ] as const
+
+/** The catalog fields one discoverable V-Scheduler model must supply. */
+interface SchedulerModelRow {
+  readonly id: string
+  readonly api: string
+  readonly input: PiAiModality[]
+  readonly name?: string
+  readonly reasoningEfforts?: Record<string, unknown>
+}
+
+/**
+ * One unvalidated JSON object, when the value is a non-array object.
+ * @param value - still unvalidated catalog field.
+ * @returns the same object as a plain record, or undefined.
+ */
+function plainRecord(value: unknown): Record<string, unknown> | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  return value as Record<string, unknown>
+}
+
+/**
+ * Narrow one element of the discovery catalog's `data` array.
+ * @param value - one catalog element, still unvalidated.
+ * @returns the usable descriptor, or undefined when the row is not one.
+ */
+function schedulerModelRow(value: unknown): SchedulerModelRow | undefined {
+  const row = plainRecord(value)
+  if (row === undefined) return undefined
+  const { id, api, input } = row
+  if (typeof id !== 'string' || typeof api !== 'string' || !Array.isArray(input)) return undefined
+  const items: unknown[] = input
+  const modalities = items.filter((item: unknown): item is PiAiModality => item === 'text' || item === 'image')
+  if (modalities.length !== items.length) return undefined
+  const efforts = plainRecord(row.reasoningEfforts)
+  return {
+    id,
+    api,
+    input: modalities,
+    ...typeof row.name === 'string' ? { name: row.name } : {},
+    ...efforts === undefined ? {} : { reasoningEfforts: efforts },
+  }
+}
 
 /**
  * Register managed discovery when the VOS gateway supplies an inference capability.
@@ -41,15 +84,16 @@ export function applyScheduler(ctx: Context): readonly string[] {
         throw new LlmError('Invalid V-Scheduler model catalog', 'DISCOVERY_FAILED')
       }
       const models = new Map<string, PiAiModelProfile[]>()
-      for (const row of payload.data) {
-        if (!row || typeof row !== 'object' || typeof row.id !== 'string' || typeof row.api !== 'string'
-          || !ROUTES.some(([, api]) => api === row.api) || !Array.isArray(row.input) || !row.input.every((item: unknown) => item === 'text' || item === 'image')) {
+      const catalog: unknown[] = payload.data
+      for (const value of catalog) {
+        const row = schedulerModelRow(value)
+        if (row === undefined || !ROUTES.some(([, api]) => api === row.api)) {
           throw new LlmError('Invalid V-Scheduler model descriptor', 'DISCOVERY_FAILED')
         }
         const group = models.get(row.api) ?? []
         const efforts = row.reasoningEfforts
-        const model: PiAiModelProfile = { id: row.id, name: typeof row.name === 'string' ? row.name : row.id, input: row.input }
-        if (row.api === 'openai-completions' && efforts && typeof efforts === 'object'
+        const model: PiAiModelProfile = { id: row.id, name: row.name ?? row.id, input: [...row.input] }
+        if (row.api === 'openai-completions' && efforts !== undefined
           && efforts.off === 'none' && efforts.low === 'low' && efforts.high === 'high' && efforts.max === 'max') {
           model.reasoningEfforts = { off: 'none', low: 'low', high: 'high', max: 'max' }
           model.compat = { supportsDeveloperRole: false, supportsReasoningEffort: true, thinkingFormat: 'openai' }
@@ -82,7 +126,7 @@ export function applyScheduler(ctx: Context): readonly string[] {
   }
   const adapter = new SchedulerAdapter({
     profiles: () => profiles,
-    resolveApiKey: async () => key,
+    resolveApiKey: () => Promise.resolve(key),
     defaultReasoning: model => model.thinkingLevelMap?.high === 'high' ? 'high' : undefined,
     auth: { credentials: credentialStoreFrom(ctx), authContext: authContextFrom(ctx) },
     resolveAttachments: () => ctx.get('attachments'),

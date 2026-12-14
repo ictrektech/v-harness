@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write skills/archify/renderers/timeline/README.md
+/event-timeline-renderer:
+  en: e2d4621001270918
+  zh: cae0997d9cbeb837
+/event-timeline-renderer/input:
+  en: 549fd75171405cfe
+  zh: 958a86adf20bf026
+/event-timeline-renderer/axis:
+  en: 6c9bf5195f0f46d5
+  zh: 80e21b767a0d77b0
+/event-timeline-renderer/cards:
+  en: ca03dc8bd7c4ae57
+  zh: ce1abcfd6ee9678a
+/event-timeline-renderer/tested-size:
+  en: 0a0d6ccd18b76a09
+  zh: fde999ef2d5d7bd6

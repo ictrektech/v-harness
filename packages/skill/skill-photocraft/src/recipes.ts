@@ -389,12 +389,12 @@ const CUTOUT: Recipe = {
     // an all-white mask makes every pixel opaque), so the polyline itself is the
     // edge. An engine without path commands keeps the old behaviour instead of
     // failing the whole cutout.
-    const loop = painted[0]
+    const loop: Painted | undefined = painted[0]
     const closed = loop !== undefined && isClosedLoop(loop.points, size)
     let traced = false
     let pathUnsupported = false
-    if (closed && loop !== undefined) {
-      const knots = loop.points.map(point => [Math.round(Number(point[0])), Math.round(Number(point[1]))])
+    if (closed) {
+      const knots = loop.points.map(point => [Math.round(point[0]), Math.round(point[1])])
       try {
         await step(client, steps, 'path.set', { path: { subpaths: [{ closed: true, knots }] } })
         const picked = await step(client, steps, 'path.toSelection', { feather: 1.5, antiAlias: true, mode: 'replace' })
@@ -756,7 +756,7 @@ const RETOUCH: Recipe = {
   async run(client, params) {
     const steps: StepResult[] = []
     const tool = typeof params.tool === 'string' ? params.tool : ''
-    const command = RETOUCH_TOOLS[tool as keyof typeof RETOUCH_TOOLS]
+    const command = (RETOUCH_TOOLS as Record<string, string | undefined>)[tool]
     if (command === undefined) {
       throw new Error(`photocraft: retouch 需要 tool——${Object.keys(RETOUCH_TOOLS).join(' | ')}`)
     }
@@ -832,6 +832,15 @@ const TRANSFORM_ACTIONS = {
   resize: 'image.imageSize',
 } as const
 
+/** The engine command for a crop/flip/trim/resize action; an unknown action refuses loud. */
+function transformCommand(action: string): string {
+  const command = (TRANSFORM_ACTIONS as Record<string, string | undefined>)[action]
+  if (command === undefined) {
+    throw new Error(`photocraft: transform 需要 action——rotate | ${Object.keys(TRANSFORM_ACTIONS).join(' | ')}`)
+  }
+  return command
+}
+
 /** The engine only rotates by quarter turns; an arbitrary angle refuses loud. */
 const ROTATE_ANGLES = { 90: 'edit.transform.rotate90Cw', 180: 'edit.transform.rotate180', 270: 'edit.transform.rotate90Ccw' } as const
 
@@ -851,29 +860,28 @@ const TRANSFORM: Recipe = {
   async run(client, params) {
     const steps: StepResult[] = []
     const action = typeof params.action === 'string' ? params.action : ''
-    const command = TRANSFORM_ACTIONS[action as keyof typeof TRANSFORM_ACTIONS]
-    if (command === undefined && action !== 'rotate') {
-      throw new Error(`photocraft: transform 需要 action——rotate | ${Object.keys(TRANSFORM_ACTIONS).join(' | ')}`)
-    }
     const size = await documentSize(client)
-    if (action === 'crop') {
-      const box = toPixels(
-        { x: Number(params.x ?? 0), y: Number(params.y ?? 0), w: Number(params.w ?? 1), h: Number(params.h ?? 1) },
-        size,
-      )
-      await step(client, steps, command, { x: box.x, y: box.y, width: box.width, height: box.height })
-    } else if (action === 'rotate') {
+    if (action === 'rotate') {
       const angle = Number(params.angle ?? 90)
-      const rotate = ROTATE_ANGLES[angle as keyof typeof ROTATE_ANGLES]
+      const rotate = (ROTATE_ANGLES as Record<number, string | undefined>)[angle]
       if (rotate === undefined) {
         throw new Error('photocraft: 旋转只支持 90 | 180 | 270（顺时针），其他角度请告诉用户引擎暂不支持')
       }
       await step(client, steps, rotate, {})
-    } else if (action === 'resize') {
-      const width = Math.max(1, Math.round(Number(params.width ?? size.width)))
-      await step(client, steps, command, { width, height: Math.max(1, Math.round(width * size.height / size.width)) })
     } else {
-      await step(client, steps, command, {})
+      const command = transformCommand(action)
+      if (action === 'crop') {
+        const box = toPixels(
+          { x: Number(params.x ?? 0), y: Number(params.y ?? 0), w: Number(params.w ?? 1), h: Number(params.h ?? 1) },
+          size,
+        )
+        await step(client, steps, command, { x: box.x, y: box.y, width: box.width, height: box.height })
+      } else if (action === 'resize') {
+        const width = Math.max(1, Math.round(Number(params.width ?? size.width)))
+        await step(client, steps, command, { width, height: Math.max(1, Math.round(width * size.height / size.width)) })
+      } else {
+        await step(client, steps, command, {})
+      }
     }
     return { steps, notes: ['几何操作直接作用于文档；edit.undo 可回退'] }
   },

@@ -270,7 +270,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-api-session-controller`
 
 - `inject`: `agentDefaultModel` · `agents` · `attachments` · `fileUploads` · `llm` · `remoteAccess` · `sessions` · `sessionProjections` · `sessionQuery` · `typert` · `typertGateway` · `workspaceRegistry`
-- `source`: [`packages/api/session-controller/src/index.ts:70`](../packages/api/session-controller/src/index.ts)
+- `source`: [`packages/api/session-controller/src/index.ts:74`](../packages/api/session-controller/src/index.ts)
 
 ```ts config-catalog
 /** Session Controller deployment policy. */
@@ -869,12 +869,15 @@ export interface Config extends ContactConfig {
   developerTools: Volatile<boolean>
 }
 
-/** Questionnaire destination shared by Host and Client. */
+/** Contact-form and sign-in settings exposed to Host and Client. */
 export interface ContactConfig {
   /** HTTPS questionnaire URL; override for a test form. */
   contactFormUrl: string
   /** Questionnaire source option; empty until Harness is supported by the form. */
   contactSource: string
+  /** Ceiling for the acknowledgement retry backoff. */
+  /** Hide the DeepSeek sign-in entry; deployments that authenticate elsewhere set it. */
+  hideSignIn: boolean
 }
 
 /** Persisted steps; a native top-up page leaves the durable step at credit. */
@@ -904,6 +907,8 @@ export type Config = ModelsConfig
 export interface ModelsConfig {
   /** Offer the browser API-key step automatically when no native shell owns credential onboarding. */
   credentialOnboarding: Volatile<boolean>
+  /** Use VOS model discovery while retaining personal providers. */
+  schedulerManaged: Volatile<boolean>
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-settings-models -->
@@ -2640,6 +2645,26 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-host-product-telemetry-otel -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-host-vh-capabilities -->
+<a id="deepseek-aidsh-host-vh-capabilities"></a>
+
+## `@deepseek-ai/dsh-host-vh-capabilities`
+
+- `source`: [`packages/host/vh-capabilities/src/index.ts:35`](../packages/host/vh-capabilities/src/index.ts)
+
+```ts config-catalog
+/** Where this deployment's dsh keeps its homes and sockets. */
+export interface Config {
+  /** dsh home holding the contract and sockets. @default process.env.DSH_HOME, then $HOME/.dsh */
+  readonly dshHome?: string
+  /** Gateway origin. @default http://127.0.0.1:$VH_GATEWAY_PORT */
+  readonly gatewayUrl?: string
+  /** Idle budget for one forwarded request, in milliseconds. @default 600000 */
+  readonly timeoutMs?: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-host-vh-capabilities -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-host-webserver -->
 <a id="deepseek-aidsh-host-webserver"></a>
 
@@ -3764,7 +3789,7 @@ export interface Config {
 
 - `inject`: `shell` · `approval` · `sessions` · `agents` · `sessionProjections`
 - `refs`: [`ApprovalPolicy`](subsystems/approval.zh.md) · [`SandboxMode`](subsystems/sandbox.zh.md) · `Volatile` (`@deepseek-ai/cordis`)
-- `source`: [`packages/interaction/permission-presets/src/index.ts:161`](../packages/interaction/permission-presets/src/index.ts)
+- `source`: [`packages/interaction/permission-presets/src/index.ts:163`](../packages/interaction/permission-presets/src/index.ts)
 
 ```ts config-catalog
 /** The {@link PermissionPresetService} config: preset table and composition default. */
@@ -3793,6 +3818,8 @@ export interface PresetSpec {
   name?: string
   /** One user-facing sentence on what the preset means; omitted when not configured. */
   description?: string
+  /** Exclude an explicit session opt-in from default selection and automatic inference. */
+  sessionOnly?: boolean
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-permission-presets -->
@@ -4223,6 +4250,14 @@ export interface Config {
    * Normal agent calls use their session's working directory instead.
    */
   workspaceRoot?: string
+  /**
+   * Absolute root of the calling account's own tree, for deployments that
+   * serve several accounts from one host. When set, confining providers hide
+   * every other account's tree instead of exposing it read-only, so two
+   * accounts never see the same home. Absent keeps the whole-host read-only
+   * view, which is only correct when the host belongs to one account.
+   */
+  tenantRoot?: string
   /**
    * Extra physical absolute directories that `workspace-write` may also write under
    * (default: none). The supervisor names them explicitly; there is no
@@ -4730,6 +4765,12 @@ export interface Config {
   watchFollowSymlinks?: boolean
   /** Bundled skill root; defaults to `$DSH_BUNDLED_SKILL_DIR` when default roots are included, otherwise mounts none. */
   bundledSkillDir?: string
+  /**
+   * Absolute JSON file listing skill names this provider omits, shaped
+   * `{ "exclude": ["name"] }`. Read once and — under `watch` — followed, so an
+   * operator turns a shipped skill off without restarting the process.
+   */
+  excludeFile?: string
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-skill-filesystem -->
@@ -4739,13 +4780,12 @@ export interface Config {
 
 ## `@deepseek-ai/dsh-skill-image-studio`
 
-- `inject`: `skills`
-- `source`: [`packages/skill/skill-image-studio/src/index.ts:20`](../packages/skill/skill-image-studio/src/index.ts)
+- `source`: [`packages/skill/skill-image-studio/src/index.ts:16`](../packages/skill/skill-image-studio/src/index.ts)
 
 ```ts config-catalog
 /** Image Studio skill resource location and service endpoint. */
 export interface Config {
-  /** Absolute assets directory containing skill folders and the CLI; defaults to packaged assets. */
+  /** Absolute `skills/` directory holding the image-studio folders and the CLI; defaults to the repository's `skills/`. */
   assetRoot?: string
   /** Standalone Node executable; defaults to the current executable outside Electron and SEA. */
   node?: string
@@ -4791,6 +4831,31 @@ export interface Config {
 export type PythonEnvironment = 'workspace-dependencies' | 'user'
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-skill-office -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-skill-photocraft -->
+<a id="deepseek-aidsh-skill-photocraft"></a>
+
+## `@deepseek-ai/dsh-skill-photocraft`
+
+- `source`: [`packages/skill/skill-photocraft/src/index.ts:14`](../packages/skill/skill-photocraft/src/index.ts)
+
+```ts config-catalog
+/** Where the capability endpoint lives and how big iteration previews are. */
+export interface Config {
+  /**
+   * `unix:/path/to/photocraft.sock` on a deployed tenant, or the VOS endpoint
+   * `http://<vos-host>:1182/app/com.ictrek.photocraft/storage` when running
+   * against a development VOS — the same port v-office is reached on, with the
+   * app's own prefix instead of a hand-mapped host port.
+   */
+  endpoint?: string
+  /** Long edge of the preview image handed to the model while iterating. */
+  previewSide?: number
+  /** Per-call deadline for the capability. */
+  requestTimeoutMs?: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-skill-photocraft -->
 
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-speech-to-text-deepseek -->
 <a id="deepseek-aidsh-speech-to-text-deepseek"></a>
@@ -6673,7 +6738,9 @@ export interface Config {
 | `@deepseek-ai/dsh-client-ui-im-connector` | `imConnector` | [`packages/experimental/client-ui-im-connector/src/index.ts`](../packages/experimental/client-ui-im-connector/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-input-trigger` | — | [`packages/client/ui-input-trigger/src/index.ts`](../packages/client/ui-input-trigger/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-jobs` | — | [`packages/client/ui-jobs/src/index.ts`](../packages/client/ui-jobs/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-knowledge` | — | [`packages/client/ui-knowledge/src/index.ts`](../packages/client/ui-knowledge/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-layout` | — | [`packages/client/ui-layout/src/index.ts`](../packages/client/ui-layout/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-mcphub` | — | [`packages/client/ui-mcphub/src/index.ts`](../packages/client/ui-mcphub/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-message-feedback` | — | [`packages/client/ui-message-feedback/src/index.ts`](../packages/client/ui-message-feedback/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-model-selection` | — | [`packages/client/ui-model-selection/src/index.ts`](../packages/client/ui-model-selection/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-open-in-app` | — | [`packages/client/ui-open-in-app/src/index.ts`](../packages/client/ui-open-in-app/src/index.ts) |
@@ -6689,6 +6756,7 @@ export interface Config {
 | `@deepseek-ai/dsh-client-ui-responsive` | — | [`packages/client/ui-responsive/src/index.ts`](../packages/client/ui-responsive/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-schedule` | — | [`packages/client/ui-schedule/src/index.ts`](../packages/client/ui-schedule/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-secret-mask` | — | [`packages/client/ui-secret-mask/src/index.ts`](../packages/client/ui-secret-mask/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-services` | — | [`packages/client/ui-services/src/index.ts`](../packages/client/ui-services/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-session` | — | [`packages/client/ui-session/src/index.ts`](../packages/client/ui-session/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-session-panel` | — | [`packages/client/ui-session-panel/src/index.ts`](../packages/client/ui-session-panel/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-session-status` | `remoteAccess` · `sessions` · `sessionPersistence` · `typert` | [`packages/client/ui-session-status/src/index.ts`](../packages/client/ui-session-status/src/index.ts) |
@@ -6711,7 +6779,10 @@ export interface Config {
 | `@deepseek-ai/dsh-client-ui-slots` | — | [`packages/client/ui-slots/src/index.js`](../packages/client/ui-slots/src/index.js) |
 | `@deepseek-ai/dsh-client-ui-subagent` | — | [`packages/client/ui-subagent/src/index.ts`](../packages/client/ui-subagent/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-tool` | — | [`packages/client/ui-tool/src/index.ts`](../packages/client/ui-tool/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-tool-cards` | — | [`packages/client/ui-tool-cards/src/index.ts`](../packages/client/ui-tool-cards/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-user-questions` | — | [`packages/client/ui-user-questions/src/index.ts`](../packages/client/ui-user-questions/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-voffice` | — | [`packages/client/ui-voffice/src/index.ts`](../packages/client/ui-voffice/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-vos-container` | — | [`packages/client/ui-vos-container/src/index.ts`](../packages/client/ui-vos-container/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-workflow-run` | — | [`packages/client/ui-workflow-run/src/index.ts`](../packages/client/ui-workflow-run/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-workspace` | — | [`packages/client/ui-workspace/src/index.ts`](../packages/client/ui-workspace/src/index.ts) |
 | `@deepseek-ai/dsh-command-compact` | `commands` · `compaction` | [`packages/compaction/command-compact/src/index.ts`](../packages/compaction/command-compact/src/index.ts) |

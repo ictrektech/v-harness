@@ -11,7 +11,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 import { SERVICES_ID, servicesDefinition } from './definition.tsx'
-import { en, zh } from './locales.ts'
+import { de, en, es, fr, ja, pt, ru, zh } from './locales.ts'
 import { createServicesStore } from './store.ts'
 import { ServicesBody } from './ServicesBody.tsx'
 import { ServicesTitle } from './ServicesTitle.tsx'
@@ -58,7 +58,7 @@ export function apply(ctx: ClientContext): void {
     }), 'ui-services: shortcut')
   })
   ctx.effect(() => ctx.sidebarRightTabs.register(servicesDefinition(t)), 'ui-services: services type')
-  ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-services: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-services: dictionaries')
 
   const store = createServicesStore()
   ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register(

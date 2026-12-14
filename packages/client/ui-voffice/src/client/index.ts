@@ -15,7 +15,7 @@ import type { InputTriggerServiceContract } from '@deepseek-ai/dsh-client-ui-inp
 // Type-only: pulls the Context merges these registrations land in.
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import { en, NS, zh } from './locales.ts'
+import { de, en, es, fr, ja, NS, pt, ru, zh } from './locales.ts'
 import { documentRule } from './markers.ts'
 import { vofficeSource } from './source.ts'
 import { VofficeDocumentChip } from './VofficeDocumentChip.tsx'
@@ -28,7 +28,7 @@ export const inject = ['inputTriggers', 'locale', 'slots', 'uiConversation']
  * @param ctx - client root context.
  */
 export function apply(ctx: ClientContext): void {
-  ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-voffice: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-voffice: dictionaries')
   const t = ctx.locale.bind(NS)
 
   ctx.uiConversation.userText.register(documentRule)

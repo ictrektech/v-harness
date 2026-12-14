@@ -59,7 +59,8 @@ function composer(initial: SpeechCatalog, options: { signIn?: boolean; navigable
   const capture = Object.assign(new Recording(() => {}), { start: vi.fn<Recording['start']>(async () => {}), stop: vi.fn(async () => new Uint8Array(48)),
     amplitude: () => 0, dispose: vi.fn(async () => {}) })
   const inputActions = { notify: vi.fn(), insertQuote: () => false, captureInsertion: vi.fn(() => ({ start: 0, end: 0, draftRev: 1 })),
-    insertText: vi.fn(() => true), setDraft: vi.fn(), persistDraft: vi.fn(), addAttachments: vi.fn(() => true), removeAttachment: vi.fn(),
+    insertText: vi.fn(() => true), insertRegionTokens: vi.fn(() => true), setDraft: vi.fn(), persistDraft: vi.fn(),
+    addAttachments: vi.fn(() => true), removeAttachment: vi.fn(),
     pruneAttachments: vi.fn(), submit: vi.fn() }
   const readiness = createSnapshotStore<SpeechReadiness>({ connected: true, error: null, catalog: initial })
   const settle = Promise.withResolvers<RemoteResult<Transcript>>()

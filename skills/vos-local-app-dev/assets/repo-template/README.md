@@ -1,42 +1,44 @@
-# 本地 VOS 应用模板
+# Local VOS app template
 
-这个仓库用 Gitea Actions 在本地构建镜像，并打包成 VOS 离线安装包。不推送远端镜像，不写飞书，不发布应用商店。
+English | [中文](README.zh.md)
 
-## 目录
+This repository builds its image locally with Gitea Actions and packages it as a VOS offline installer. It does not push a remote image, write to Feishu, or publish to the app store.
 
-- `Dockerfile`：应用镜像的构建入口。
-- `index.html`：示例静态页，按需替换。
-- `ictrek.app/src/manifest.yml`：应用 id、profile、assets 声明。
-- `ictrek.app/src/docker-compose.yml`：按 profile 定义服务。
-- `ictrek.app/src/configs.yml`：安装时收集的配置项。
-- `ictrek.app/src/routers.yml`：VOS 前端入口。
-- `ictrek.app/scripts/package-local.sh`：构建并打包。
-- `.gitea/workflows/local-build.yml`：推送后自动构建。
+## Layout
 
-## 开始
+- `Dockerfile`: build entry for the app image.
+- `index.html`: sample static page; replace as needed.
+- `ictrek.app/src/manifest.yml`: app id, profile, and assets declaration.
+- `ictrek.app/src/docker-compose.yml`: services defined per profile.
+- `ictrek.app/src/configs.yml`: configuration collected at install time.
+- `ictrek.app/src/routers.yml`: VOS frontend entry.
+- `ictrek.app/scripts/package-local.sh`: build and package.
+- `.gitea/workflows/local-build.yml`: automatic build on push.
 
-1. 把 `com.example.myapp` 替换成你的应用 id。
-2. 替换 `myapp` 为你的应用名。
-3. 在 `ictrek.app/src/` 放入 256×256 RGBA 的 `icon.png`。
-4. 按需修改 `Dockerfile`。
-5. 提交并推送。
+## Getting started
 
-## 构建
+1. Replace `com.example.myapp` with your app id.
+2. Replace `myapp` with your app name.
+3. Put a 256×256 RGBA `icon.png` in `ictrek.app/src/`.
+4. Edit `Dockerfile` as needed.
+5. Commit and push.
 
-本地直接构建：
+## Build
+
+Build locally:
 
 ```bash
 bash ictrek.app/scripts/package-local.sh
 ```
 
-产物是 `dist/<name>-<version>-<arch>.tar`（外层归档，含 `app.tar.gz` 与 `assets/<arch>/` 下的镜像）。
+The output is `dist/<name>-<version>-<arch>.tar` (an outer archive containing `app.tar.gz` and images under `assets/<arch>/`).
 
-## 安装
+## Install
 
-把外层归档 `dist/<name>-<version>-<arch>.tar` 交给本地安装命令；`dist/app.tar.gz` 是内层包，安装会拒绝。安装入口见 v-harness 的 `vos-local-app-dev` skill。
+Pass the outer archive `dist/<name>-<version>-<arch>.tar` to the local install command; `dist/app.tar.gz` is the inner package and the installer rejects it. See the `vos-local-app-dev` skill in v-harness for the install entry.
 
-## 注意
+## Notes
 
-- `docker-compose.yml` 的 `image` 标签必须和 `manifest.yml` 的 assets 归档标签一致。
-- 本地镜像使用 `local/<app>` 前缀，避免和远端仓库冲突。
-- 卸载或升级时保留 `${VOS_APP_STORAGE_PATH}` 下的数据。
+- The `image` tag in `docker-compose.yml` must match the assets archive tag in `manifest.yml`.
+- Local images use the `local/<app>` prefix to avoid colliding with remote repositories.
+- Keep data under `${VOS_APP_STORAGE_PATH}` across uninstall or upgrade.

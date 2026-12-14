@@ -1317,6 +1317,18 @@ export const ja = {
   'terminal.expandRest': '… 残り{n}行',
   'terminal.sendInput': '(入力を送信)',
   'terminal.session': 'ターミナル {sessionId}',
+  'image.region.open': '範囲選択',
+  'image.region.tip': '画像の上でドラッグして位置を指定します。複数可。画像をもう 1 枚添付すると背景や素材として使えます',
+  'image.region.title': '編集する範囲を選択',
+  'image.region.hint': '画像の上でドラッグして範囲を指定します。いくつでも',
+  'image.region.clear': 'クリア',
+  'image.region.done': 'この範囲で確定',
+  'image.region.close': '範囲選択を閉じる',
+  'image.region.boxMode': '矩形',
+  'image.region.brushMode': 'ブラシ',
+  'image.region.brushHint': '目的の場所をなぞってください。複数回塗れます',
+  'image.brush.chip': 'ストローク · {count} 点',
+  'image.region.chip': '範囲',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -1742,6 +1754,18 @@ export const es = {
   'detail.schedule.active': 'Habilitado',
   'detail.schedule.paused': 'Pausada',
   'detail.schedule.ended': 'Finalizada',
+  'image.region.open': 'Seleccionar área',
+  'image.region.tip': 'Arrastra uno o más rectángulos para señalar algo; adjunta otra imagen para usarla como fondo',
+  'image.region.title': 'Selecciona el área a editar',
+  'image.region.hint': 'Dibuja rectángulos sobre la imagen, tantos como necesites',
+  'image.region.clear': 'Limpiar',
+  'image.region.done': 'Usar estos rectángulos',
+  'image.region.close': 'Ocultar el selector de áreas',
+  'image.region.boxMode': 'Rectángulo',
+  'image.region.brushMode': 'Pincel',
+  'image.region.brushHint': 'Mantén y pinta sobre la zona; se permiten varias pasadas',
+  'image.brush.chip': 'Trazo · {count} pts',
+  'image.region.chip': 'Área',
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
@@ -2167,6 +2191,18 @@ export const fr = {
   'detail.schedule.active': 'Activé',
   'detail.schedule.paused': 'Suspendue',
   'detail.schedule.ended': 'Terminée',
+  'image.region.open': 'Sélectionner une zone',
+  'image.region.tip': 'Tracez un ou plusieurs rectangles pour désigner un endroit ; joignez une autre image pour servir de fond',
+  'image.region.title': 'Sélectionnez la zone à modifier',
+  'image.region.hint': 'Tracez des rectangles sur l\'image, autant que nécessaire',
+  'image.region.clear': 'Effacer',
+  'image.region.done': 'Utiliser ces rectangles',
+  'image.region.close': 'Masquer le sélecteur de zones',
+  'image.region.boxMode': 'Rectangle',
+  'image.region.brushMode': 'Pinceau',
+  'image.region.brushHint': 'Maintenez et peignez la zone ; plusieurs passages autorisés',
+  'image.brush.chip': 'Trait · {count} pts',
+  'image.region.chip': 'Zone',
 } satisfies Record<keyof typeof en, string>
 
 /** German dictionary, checked against the English keys. */
@@ -2592,6 +2628,18 @@ export const de = {
   'detail.schedule.active': 'Aktiviert',
   'detail.schedule.paused': 'Pausiert',
   'detail.schedule.ended': 'Beendet',
+  'image.region.open': 'Bereich wählen',
+  'image.region.tip': 'Ziehe ein oder mehrere Rechtecke, um etwas zu markieren; hänge ein weiteres Bild an, um es als Hintergrund zu nutzen',
+  'image.region.title': 'Den zu bearbeitenden Bereich auswählen',
+  'image.region.hint': 'Ziehe Rechtecke über das Bild, so viele wie nötig',
+  'image.region.clear': 'Löschen',
+  'image.region.done': 'Diese Rechtecke übernehmen',
+  'image.region.close': 'Bereichsauswahl ausblenden',
+  'image.region.boxMode': 'Rechteck',
+  'image.region.brushMode': 'Pinsel',
+  'image.region.brushHint': 'Halten und über die Stelle malen; mehrere Striche erlaubt',
+  'image.brush.chip': 'Strich · {count} Pkt',
+  'image.region.chip': 'Bereich',
 } satisfies Record<keyof typeof en, string>
 
 /** Russian dictionary, checked against the English keys. */
@@ -3017,6 +3065,18 @@ export const ru = {
   'detail.schedule.active': 'Включено',
   'detail.schedule.paused': 'Приостановлена',
   'detail.schedule.ended': 'Завершена',
+  'image.region.open': 'Выбрать область',
+  'image.region.tip': 'Обведите одно или несколько мест; прикрепите ещё одно изображение, чтобы использовать его как фон',
+  'image.region.title': 'Выберите область для правки',
+  'image.region.hint': 'Обведите области на изображении — сколько нужно',
+  'image.region.clear': 'Очистить',
+  'image.region.done': 'Использовать эти рамки',
+  'image.region.close': 'Скрыть выбор областей',
+  'image.region.boxMode': 'Рамка',
+  'image.region.brushMode': 'Кисть',
+  'image.region.brushHint': 'Удерживайте и закрасьте место; можно несколько мазков',
+  'image.brush.chip': 'Мазок · {count} точ.',
+  'image.region.chip': 'Область',
 } satisfies Record<keyof typeof en, string>
 
 /** Portuguese dictionary, checked against the English keys. */
@@ -3442,4 +3502,16 @@ export const pt = {
   'detail.schedule.active': 'Habilitado',
   'detail.schedule.paused': 'Pausada',
   'detail.schedule.ended': 'Concluída',
+  'image.region.open': 'Selecionar área',
+  'image.region.tip': 'Arraste um ou mais retângulos para indicar algo; anexe outra imagem para usar como fundo',
+  'image.region.title': 'Selecione a área a editar',
+  'image.region.hint': 'Desenhe retângulos sobre a imagem, quantos precisar',
+  'image.region.clear': 'Limpar',
+  'image.region.done': 'Usar estes retângulos',
+  'image.region.close': 'Ocultar o seletor de áreas',
+  'image.region.boxMode': 'Retângulo',
+  'image.region.brushMode': 'Pincel',
+  'image.region.brushHint': 'Segure e pinte o local; várias passadas são permitidas',
+  'image.brush.chip': 'Traço · {count} pts',
+  'image.region.chip': 'Área',
 } satisfies Record<keyof typeof en, string>

@@ -64,6 +64,28 @@ describe('concrete terminology policy', () => {
     )).toEqual([{ file: '.agents/notes/implemented/process/current.md', line: 1 }])
   })
 
+  it('excludes bundled third-party skill snapshots only', () => {
+    expect(findConcreteTermViolations('skills/archify/bin/archify.mjs', blockedTerm)).toEqual([])
+    expect(findConcreteTermViolations('skills/ppt-design-skill/references/workflow.md', blockedTerm)).toEqual([])
+    expect(findConcreteTermViolations('skills/other/SKILL.md', blockedTerm))
+      .toEqual([{ file: 'skills/other/SKILL.md', line: 1 }])
+    expect(findConcreteTermViolations('packages/skills-archify/SKILL.md', blockedTerm))
+      .toEqual([{ file: 'packages/skills-archify/SKILL.md', line: 1 }])
+  })
+
+  it('exempts only Docker Buildx flag lines in image build scripts', () => {
+    expect(findConcreteTermViolations(
+      'build_image.sh',
+      `docker buildx build --load --${blockedTerm}=false --sbom=false "$@"`,
+    )).toEqual([])
+    expect(findConcreteTermViolations(
+      'build_local_image.sh',
+      `docker buildx build --load --${blockedTerm}=false --sbom=false\nAuthored ${blockedTerm}.`,
+    )).toEqual([{ file: 'build_local_image.sh', line: 2 }])
+    expect(findConcreteTermViolations('scripts/build.sh', blockedTerm))
+      .toEqual([{ file: 'scripts/build.sh', line: 1 }])
+  })
+
   it('preserves historical identifiers only in alpha and RC release schema snapshots', () => {
     for (const channel of ['alpha', 'rc']) {
       expect(findConcreteTermViolations(

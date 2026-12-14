@@ -23,3 +23,57 @@ export const en = {
   'image.studioSeed': 'seed {seed}',
   'image.studioHint': 'Saved to the workspace — open it for the full size; the seed reproduces this exact image',
 } satisfies Record<string, string>
+
+/** Japanese dictionary. */
+export const ja = {
+  'card.running': '処理中',
+  'card.unavailable': 'この結果のインタラクティブカードは利用できません',
+  'image.studioTitle': '生成結果',
+  'image.studioSeed': 'シード {seed}',
+  'image.studioHint': '画像はワークスペースに保存済み。開くと拡大表示されます。同じシードで同じ画像を再現できます',
+} satisfies Record<ToolCardsKey, string>
+
+/** Spanish dictionary. */
+export const es = {
+  'card.running': 'Procesando',
+  'card.unavailable': 'La tarjeta interactiva de este resultado no está disponible',
+  'image.studioTitle': 'Generado',
+  'image.studioSeed': 'semilla {seed}',
+  'image.studioHint': 'Guardada en el espacio de trabajo: ábrela para verla en grande; la semilla reproduce exactamente esta imagen',
+} satisfies Record<ToolCardsKey, string>
+
+/** French dictionary. */
+export const fr = {
+  'card.running': 'En cours',
+  'card.unavailable': "La carte interactive de ce résultat n'est pas disponible",
+  'image.studioTitle': 'Généré',
+  'image.studioSeed': 'graine {seed}',
+  'image.studioHint': "Enregistrée dans l'espace de travail — ouvrez-la en grand ; la graine reproduit exactement cette image",
+} satisfies Record<ToolCardsKey, string>
+
+/** German dictionary. */
+export const de = {
+  'card.running': 'In Bearbeitung',
+  'card.unavailable': 'Die interaktive Karte für dieses Ergebnis ist nicht verfügbar',
+  'image.studioTitle': 'Generiert',
+  'image.studioSeed': 'Seed {seed}',
+  'image.studioHint': 'Im Arbeitsbereich gespeichert — für die volle Größe öffnen; der Seed reproduziert genau dieses Bild',
+} satisfies Record<ToolCardsKey, string>
+
+/** Russian dictionary. */
+export const ru = {
+  'card.running': 'Обработка',
+  'card.unavailable': 'Интерактивная карточка для этого результата недоступна',
+  'image.studioTitle': 'Результат',
+  'image.studioSeed': 'seed {seed}',
+  'image.studioHint': 'Сохранено в рабочей области — откройте для полного размера; seed воспроизводит именно это изображение',
+} satisfies Record<ToolCardsKey, string>
+
+/** Portuguese dictionary. */
+export const pt = {
+  'card.running': 'Processando',
+  'card.unavailable': 'O cartão interativo deste resultado não está disponível',
+  'image.studioTitle': 'Gerado',
+  'image.studioSeed': 'semente {seed}',
+  'image.studioHint': 'Salva no espaço de trabalho — abra para o tamanho completo; a semente reproduz exatamente esta imagem',
+} satisfies Record<ToolCardsKey, string>

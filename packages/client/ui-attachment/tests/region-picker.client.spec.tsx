@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { createDocumentPortal } from '@deepseek-ai/dsh-client-ui-renderer/src/client/document-portal.tsx'
 import type { ComposerImageAttachment, ComposerAttachmentsProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { ComposerAttachments } from '../src/client/ComposerAttachments.tsx'
 import { clampRegion, clampStroke, formatRegionToken, formatStrokeToken, regionSummary } from '../src/client/region-format.ts'
@@ -16,7 +17,7 @@ beforeEach(() => {
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
     x: 0, y: 0, top: 0, left: 0, right: 800, bottom: 400, width: 800, height: 400,
     toJSON: () => ({}),
-  } as DOMRect)
+  })
 })
 
 afterEach(() => {
@@ -53,8 +54,8 @@ const messages: Record<string, string> = {
 }
 
 const t = ((key: string, params?: Readonly<Record<string, unknown>>): string => {
-  if (key === 'image.remove') return `移除图片 ${String(params?.name ?? '')}`
-  if (key === 'image.brush.chip') return `笔迹 · ${String(params?.count ?? 0)} 点`
+  if (key === 'image.remove') return `移除图片 ${typeof params?.name === 'string' ? params.name : ''}`
+  if (key === 'image.brush.chip') return `笔迹 · ${typeof params?.count === 'number' ? params.count : 0} 点`
   return messages[key] ?? key
 }) as unknown as ComposerAttachmentsProps['t']
 
@@ -64,6 +65,8 @@ const photo = (id: string): ComposerImageAttachment => ({
   file: { name: `${id}.png`, size: 1024, type: 'image/png' },
   previewUrl: `blob:${id}`,
 } as ComposerImageAttachment)
+
+const Portal = createDocumentPortal(document)
 
 function props(overrides: Partial<ComposerAttachmentsProps> = {}): React.ComponentProps<typeof ComposerAttachments> {
   return {
@@ -76,19 +79,23 @@ function props(overrides: Partial<ComposerAttachmentsProps> = {}): React.Compone
     readFileDrag: () => undefined,
     uploadFailureText: () => '',
     t,
+    useDocumentPortal: () => Portal,
     ...overrides,
-  } as React.ComponentProps<typeof ComposerAttachments>
+  }
 }
 
 describe('region measurement', () => {
-  it('opens on a freshly attached image without a click', () => {
+  it('opens only through the thumbnail badge: attaching never covers the conversation', () => {
     render(<ComposerAttachments {...props({ onInsertRegion: () => true })} />)
+    expect(screen.queryByText('框选要处理的位置')).toBeNull()
+    fireEvent.click(screen.getByLabelText('框选'))
     expect(screen.getByText('框选要处理的位置')).toBeTruthy()
   })
 
   it('writes the measured box into the draft and leaves sending to the user', async () => {
     const onInsertRegion = vi.fn((token: string) => { void token; return true })
     render(<ComposerAttachments {...props({ onInsertRegion })} />)
+    fireEvent.click(screen.getByLabelText('框选'))
 
     const stage = document.querySelector('[data-region-stage]')
     expect(stage).toBeTruthy()
@@ -107,6 +114,10 @@ describe('region measurement', () => {
     const onInsertRegion = vi.fn((token: string) => { void token; return true })
     render(<ComposerAttachments {...props({ attachments: [photo('a1'), photo('a2')], onInsertRegion })} />)
 
+    // Each thumbnail's badge is labelled with the region action; the first one
+    // belongs to the subject, which takes the red box.
+    const openers = screen.getAllByLabelText('框选')
+    fireEvent.click(openers[0] as Element)
     const first = document.querySelector('[data-region-stage]') as Element
     fireEvent.pointerDown(first, { clientX: 80, clientY: 120 })
     fireEvent.pointerMove(window, { clientX: 400, clientY: 200 })
@@ -115,10 +126,10 @@ describe('region measurement', () => {
 
     // The material is measured by its own button, and its tag carries the role
     // that pairs it with the red box of the same number.
-    // Each thumbnail's badge is labelled with the region action; the second one
-    // belongs to the material, which is the only picture that can take a green box.
-    const openers = screen.getAllByLabelText('框选')
-    fireEvent.click(openers[1] as Element)
+    // The second badge belongs to the material, which is the only picture that
+    // can take a green box.
+    const reopened = screen.getAllByLabelText('框选')
+    fireEvent.click(reopened[1] as Element)
     const second = document.querySelector('[data-region-stage]') as Element
     fireEvent.pointerDown(second, { clientX: 400, clientY: 200 })
     fireEvent.pointerMove(window, { clientX: 560, clientY: 280 })
@@ -133,6 +144,7 @@ describe('region measurement', () => {
   it('does not remember a box the draft refused', async () => {
     const onInsertRegion = vi.fn((token: string) => { void token; return false })
     render(<ComposerAttachments {...props({ onInsertRegion })} />)
+    fireEvent.click(screen.getByLabelText('框选'))
     const stage = document.querySelector('[data-region-stage]') as Element
     fireEvent.pointerDown(stage, { clientX: 80, clientY: 120 })
     fireEvent.pointerMove(window, { clientX: 400, clientY: 200 })
@@ -189,6 +201,7 @@ describe('brush strokes', () => {
   it('paints on the subject and sends the stroke with the message', async () => {
     const onInsertRegion = vi.fn((token: string) => { void token; return true })
     render(<ComposerAttachments {...props({ onInsertRegion })} />)
+    fireEvent.click(screen.getByLabelText('框选'))
     fireEvent.click(screen.getByText('画笔'))
     const stage = document.querySelector('[data-region-stage]') as Element
     fireEvent.pointerDown(stage, { clientX: 240, clientY: 200 })

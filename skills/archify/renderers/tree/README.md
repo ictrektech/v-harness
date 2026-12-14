@@ -1,5 +1,7 @@
 # Hierarchy and Tree Renderer
 
+English | [中文](README.zh.md)
+
 Render `diagram_type: "tree"` JSON files into the standard Archify HTML template.
 
 ```bash

@@ -299,6 +299,7 @@ describe('ImageGallery', () => {
     locale.setLocale('en')
     runtime.ctx.provide('locale', locale)
     runtime.slots.installLocale(locale)
+    runtime.ctx.provide('uiConversation', { userText: { register: () => () => {} } } as never)
     runtime.ctx.provide('fileDrag', { actions: fileDrag, read: () => undefined })
     runtime.ctx.provide('contextMenus', { open: vi.fn() } as never)
     runtime.slots.provideRoot({ props: {

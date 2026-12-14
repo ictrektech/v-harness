@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/client/ui-voffice/README.md
+/:
+  en: f002d484e2b04ee6
+  zh: 96cfd9d1defeeb14
+/deepseek-ai-dsh-client-ui-voffice:
+  en: ae65c9f785d8ef8a
+  zh: bc610bb3de79a53b
+/deepseek-ai-dsh-client-ui-voffice/summary:
+  en: 4b2797523f3e0269
+  zh: 77747abc6eca859a
+/deepseek-ai-dsh-client-ui-voffice/table-of-contents:
+  en: 76368b6b1da79c80
+  zh: ddafa933c150c4d1
+/deepseek-ai-dsh-client-ui-voffice/use-this-package:
+  en: 3b835ec1fe6bb02c
+  zh: 57a0e00212310816
+/deepseek-ai-dsh-client-ui-voffice/understand-the-implementation:
+  en: 43ab13f1701f1773
+  zh: 8a49513a384c856a
+/deepseek-ai-dsh-client-ui-voffice/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-client-ui-voffice/model-experience/v-office-document-reference:
+  en: 960ffb0e87480f34
+  zh: f9808e3edfafbd2f
+/deepseek-ai-dsh-client-ui-voffice/model-experience/v-office-document-reference/what-the-model-sees:
+  en: 5b9dd85273526f1e
+  zh: 57b5fb538d6ba4c2
+/deepseek-ai-dsh-client-ui-voffice/model-experience/v-office-document-reference/token-effect:
+  en: 6e7ee9af870088c6
+  zh: ba4fa657dca20600
+/deepseek-ai-dsh-client-ui-voffice/model-experience/v-office-document-reference/kv-cache-effect:
+  en: e8cb92c86a671b30
+  zh: 416233faa54c4f62
+/deepseek-ai-dsh-client-ui-voffice/known-limitations-and-deferred-work:
+  en: f00949e923b8a0a6
+  zh: 20b8cb20e0d7dfbf
+/deepseek-ai-dsh-client-ui-voffice/known-limitations-and-deferred-work/dev-note:
+  en: fe991fd463c8d8c3
+  zh: 3307e4cc1173db2c

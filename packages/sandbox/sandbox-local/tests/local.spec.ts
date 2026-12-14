@@ -25,8 +25,6 @@ import { landlockProfileArgs, seatbeltProfileArgs } from '../src/profiles.ts'
 
 const RO: SandboxPolicy = { mode: 'read-only', workspaceRoot: '/ws' }
 const WW: SandboxPolicy = { mode: 'workspace-write', workspaceRoot: '/ws' }
-const TENANT_RO: SandboxPolicy = { mode: 'read-only', workspaceRoot: '/home/alice/ws', tenantRoot: '/home/alice' }
-const TENANT_WW: SandboxPolicy = { mode: 'workspace-write', workspaceRoot: '/home/alice/ws', tenantRoot: '/home/alice' }
 
 /** Every temp dir created by this file (fake launchers and runner entries), removed after each test. */
 const tempDirs: string[] = []

@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write skills/archify/renderers/waterfall/README.md
+/execution-waterfall-renderer:
+  en: b72ac01dca982cd4
+  zh: e87503011951d705
+/execution-waterfall-renderer/input:
+  en: 53744cc9d7f52536
+  zh: 92f56a3143edb2ac
+/execution-waterfall-renderer/layout:
+  en: bf79dea50ad8e8ec
+  zh: 327afc1249fe150d
+/execution-waterfall-renderer/tested-size:
+  en: 36a257ed64db20fd
+  zh: af1baddc8f5b5df1

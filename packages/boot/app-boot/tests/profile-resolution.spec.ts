@@ -227,7 +227,7 @@ function lookupWinner(matrixCase: LookupCase): LookupLayer | 'interception' | 'm
 }
 
 describe('runtime resolution', { concurrent: false }, () => {
-  it.each([false, true])('keeps the VOS storage service identity with old plugin dependencies (enabled=%s)', async enabled => {
+  it.each([false, true])('keeps the VOS storage service identity with old plugin dependencies (enabled=%s)', async (enabled) => {
     const previous = process.env.VH_USE_INSTALL_STORAGE_DOMAIN
     if (enabled) process.env.VH_USE_INSTALL_STORAGE_DOMAIN = '1'
     else delete process.env.VH_USE_INSTALL_STORAGE_DOMAIN

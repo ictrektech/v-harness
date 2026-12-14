@@ -30,6 +30,7 @@ export type Scope =
   | { readonly kind: 'document'; readonly base: string; readonly name: string }
 
 /**
+ * Serialize a picked scope as the plain-text marker the model reads in the user message.
  * @param scope - the picked scope.
  * @returns its model-facing marker text.
  */
@@ -40,6 +41,7 @@ export function markerOf(scope: Scope): string {
 }
 
 /**
+ * The display label for a picked scope, shown on its chip and copied to the clipboard.
  * @param scope - the picked scope.
  * @returns the chip label: the library name, or the document inside it.
  */
@@ -57,6 +59,7 @@ export function encodeScope(scope: Scope): string {
 }
 
 /**
+ * Decode a trigger source's opaque ref back into a scope.
  * @param ref - an encoded scope, or any other source's ref.
  * @returns the scope, or undefined when this source did not produce it.
  */

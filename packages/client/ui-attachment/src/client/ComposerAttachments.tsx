@@ -127,7 +127,7 @@ function ComposerRailCard({
           />
         </span>
       )}
-      {markBadge !== undefined && attachment.kind === 'image' && (
+      {markBadge !== undefined && (
         <button
           type="button"
           className={marked ? `${css.regionBadge} ${css.regionBadgeOn}` : css.regionBadge}

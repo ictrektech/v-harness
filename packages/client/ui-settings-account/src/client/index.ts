@@ -20,10 +20,10 @@ import { authorizeUrlWithTheme } from './authorize-url.ts'
 import { BrowserLogin } from './browser-login.ts'
 import { AccountOnboarding } from './AccountOnboarding.tsx'
 import { AccountPlatformHost, type AccountPlatformHostInjected } from './AccountPlatformHost.tsx'
-import { ApiDocsSection, apiDocsEn, apiDocsZh, type ApiDocsKey } from './ApiDocsSection.tsx'
-import { VosOpsConfirmation, VosOpsSection, vosOpsEn, vosOpsZh, type VosOpsKey } from './VosOpsSection.tsx'
+import { ApiDocsSection, apiDocsEn, apiDocsZh, apiDocsJa, apiDocsEs, apiDocsFr, apiDocsDe, apiDocsRu, apiDocsPt, type ApiDocsKey } from './ApiDocsSection.tsx'
+import { VosOpsConfirmation, VosOpsSection, vosOpsEn, vosOpsZh, vosOpsJa, vosOpsEs, vosOpsFr, vosOpsDe, vosOpsRu, vosOpsPt, type VosOpsKey } from './VosOpsSection.tsx'
 import { SkillTogglesSection } from './SkillTogglesSection.tsx'
-import { skillTogglesEn, skillTogglesZh, type SkillTogglesKey } from './locales/skill-toggles.ts'
+import { skillTogglesEn, skillTogglesZh, skillTogglesJa, skillTogglesEs, skillTogglesFr, skillTogglesDe, skillTogglesRu, skillTogglesPt, type SkillTogglesKey } from './locales/skill-toggles.ts'
 import { AccountMenu } from './AccountMenu.tsx'
 import { AccountNotices } from './AccountNotices.tsx'
 import { createPlatformPages, type PlatformPages } from './platform-pages.ts'
@@ -69,13 +69,13 @@ export function apply(ctx: Context): void {
   const page = globalThis as Partial<Record<typeof CONTACT_CONFIG_GLOBAL, unknown>>
   const config = ContactConfig(page[CONTACT_CONFIG_GLOBAL] ?? {})
   if (config.hideSignIn) {
-    ctx.effect(() => ctx.locale.register('settings.vh-api', { en: apiDocsEn, zh: apiDocsZh }), 'VOS API documentation')
+    ctx.effect(() => ctx.locale.register('settings.vh-api', { en: apiDocsEn, zh: apiDocsZh, ja: apiDocsJa, es: apiDocsEs, fr: apiDocsFr, de: apiDocsDe, ru: apiDocsRu, pt: apiDocsPt }), 'VOS API documentation')
     const apiDocs = ctx.locale.bind('settings.vh-api')
     ctx.slots.inject('settings.section', () => ctx.slots.register({
       name: 'settings.section', id: 'vh-api', order: 90, label: () => apiDocs('title'),
       locale: 'settings.vh-api',
     }, ApiDocsSection))
-    ctx.effect(() => ctx.locale.register('settings.vh-ops', { en: vosOpsEn, zh: vosOpsZh }), 'VOS operations')
+    ctx.effect(() => ctx.locale.register('settings.vh-ops', { en: vosOpsEn, zh: vosOpsZh, ja: vosOpsJa, es: vosOpsEs, fr: vosOpsFr, de: vosOpsDe, ru: vosOpsRu, pt: vosOpsPt }), 'VOS operations')
     const vosOps = ctx.locale.bind('settings.vh-ops')
     ctx.slots.inject('settings.section', () => ctx.slots.register({
       name: 'settings.section', id: 'vh-ops', order: 91, label: () => vosOps('title'),
@@ -83,7 +83,7 @@ export function apply(ctx: Context): void {
     }, VosOpsSection))
     // The shipped-skill switches sit beside the operations panel: both are
     // deployment-owned surfaces the page reaches through the gateway.
-    ctx.effect(() => ctx.locale.register('settings.vh-skills', { en: skillTogglesEn, zh: skillTogglesZh }), 'VOS product skills')
+    ctx.effect(() => ctx.locale.register('settings.vh-skills', { en: skillTogglesEn, zh: skillTogglesZh, ja: skillTogglesJa, es: skillTogglesEs, fr: skillTogglesFr, de: skillTogglesDe, ru: skillTogglesRu, pt: skillTogglesPt }), 'VOS product skills')
     const skillToggles = ctx.locale.bind('settings.vh-skills')
     ctx.slots.inject('settings.section', () => ctx.slots.register({
       name: 'settings.section', id: 'vh-skills', order: 92, label: () => skillToggles('title'),

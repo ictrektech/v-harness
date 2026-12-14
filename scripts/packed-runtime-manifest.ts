@@ -52,9 +52,9 @@ function main(): void {
   if (values.out === undefined || installPrefix === undefined || values.from === undefined) {
     throw new Error('usage: packed-runtime-manifest.ts --out <dir> --install-prefix <path> --from <packed dir> [--from ...]')
   }
-  const dependencies = Object.assign(
+  const dependencies = values.from.reduce<Record<string, string>>(
+    (merged, directory) => Object.assign(merged, directoryDependencies(resolve(directory), installPrefix)),
     {},
-    ...values.from.map(directory => directoryDependencies(resolve(directory), installPrefix)),
   )
   const out = resolve(values.out)
   mkdirSync(out, { recursive: true })

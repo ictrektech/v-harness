@@ -106,7 +106,11 @@ const SESSION_INVALID_PATTERN = new RegExp(
   'i',
 )
 
-/** Whether this failure means the generation's session must be rebuilt. */
+/**
+ * Report whether a failure means this generation's MCP session must be rebuilt.
+ * @param error - rejected value or failure text to classify; Error messages and strings are checked for session-expiry wording.
+ * @returns `true` for code `-32001` or recognized session-expiry wording; `false` otherwise.
+ */
 export function isSessionInvalidError(error: unknown): boolean {
   if (typeof error === 'object' && error !== null && (error as { code?: unknown }).code === -32001) return true
   const message = error instanceof Error ? error.message : typeof error === 'string' ? error : ''

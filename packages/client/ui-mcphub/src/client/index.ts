@@ -26,7 +26,7 @@ import {
   saveMcphubSelection,
   type McphubFace,
 } from './face.ts'
-import { en, zh } from './locales.ts'
+import { de, en, es, fr, ja, pt, ru, zh } from './locales.ts'
 
 export type {
   McphubFace,
@@ -54,7 +54,7 @@ export const inject = ['slots', 'locale']
  */
 export function apply(ctx: ClientContext): void {
   const t = ctx.locale.bind(NS)
-  ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-mcphub: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-mcphub: dictionaries')
   const face: McphubFace = {
     load: signal => fetchMcphubServices(signal),
     loadTools: signal => fetchMcphubTools(signal),

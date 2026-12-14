@@ -73,6 +73,27 @@ type AskUserQuestionIntent =
   }
 ```
 
+```ts type-equiv
+/** Control a form presentation renders for one question. */
+interface AskUserQuestionInput {
+  /** Control kind; `text` when absent. `longtext` renders a multi-line box. */
+  kind?: 'text' | 'number' | 'longtext'
+  /**
+   * Value the form starts with. Submitting unchanged sends it back verbatim, so
+   * an asker that wants a model default shown rather than guessed puts it here.
+   */
+  default?: string
+  /** Lower bound for `number`; the UI clamps to it and the asker still validates. */
+  min?: number
+  /** Upper bound for `number`. */
+  max?: number
+  /** Step for `number`; browsers that ignore it still accept any value. */
+  step?: number
+  /** Empty-field hint. */
+  placeholder?: string
+}
+```
+
 ## 问题条目
 
 `AskUserQuestionItem` 是请求中的一个问题。调用方提供稳定的 `id`，它会随答案原样返回，使批量问题仍可路由。可选的 `detail` 携带辅助文本；提供方会将其随问题渲染，但不会放入可选选项标签。
@@ -92,6 +113,8 @@ interface AskUserQuestionItem {
   options?: AskUserQuestionOption[]
   /** Whether more than one option may be selected. Defaults to single-select. */
   multiSelect?: boolean
+  /** Optional control description a `form` intent renders; ignored by the generic flow. */
+  input?: AskUserQuestionInput
   /** Optional presentation intent for capable UIs; absent asks for the generic option list. */
   intent?: AskUserQuestionIntent
 }

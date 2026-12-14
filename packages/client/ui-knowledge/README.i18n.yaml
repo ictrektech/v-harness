@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/client/ui-knowledge/README.md
+/:
+  en: c1c6feb5f036bf49
+  zh: 14e55e996db15228
+/deepseek-ai-dsh-client-ui-knowledge:
+  en: ff67e69a64e78b91
+  zh: 1d8372418c648d89
+/deepseek-ai-dsh-client-ui-knowledge/summary:
+  en: 833f269c74027dd2
+  zh: f6e940069447389d
+/deepseek-ai-dsh-client-ui-knowledge/table-of-contents:
+  en: 76368b6b1da79c80
+  zh: ddafa933c150c4d1
+/deepseek-ai-dsh-client-ui-knowledge/use-this-package:
+  en: 3e3c1111710992aa
+  zh: 5b676bd9ba101d9e
+/deepseek-ai-dsh-client-ui-knowledge/understand-the-implementation:
+  en: 97410ee8d6e22cbb
+  zh: 131abe760379c299
+/deepseek-ai-dsh-client-ui-knowledge/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-client-ui-knowledge/model-experience/selected-knowledge-scope:
+  en: 2713382347d8d980
+  zh: cb19dedaf3fa676c
+/deepseek-ai-dsh-client-ui-knowledge/model-experience/selected-knowledge-scope/what-the-model-sees:
+  en: 5e1413f974dc39a7
+  zh: 274f4050d515f054
+/deepseek-ai-dsh-client-ui-knowledge/model-experience/selected-knowledge-scope/token-effect:
+  en: d945be60092299cf
+  zh: 3e24bbfe91d79bfc
+/deepseek-ai-dsh-client-ui-knowledge/model-experience/selected-knowledge-scope/kv-cache-effect:
+  en: e8cb92c86a671b30
+  zh: 416233faa54c4f62
+/deepseek-ai-dsh-client-ui-knowledge/known-limitations-and-deferred-work:
+  en: 1f3e3f3b4d42acf6
+  zh: 8118dc91016cd98e
+/deepseek-ai-dsh-client-ui-knowledge/known-limitations-and-deferred-work/dev-note:
+  en: af54b32d19f5ca19
+  zh: 4b3ef3644934d592

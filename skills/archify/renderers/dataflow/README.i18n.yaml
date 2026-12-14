@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write skills/archify/renderers/dataflow/README.md
+/data-flow-renderer:
+  en: 42aefabc834f15ad
+  zh: 5c234e70efc60a27
+/data-flow-renderer/input:
+  en: 4a2a04847d235bce
+  zh: e6bcfb582bfe758a
+/data-flow-renderer/legend:
+  en: 9efc0348362434f1
+  zh: 37361529f7167364
+/data-flow-renderer/layout-budget:
+  en: d964ec3ae4267f6a
+  zh: e1bccbbc320da7fb
+/data-flow-renderer/design-rules:
+  en: 1b85b774553eceb0
+  zh: 44fe93fd9725ae6b

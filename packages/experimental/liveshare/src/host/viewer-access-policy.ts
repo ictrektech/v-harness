@@ -109,6 +109,7 @@ const VIEWER_GLOBAL_ROLE: RemoteAccessRole<'global'> = {
     'desktopFiles/canOpen',
     'session/control',
     'session/list',
+    'session/modelCatalog',
     'models/catalog',
     'pluginEvents/follow',
     'productAnalytics/enabled',

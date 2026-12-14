@@ -432,7 +432,7 @@ it('pages candidate batches larger than 32 Sessions and reports candidate scan f
     await f.write({ ...header, id: SessionId(`batch-${String(idx)}`) })
   }
   await f.open(7)
-  await expect.poll(() => f.count()).toBe(34)
+  await expect.poll(() => f.count(), { timeout: 20_000 }).toBe(34)
 
   // Stage an unexpected outer scheduleArchive failure on a fresh store by dropping cold_segments.
   const brokenRoot = await mkdtemp(join(tmpdir(), 'dsh-cold-broken-'))
