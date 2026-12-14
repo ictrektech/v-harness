@@ -40,6 +40,14 @@ import { CAPABILITY_NAMES, missingTenantSockets } from './capability-reconciler.
 import { capabilitiesPluginShipped } from './plugins.mjs';
 import { EGRESS_PREFIX, egressRefusal, handleEgress } from './egress.mjs';
 import { forgetNasScan, nasLaunchDrift } from './nas.mjs';
+import {
+  MAX_SPEC_UPLOAD_BYTES,
+  deleteSpecPack,
+  deleteSpecUpload,
+  isSafeUploadName,
+  listSpecState,
+  saveSpecUpload,
+} from './correctness-specs.mjs';
 
 import {
   WorkspaceError,
@@ -546,6 +554,28 @@ async function readJsonBody(req) {
     throw new VosAuthError('invalid-body', 'auth body must be a JSON object');
   }
   return parsed;
+}
+
+/**
+ * Read a raw request body up to a byte limit, for binary uploads.
+ * @param {import('node:http').IncomingMessage} req
+ * @param {number} limit - maximum accepted byte length.
+ * @returns {Promise<Buffer>} the collected body.
+ */
+async function readRawBody(req, limit) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    size += buffer.byteLength;
+    if (size > limit) {
+      const error = new Error('body exceeds limit');
+      error.code = 'too-large';
+      throw error;
+    }
+    chunks.push(buffer);
+  }
+  return Buffer.concat(chunks);
 }
 
 /** Bootstrap page that performs the Fastpath exchange inside the VOS iframe. */
@@ -1735,6 +1765,66 @@ async function handleControl(req, res, url) {
       uid: record.uid,
     });
     json(res, 200, { ok: true, disabled: saved });
+    return;
+  }
+
+  // Correctness-gate specs: the tenant's uploaded standard documents and the
+  // compiled spec packs the Agent writes after the user confirms them. Uploads
+  // land in the tenant's own `.dsh/correctness-gate/` so the Agent reads them
+  // inside the jail; compiled packs are only listed and deleted from settings.
+  if (url.pathname.startsWith('/__vh/specs')) {
+    const record = await requireUser(req, res);
+    if (!record) return;
+    const home = userPaths(STATE_ROOT, record.account ?? record.linuxName).home;
+    if (url.pathname === '/__vh/specs' && req.method === 'GET') {
+      json(res, 200, await listSpecState(home));
+      return;
+    }
+    if (req.headers['sec-fetch-site'] === 'cross-site') {
+      json(res, 403, { error: 'cross-site request rejected' });
+      return;
+    }
+    if (url.pathname === '/__vh/specs/upload' && req.method === 'POST') {
+      const name = url.searchParams.get('name') ?? '';
+      if (!isSafeUploadName(name)) {
+        json(res, 400, { error: 'invalid-name', message: '文件名不合法（仅支持 .docx、.md、.txt）' });
+        return;
+      }
+      let body;
+      try {
+        body = await readRawBody(req, MAX_SPEC_UPLOAD_BYTES);
+      } catch (error) {
+        if (error?.code === 'too-large') json(res, 413, { error: 'too-large', message: '文件超过大小限制' });
+        else json(res, 400, { error: 'invalid-body', message: '上传内容读取失败' });
+        return;
+      }
+      try {
+        json(res, 200, await saveSpecUpload(home, name, body, { uid: record.uid }));
+      } catch (error) {
+        json(res, 400, { error: 'upload-rejected', message: error?.message ?? '上传失败' });
+      }
+      return;
+    }
+    if (url.pathname === '/__vh/specs/upload' && req.method === 'DELETE') {
+      const name = url.searchParams.get('name') ?? '';
+      if (!isSafeUploadName(name)) {
+        json(res, 400, { error: 'invalid-name', message: '文件名不合法' });
+        return;
+      }
+      json(res, 200, { ok: await deleteSpecUpload(home, name) });
+      return;
+    }
+    if (url.pathname === '/__vh/specs/pack' && req.method === 'DELETE') {
+      const unit = url.searchParams.get('unit') ?? '';
+      const scene = url.searchParams.get('scene') ?? '';
+      try {
+        json(res, 200, { ok: await deleteSpecPack(home, unit, scene) });
+      } catch (error) {
+        json(res, 400, { error: 'invalid-pack', message: error?.message ?? '规范包名不合法' });
+      }
+      return;
+    }
+    json(res, 404, { error: 'not found' });
     return;
   }
 

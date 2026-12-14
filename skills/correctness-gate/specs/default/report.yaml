@@ -1,0 +1,39 @@
+spec: default-report
+version: 0.1.0
+source: built-in
+scenes:
+  report:
+    label: 报表
+    applies_to:
+      - "*.xlsx"
+      - "报表/统计表/对账单/汇总表"
+    rules:
+      - id: RP-DAT-001
+        severity: P1
+        category: reconciliation
+        check: 表内合计等于分项之和
+        assertion: "sum(D2:D31) == E33"  # 内置默认按常见版式示例，客户包按模板实际单元格改写
+      - id: RP-DAT-002
+        severity: P1
+        category: reconciliation
+        check: 跨表衔接数字一致（本期末=上期末+本期变动）
+        assertion: "C5 == C4 + C3"  # 内置默认示例，客户包按模板实际单元格改写
+      - id: RP-DAT-003
+        severity: P1
+        category: reconciliation
+        check: 分项占比之和为 100%
+        assertion: "sum(F2:F6) == 1.0"  # 内置默认示例，客户包按模板实际单元格改写
+      - id: RP-FMT-001
+        severity: P2
+        category: format
+        check: 千分位/小数位/单位表头与模板一致，不得在原始数据表上直接修改
+      - id: RP-TXT-001
+        severity: P2
+        category: content
+        check: 表内说明文字无估算口径混入；推算数须标"测算"
+    terms:
+      required: []
+      forbidden: []
+    placeholders:
+      marker: 【待补：说明】
+      date_note: 统计截止日期以数据源为准，缺失时标占位

@@ -1,0 +1,40 @@
+spec: default-gongwen
+version: 0.1.0
+source: built-in
+scenes:
+  gongwen:
+    label: 公文
+    applies_to:
+      - "*.docx"
+      - "通知/请示/报告/函/纪要/方案/总结/讲话稿"
+    rules:
+      - id: GW-FMT-001
+        severity: P1
+        category: format
+        check: 标题为"关于……的<文种>"格式，文种与正文匹配
+      - id: GW-FMT-002
+        severity: P1
+        category: format
+        check: 主送机关、发文机关署名、成文日期要素齐全（成文日期按签发日，日可留空）
+      - id: GW-CON-001
+        severity: P2
+        category: content
+        check: 通知类以"特此通知"等规范结语结尾
+      - id: GW-CON-002
+        severity: P1
+        category: content
+        check: 请示一文一事，结语"妥否，请批示"
+      - id: GW-CON-003
+        severity: P2
+        category: content
+        check: 开门见山按文种，不写与事项无关的形势背景
+      - id: GW-TXT-001
+        severity: P2
+        category: terms
+        check: 无过度承诺与绝对化表述（万无一失、百分之百、彻底解决等），无 AI 腔
+    terms:
+      required: []
+      forbidden: [万无一失, 百分之百, 彻底解决, 一劳永逸, 绝对安全]
+    placeholders:
+      marker: 【待补：说明】
+      date_note: 成文日期按签发日填写，年月按当前、日留空

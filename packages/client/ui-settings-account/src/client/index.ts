@@ -23,6 +23,8 @@ import { AccountPlatformHost, type AccountPlatformHostInjected } from './Account
 import { ApiDocsSection, apiDocsEn, apiDocsZh, apiDocsJa, apiDocsEs, apiDocsFr, apiDocsDe, apiDocsRu, apiDocsPt, type ApiDocsKey } from './ApiDocsSection.tsx'
 import { VosOpsConfirmation, VosOpsSection, vosOpsEn, vosOpsZh, vosOpsJa, vosOpsEs, vosOpsFr, vosOpsDe, vosOpsRu, vosOpsPt, type VosOpsKey } from './VosOpsSection.tsx'
 import { SkillTogglesSection } from './SkillTogglesSection.tsx'
+import { SpecsSection } from './SpecsSection.tsx'
+import { specsEn, specsZh, specsJa, specsEs, specsFr, specsDe, specsRu, specsPt, type SpecsKey } from './locales/specs.ts'
 import { skillTogglesEn, skillTogglesZh, skillTogglesJa, skillTogglesEs, skillTogglesFr, skillTogglesDe, skillTogglesRu, skillTogglesPt, type SkillTogglesKey } from './locales/skill-toggles.ts'
 import { AccountMenu } from './AccountMenu.tsx'
 import { AccountNotices } from './AccountNotices.tsx'
@@ -44,7 +46,7 @@ export type { AccountKey } from './locales.ts'
 export type { AccountUi, AccountUiState, AccountNotificationsOwnerProps } from './account-ui.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
-  interface LocaleNamespaceMap { 'settings.account': AccountKey; 'settings.vh-api': ApiDocsKey; 'settings.vh-ops': VosOpsKey; 'settings.vh-skills': SkillTogglesKey }
+  interface LocaleNamespaceMap { 'settings.account': AccountKey; 'settings.vh-api': ApiDocsKey; 'settings.vh-ops': VosOpsKey; 'settings.vh-skills': SkillTogglesKey; 'settings.vh-specs': SpecsKey }
 }
 
 declare module '@deepseek-ai/cordis' {
@@ -89,6 +91,14 @@ export function apply(ctx: Context): void {
       name: 'settings.section', id: 'vh-skills', order: 92, label: () => skillToggles('title'),
       locale: 'settings.vh-skills',
     }, SkillTogglesSection))
+    // Standard specs the correctness-gate skill checks deliverables against;
+    // uploads land in the tenant home where the Agent reads them in the jail.
+    ctx.effect(() => ctx.locale.register('settings.vh-specs', { en: specsEn, zh: specsZh, ja: specsJa, es: specsEs, fr: specsFr, de: specsDe, ru: specsRu, pt: specsPt }), 'VOS standard specs')
+    const specs = ctx.locale.bind('settings.vh-specs')
+    ctx.slots.inject('settings.section', () => ctx.slots.register({
+      name: 'settings.section', id: 'vh-specs', order: 93, label: () => specs('title'),
+      locale: 'settings.vh-specs',
+    }, SpecsSection))
     ctx.slots.inject('shell.overlay', () => ctx.slots.register({
       name: 'shell.overlay', id: 'vh-ops-confirmation', locale: 'settings.vh-ops',
     }, VosOpsConfirmation))
