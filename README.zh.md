@@ -95,7 +95,7 @@ pnpm dsh web
 
 第三方依赖及其许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
-VOS 镜像内置仓库锁定的 pnpm 版本。构建时会验证网关和非 root 用户均能离线运行 pnpm。镜像也为内置的 DSH-IM 5.10.0 应用了 Cordis 兼容性修复。
+VOS 镜像内置仓库锁定的 pnpm 版本。构建时会验证网关和非 root 用户均能离线运行 pnpm。
 
 VOS 管理员可以在完全访问（VOS 操作）对话中，凭旧容器的完整 ID 确认停止该符合条件的容器。重启当前应用前请刷新清单以查看结果。
 

@@ -1,5 +1,5 @@
 /** GUI package operations publish profile package resolution around activation and disposal through the real Loader. */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -81,7 +81,14 @@ function installOtherBundle(dir: string, shared = false): void {
   writeFileSync(join(dir, 'package.json'), JSON.stringify(manifest))
 }
 
-async function fixture(options: { live?: boolean; installed?: boolean; enabled?: boolean; shared?: boolean } = {}) {
+async function fixture(options: {
+  live?: boolean
+  installed?: boolean
+  enabled?: boolean
+  shared?: boolean
+  moved?: boolean
+  bundleOrder?: readonly string[]
+} = {}) {
   const home = realpathSync.native(mkdtempSync(join(tmpdir(), 'manager-package-reload-')))
   let owner: Context | undefined
   onTestFinished(async () => {
@@ -119,6 +126,14 @@ export function apply(ctx) {
     const shared = readProfileManifest('test', dir)
     shared.dsh = { profile: { bundles: ['core', 'addon', 'other'] } }
     writeFileSync(join(dir, 'package.json'), JSON.stringify(shared))
+  }
+  if (options.moved === true) {
+    // addon resolves its private copy first; other reaches the hoisted copy once addon is gone.
+    cpSync(join(dir, 'node_modules', 'addon', 'node_modules', 'addon-plugin'), join(dir, 'node_modules', 'addon-plugin'), { recursive: true })
+    installOtherBundle(dir, true)
+    const moved = readProfileManifest('test', dir)
+    moved.dsh = { profile: { bundles: [...(options.bundleOrder ?? ['core', 'addon', 'other'])] } }
+    writeFileSync(join(dir, 'package.json'), JSON.stringify(moved))
   }
   const loaded = loadProfileDirectory('test', dir, installAnchor)
   const profile: ProfileContext = {
@@ -318,6 +333,47 @@ it.each(['disable', 'remove'] as const)('retains a shared dependency after %s of
   expect(ctx.pluginPackages.packageOf('addon-plugin', parentURL)?.dir).toBe(sharedDir)
   expect(createRequire(join(dir, 'node_modules', 'other', 'package.json')).resolve('addon-plugin')).toBe(join(sharedDir, 'plugin.mjs'))
 })
+
+it('reports a restart instead of bundle-in-use when removing a bundle moves a retained dependency', async () => {
+  const { ctx, dir, trace, manager, entry } = await fixture({ installed: true, moved: true })
+  expect(ctx.pluginPackages.resolution.entries.find(item => item.name === 'addon-plugin')?.packageDir)
+    .toBe(join(dir, 'node_modules', 'addon', 'node_modules', 'addon-plugin'))
+  mockPnpm(dir, trace, () => { removeFiles(dir) })
+
+  const result = await manager.removeBundle('addon')
+
+  expect(result).toMatchObject({ application: 'restart-required', restartReason: 'package-moved', changed: true })
+  expect(trace).toContain('pnpm:remove')
+  expect(readProfileManifest('test', dir).dsh?.profile?.bundles).toEqual(['core', 'other'])
+  expect(readProfileManifest('test', dir).dependencies).toEqual({ other: '1.0.0' })
+  expect(entry()).toBeDefined()
+})
+
+it.each([[['core', 'addon', 'other']], [['addon', 'core', 'other']]])(
+  'completes an update whose removal moves a retained dependency (%j)', async (bundleOrder) => {
+    const { dir, trace, manager } = await fixture({ installed: true, moved: true, bundleOrder })
+    const view = vi.spyOn(operations, 'viewProfilePackage').mockResolvedValue({
+      exitCode: 0, stdout: JSON.stringify({
+        name: 'addon', version: '2.0.0', dsh: { bundle: { patch: './cordis.patch.yml' } },
+      }), stderr: '', timedOut: false,
+    })
+    onTestFinished(() => { view.mockRestore() })
+    const pnpm = vi.spyOn(operations, 'runProfilePnpm').mockImplementation(async (_context, args) => {
+      trace.push(`pnpm:${String(args[0])}`)
+      if (args[0] === 'remove') removeFiles(dir)
+      else installFiles(dir, 2)
+      return { exitCode: 0, output: '', truncated: false, logPath: join(dir, 'pnpm.log') }
+    })
+    onTestFinished(() => { pnpm.mockRestore() })
+
+    const result = await manager.updateBundle('addon', '2.0.0')
+
+    expect(result).toMatchObject({ from: '1.0.0', to: '2.0.0', step: 'install', result: { application: 'applied', version: '2.0.0' } })
+    expect(pnpm.mock.calls.map(call => call[1])).toEqual([['remove', 'addon'], ['add', 'addon@2.0.0', '--save-exact']])
+    expect(readProfileManifest('test', dir).dsh?.profile?.bundles).toEqual([...bundleOrder])
+    expect(readProfileManifest('test', dir).dependencies).toEqual({ addon: '2.0.0', other: '1.0.0' })
+  },
+)
 
 it('removes a running bundle after its plugin stops and then publishes', async () => {
   const { ctx, dir, trace, published, manager, parentURL, bundleURL, bundleDir, entry } = await fixture({ installed: true })

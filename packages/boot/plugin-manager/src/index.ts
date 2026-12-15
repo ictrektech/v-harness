@@ -351,6 +351,8 @@ export class PluginManager extends TypertRemoteService {
    * URLs against its default registry unless they belong to a named registry, so a later removal names it again.
    */
   private readonly installedFrom = new Map<string, Registry>()
+  /** Bundle selection order each package had before an update reinstalled it in place. */
+  private readonly updateBundleOrders = new Map<string, readonly string[]>()
   private readonly ownerEntryId: string | undefined
   private readonly packageOperations = new Set<Promise<unknown>>()
   private readonly profile: ProfileContext
@@ -861,21 +863,26 @@ export class PluginManager extends TypertRemoteService {
     if (refusal !== undefined) return refusedBefore(refusal)
     // The removed version is installed again where it came from, else over the configured plan, as its removal asks.
     const previousRegistry = this.installedFrom.get(name)
-    announce('removing')
-    const removal = await settled('remove', name, this.removeBundle(name))
-    if (removal.application === 'failed' || removal.application === 'cancelled') return { from, to: version, step: 'remove', result: removal }
-    announce('installing')
-    const result = await installTarget()
-    if (result.application !== 'failed' && result.application !== 'cancelled') return { from, to: version, step: 'install', result }
-    announce('restoring')
-    // A target that installed but failed to start is still a dependency; it goes before the removed version returns.
-    if (result.stage === 'enable') await settled('remove', name, this.removeBundle(name))
-    // The reinstallation carries no request id, so cancelling the update cannot leave the package removed.
-    const previous = target.kind === 'git' ? target.source : `${name}@${from}`
-    const restore = await settled('install', previous, this.installBundle(previous, {
-      saveExact, enabled, ...previousRegistry === undefined ? {} : { registry: previousRegistry },
-    }))
-    return { from, to: version, step: 'install', result, restore }
+    this.updateBundleOrders.set(name, bundleSelection(readProfileManifest('dsh', this.profile.dir)))
+    try {
+      announce('removing')
+      const removal = await settled('remove', name, this.removeBundle(name))
+      if (removal.application === 'failed' || removal.application === 'cancelled') return { from, to: version, step: 'remove', result: removal }
+      announce('installing')
+      const result = await installTarget()
+      if (result.application !== 'failed' && result.application !== 'cancelled') return { from, to: version, step: 'install', result }
+      announce('restoring')
+      // A target that installed but failed to start is still a dependency; it goes before the removed version returns.
+      if (result.stage === 'enable') await settled('remove', name, this.removeBundle(name))
+      // The reinstallation carries no request id, so cancelling the update cannot leave the package removed.
+      const previous = target.kind === 'git' ? target.source : `${name}@${from}`
+      const restore = await settled('install', previous, this.installBundle(previous, {
+        saveExact, enabled, ...previousRegistry === undefined ? {} : { registry: previousRegistry },
+      }))
+      return { from, to: version, step: 'install', result, restore }
+    } finally {
+      this.updateBundleOrders.delete(name)
+    }
   }
 
   /**
@@ -1241,7 +1248,10 @@ export class PluginManager extends TypertRemoteService {
         }
         if ([...this.ctx.loader.entries()].some(entry => entry.fiber?.uid != null
           && contributions.some(row => row.id === entry.options.id && row.name === entry.options.name))) {
-          throw new ManagementFailure('bundle-in-use')
+          // A rejected resolution publication leaves the removed rows running until the restart it reports;
+          // only rows another configuration layer still contributes are genuinely in use.
+          if (result.restartReason === undefined) Object.assign(result, await this.reload())
+          if (result.restartReason === undefined) throw new ManagementFailure('bundle-in-use')
         }
         return bundle.installed
       })
@@ -1254,7 +1264,9 @@ export class PluginManager extends TypertRemoteService {
         throw new Error(result.packageResult.output)
       }
       this.installedFrom.delete(name)
-      Object.assign(result, await this.configure(() => this.publishAndReload()))
+      const reloaded = await this.configure(() => this.publishAndReload())
+      delete result.restartReason
+      Object.assign(result, reloaded)
     }, { stage: 'remove', target: name }, 'remove')
   }
 
@@ -1361,7 +1373,16 @@ export class PluginManager extends TypertRemoteService {
     if (!enabled && previous.includes(name)) {
       if (this.protectsManager(name)) throw new ManagementFailure('management-required')
     }
-    const bundles = enabled ? [...previous, ...previous.includes(name) ? [] : [name]] : previous.filter(item => item !== name)
+    let bundles: readonly string[]
+    if (!enabled) bundles = previous.filter(item => item !== name)
+    else if (previous.includes(name)) bundles = previous
+    else {
+      const order = this.updateBundleOrders.get(name)
+      const rank = order === undefined ? -1 : order.indexOf(name)
+      const before = rank > 0 ? order.slice(0, rank).findLast(item => previous.includes(item)) : undefined
+      const index = order === undefined ? previous.length : before === undefined ? 0 : previous.indexOf(before) + 1
+      bundles = [...previous.slice(0, index), name, ...previous.slice(index)]
+    }
     if (JSON.stringify(previous) === JSON.stringify(bundles)) return
     manifest.dsh = { ...manifest.dsh, profile: { ...manifest.dsh?.profile, bundles } }
     await saveManifest(this.profile.dir, manifest)
