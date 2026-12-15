@@ -1,0 +1,201 @@
+import { statSync } from 'node:fs'
+import { isAbsolute, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import type { Context } from '@deepseek-ai/cordis'
+import type { Agent } from '@deepseek-ai/dsh-agent'
+import { defineTool } from '@deepseek-ai/dsh-tools'
+import type { JsonValue } from '@deepseek-ai/dsh-util-values'
+import type {} from '@deepseek-ai/dsh-sandbox-policy'
+import type {} from '@deepseek-ai/dsh-shell'
+import type {} from '@deepseek-ai/dsh-working-directory'
+
+const DEFAULT_TIMEOUT_MS = 600_000
+
+/** Validated plugin configuration for locating and running the reimbursement CLI. */
+export interface ReimbursementPluginConfig {
+  /** Absolute `skills/` directory holding `reimbursement/scripts/reimbursement.py`. */
+  readonly assetRoot?: string
+  /** Python interpreter command; defaults to `python3`. */
+  readonly python?: string
+  /** Per-call deadline in milliseconds; defaults to 600000. */
+  readonly timeoutMs?: number
+}
+
+/** Resolved runtime inputs for one tool registration. */
+export interface ReimbursementRuntime {
+  readonly python: string
+  readonly cli: string
+  readonly timeoutMs: number
+}
+
+/**
+ * Resolve the reimbursement CLI location and Python command.
+ * @param config - optional plugin overrides.
+ * @returns executable and script paths with their validated timeout.
+ * @throws when the asset root is relative, the CLI is missing, or a value is invalid.
+ */
+export function resolveRuntime(config: ReimbursementPluginConfig = {}): ReimbursementRuntime {
+  const assetRoot = config.assetRoot
+    ?? process.env.VH_SKILLS_DIR
+    ?? process.env.DSH_BUNDLED_SKILL_DIR
+    ?? fileURLToPath(new URL('../../../../skills/', import.meta.url))
+  if (!isAbsolute(assetRoot)) throw new Error('skill-reimbursement: assetRoot must be an absolute directory')
+  const cli = join(assetRoot, 'reimbursement', 'scripts', 'reimbursement.py')
+  let exists = false
+  try {
+    exists = statSync(cli).isFile()
+  } catch {
+    exists = false
+  }
+  if (!exists) throw new Error(`skill-reimbursement: expected the reimbursement CLI at ${cli}`)
+  const python = (config.python ?? 'python3').trim()
+  if (python === '') throw new Error('skill-reimbursement: python must be a non-empty command')
+  const timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1000) {
+    throw new Error('skill-reimbursement: timeoutMs must be an integer of at least 1000')
+  }
+  return { python, cli, timeoutMs }
+}
+
+interface FlowArgs {
+  readonly app?: string
+  readonly template?: string
+  readonly entry?: boolean
+  readonly cancel?: boolean
+  readonly done?: boolean
+  readonly header?: readonly string[]
+  readonly file?: readonly string[]
+  readonly fields?: readonly Record<string, JsonValue>[]
+  readonly subject?: readonly string[]
+  readonly choice?: readonly string[]
+}
+
+function quote(value: string): string {
+  return `'${value.replaceAll("'", "'\\''")}'`
+}
+
+/**
+ * Build the shell command that runs one flow step with the tool-owned chat and message ids.
+ * @param runtime - resolved executable paths.
+ * @param args - structured slot updates from the model.
+ * @param chat - session identity used as the draft key.
+ * @param messageId - current user message identity for retry idempotency.
+ * @returns one shell command string.
+ */
+export function buildFlowCommand(
+  runtime: ReimbursementRuntime,
+  args: FlowArgs,
+  chat: string,
+  messageId: string,
+): string {
+  const parts = ['flow', '--chat', chat, '--message-id', messageId]
+  if (args.app !== undefined) parts.push('--app', args.app)
+  if (args.template !== undefined) parts.push('--template', args.template)
+  if (args.entry === true) parts.push('--entry')
+  if (args.cancel === true) parts.push('--cancel')
+  if (args.done === true) parts.push('--done')
+  for (const header of args.header ?? []) parts.push('--header', header)
+  for (const file of args.file ?? []) parts.push('--file', file)
+  for (const field of args.fields ?? []) parts.push('--fields', JSON.stringify(field))
+  for (const subject of args.subject ?? []) parts.push('--subject', subject)
+  for (const choice of args.choice ?? []) parts.push('--choice', choice)
+  return [runtime.python, runtime.cli, ...parts].map(quote).join(' ')
+}
+
+async function currentMessageId(agent: Agent): Promise<string> {
+  const events = await agent.session.readEvents()
+  for (const event of events.toReversed()) {
+    if (event.type !== 'user/message') continue
+    const source = event.data.source
+    if (source.kind !== 'user') continue
+    const rpcId = (source as { rpcId?: unknown }).rpcId
+    if (typeof rpcId === 'string' && rpcId.trim() !== '') return rpcId
+    return String(event.data.id)
+  }
+  throw new Error('reimbursement_flow requires a user message in the current session')
+}
+
+function parseJsonObject(text: string): Record<string, JsonValue> | undefined {
+  if (text === '') return undefined
+  let value: unknown
+  try {
+    value = JSON.parse(text)
+  } catch {
+    return undefined
+  }
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  return value as Record<string, JsonValue>
+}
+
+/**
+ * Register the `reimbursement_flow` tool on a context carrying tools, shell, and working directory services.
+ * @param ctx - plugin context with the required services.
+ * @param runtime - resolved executable paths and timeout.
+ */
+export function registerReimbursementFlowTool(ctx: Context, runtime: ReimbursementRuntime): void {
+  ctx.tools.register(defineTool({
+    name: 'reimbursement_flow',
+    description: 'Advance one /报销 IM reimbursement draft for the current conversation. Chat and message ids are bound automatically. Multiple reimbursements can be open at once: pass app (or draft) from a previous result to target one when several are open; omit it when only one is open. A new entry always starts a separate draft without overwriting others. When the user uploads their own reimbursement form template (.xlsx), pass its local path as template; the conversation remembers it and uses it instead of the built-in default. Return the JSON result: relay reply verbatim; needs_category returns allowed_categories; needs_choices returns allowed_subjects; needs_app returns candidate drafts to choose from; when xlsx is returned, deliver that file once with present and no extra text.',
+    parameters: {
+      app: { type: 'string', description: 'Optional target application id or draft id returned by a previous result. Pass it when several reimbursements are open in this conversation; omit it when only one draft is open.' },
+      template: { type: 'string', description: 'Local path of a reimbursement form .xlsx template the user uploaded in this conversation. Omit when no template was uploaded; the built-in template is used.' },
+      entry: { type: 'boolean', description: 'User sent /报销: start a new reimbursement draft, keeping existing drafts intact.' },
+      cancel: { type: 'boolean', description: 'User cancelled the target reimbursement draft.' },
+      done: { type: 'boolean', description: 'User says invoices are complete (好了/发完了/就这样).' },
+      header: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Header slot updates as key=value strings, e.g. "applicant=张三", "department=研发部", "project=项目A", "category=研发". Pass project= when the user has no project.',
+      },
+      file: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Inbound invoice or material file paths in message order.',
+      },
+      fields: {
+        type: 'array',
+        items: { type: 'object', additionalProperties: true },
+        description: 'Invoice field objects aligned with file order; omit for local recognition or when requesting cloud extraction.',
+      },
+      subject: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Chosen subjects as row=subject strings, e.g. "1=员工福利费".',
+      },
+      choice: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Candidate subjects as row=label:subject1|subject2 strings, e.g. "1=餐饮费:业务招待费|员工福利费".',
+      },
+    },
+    output: {
+      schema: { type: 'json' },
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
+    },
+    async execute(args, exec) {
+      const agent = exec.agent
+      if (agent === undefined) throw new Error('reimbursement_flow requires an active agent session')
+      const chat = String(agent.session.id)
+      const messageId = await currentMessageId(agent)
+      const workdir = await ctx.workingDirectory.ensure(agent, exec.signal)
+      const command = buildFlowCommand(runtime, args, chat, messageId)
+      const policy = ctx.get('sandboxPolicy')?.resolve({ session: agent.session })
+      const spec = ctx.shell.resolve({
+        command,
+        workdir,
+        timeoutMs: runtime.timeoutMs,
+        signal: exec.signal,
+        ...(policy === undefined ? {} : { sandboxPolicy: policy }),
+      })
+      const result = await (await ctx.shell.execute(spec)).result()
+      if (result.timedOut) throw new Error(`reimbursement_flow timed out after ${String(runtime.timeoutMs)} ms`)
+      if (result.aborted) throw new Error('reimbursement_flow was cancelled')
+      const output = parseJsonObject(result.stdout.text.trim())
+      if (output !== undefined) return output
+      const detail = [result.stderr.text.trim(), result.stdout.text.trim()].filter(text => text !== '').join(' ')
+      throw new Error(
+        `reimbursement_flow failed (exit ${String(result.exitCode)})${detail === '' ? '' : `: ${detail.slice(-500)}`}`,
+      )
+    },
+  }))
+}

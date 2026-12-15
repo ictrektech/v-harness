@@ -168,6 +168,19 @@ def categories(template_path: Path = DEFAULT_TEMPLATE) -> list[str]:
     return _list_validation(workbook[SHEET], "M2")
 
 
+def validate_template(template_path: Path) -> None:
+    """Reject a user-supplied template that this skill cannot fill."""
+    try:
+        workbook = openpyxl.load_workbook(template_path)
+    except Exception as exc:
+        raise FormError("template-invalid", f"模板无法解析：{exc}") from exc
+    if SHEET not in workbook.sheetnames:
+        raise FormError("template-invalid", "模板缺少工作表 " + SHEET)
+    sheet = workbook[SHEET]
+    if not _list_validation(sheet, "M2") or not _list_validation(sheet, "K5"):
+        raise FormError("template-invalid", "模板缺少类别或科目数据验证")
+
+
 def _unknown(code: str, value: str, label: str, allowed: list[str] | None = None) -> FormError:
     hint = f"可选：{'、'.join(allowed)}" if allowed else "用 subjects 查看可选值"
     return FormError(code, f"{label}不在模板里：{value!r}；{hint}")

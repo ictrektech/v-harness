@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 from contextlib import contextmanager
 from pathlib import Path
@@ -41,11 +42,13 @@ def _state_path(chat: str) -> Path:
     return _state_dir() / f"{slug}.json"
 
 
-def _fresh_state(chat: str, seen: dict | None = None) -> dict:
+def _fresh_state(chat: str, seen: dict | None = None, draft: str | None = None) -> dict:
     return {
+        "draft": draft or f"draft-{os.urandom(4).hex()}",
         "chat": chat or "default",
         "active": True,
         "app": None,
+        "template": None,
         "header": {"applicant": "", "department": "", "project": "", "category": None},
         "set": [],
         "collect_done": False,
@@ -60,6 +63,37 @@ def _load_state(chat: str) -> dict | None:
         return json.loads(_state_path(chat).read_text(encoding="utf-8"))
     except (FileNotFoundError, json.JSONDecodeError, OSError):
         return None
+
+
+def _load_container(chat: str) -> dict:
+    chat_key = chat or "default"
+    raw = _load_state(chat_key)
+    if raw is None:
+        return {"chat": chat_key, "drafts": {}, "seen_entry": {}, "template": None}
+    if isinstance(raw.get("drafts"), dict):
+        container = {
+            "chat": raw.get("chat", chat_key),
+            "drafts": raw["drafts"],
+            "seen_entry": raw.get("seen_entry") or {},
+            "template": raw.get("template"),
+        }
+        return container
+    drafts: dict[str, dict] = {}
+    if raw.get("active"):
+        draft_id = str(raw.get("draft") or raw.get("app") or "draft-legacy")
+        state = {key: value for key, value in raw.items() if key != "seen"}
+        state["draft"] = draft_id
+        state["chat"] = chat_key
+        state["seen"] = raw.get("seen") or {}
+        drafts[draft_id] = state
+    return {"chat": chat_key, "drafts": drafts, "seen_entry": {}, "template": None}
+
+
+def _write_container(container: dict) -> None:
+    rh._atomic(
+        _state_path(container["chat"]),
+        json.dumps(container, ensure_ascii=False, indent=2) + "\n",
+    )
 
 
 @contextmanager
@@ -77,22 +111,84 @@ def _locked(chat: str):
         handle.close()
 
 
-def _save(chat: str, state: dict, result: dict, message_id: str | None, cache: bool) -> dict:
+def _save(container: dict, state: dict, result: dict, message_id: str | None, cache: bool) -> dict:
     if cache and message_id:
         seen = state.setdefault("seen", {})
         seen[message_id] = result
         while len(seen) > 50:
             seen.pop(next(iter(seen)))
-    rh._atomic(_state_path(chat), json.dumps(state, ensure_ascii=False, indent=2) + "\n")
+    result.setdefault("draft", state.get("draft"))
+    result.setdefault("app", state.get("app"))
+    container.setdefault("drafts", {})[state["draft"]] = state
+    inactive = [key for key, value in container["drafts"].items() if not value.get("active")]
+    if len(inactive) > 50:
+        for key in inactive[:-50]:
+            container["drafts"].pop(key, None)
+    _write_container(container)
     return result
 
 
-def _allowed_subjects() -> list[str]:
-    return fill_form.subjects(rh.TEMPLATE)
+def _state_template_path(state: dict | None) -> Path | None:
+    if not isinstance(state, dict):
+        return None
+    record = state.get("template")
+    if not isinstance(record, dict):
+        return None
+    path = record.get("path")
+    if not path:
+        return None
+    candidate = Path(str(path))
+    return candidate if candidate.is_file() else None
 
 
-def _allowed_categories() -> list[str]:
-    return fill_form.categories(rh.TEMPLATE)
+def _allowed_subjects(state: dict | None = None) -> list[str]:
+    template = _state_template_path(state)
+    return fill_form.subjects(template or rh.TEMPLATE)
+
+
+def _allowed_categories(state: dict | None = None) -> list[str]:
+    template = _state_template_path(state)
+    return fill_form.categories(template or rh.TEMPLATE)
+
+
+def _validate_template_source(path: Path) -> None:
+    source = path.expanduser()
+    if not source.is_file():
+        raise rh.WorkflowError("template-not-found", f"找不到报销模板：{source}")
+    if source.suffix.lower() != ".xlsx":
+        raise rh.WorkflowError("template-invalid", "报销模板必须是 .xlsx 文件")
+    try:
+        fill_form.validate_template(source)
+    except fill_form.FormError as error:
+        raise rh.WorkflowError(error.code, error.message) from error
+
+
+def _store_chat_template(container: dict, source_path: Path) -> dict:
+    source = source_path.expanduser()
+    _validate_template_source(source)
+    directory = _state_dir()
+    directory.mkdir(parents=True, exist_ok=True)
+    target = directory / f"{_state_path(container['chat']).stem}-template.xlsx"
+    if source.resolve() != target.resolve():
+        shutil.copyfile(source, target)
+    record = {"path": str(target), "name": source.name}
+    container["template"] = record
+    return record
+
+
+def _apply_template_upload(container: dict, state: dict | None, template_path: str | None) -> None:
+    if not template_path:
+        return
+    record = _store_chat_template(container, Path(template_path))
+    if state is None:
+        return
+    state["template"] = dict(record)
+    if state.get("app"):
+        app_record = rh.store_user_template(state["app"], Path(record["path"]), record["name"])
+        state["template"] = {
+            "path": str(rh.ROOT / state["app"] / app_record["file"]),
+            "name": app_record["name"],
+        }
 
 
 def _header_complete(state: dict) -> bool:
@@ -126,7 +222,7 @@ def _update_app_header(state: dict, key: str, value: str) -> None:
 
 def _resolve_category(state: dict) -> str | None:
     header = state["header"]
-    allowed = _allowed_categories()
+    allowed = _allowed_categories(state)
     if header.get("category") in allowed:
         return header["category"]
     configured = rh._config().get("category")
@@ -135,7 +231,7 @@ def _resolve_category(state: dict) -> str | None:
     return None
 
 
-def _parse_header_args(items: list[str]) -> dict[str, str]:
+def _parse_header_args(items: list[str], state: dict | None = None) -> dict[str, str]:
     updates: dict[str, str] = {}
     for item in items:
         key, sep, value = item.partition("=")
@@ -143,14 +239,14 @@ def _parse_header_args(items: list[str]) -> dict[str, str]:
         if not sep or key not in HEADER_KEYS:
             raise rh.WorkflowError("invalid-header", f"表头参数应为 applicant=张三 这类形式，收到：{item!r}")
         updates[key] = value.strip()
-    if "category" in updates and updates["category"] not in _allowed_categories():
-        raise rh.WorkflowError("invalid-category", f"类别只能是：{' / '.join(_allowed_categories())}")
+    if "category" in updates and updates["category"] not in _allowed_categories(state):
+        raise rh.WorkflowError("invalid-category", f"类别只能是：{' / '.join(_allowed_categories(state))}")
     return updates
 
 
 def _apply_header(state: dict, updates: dict[str, str]) -> bool:
     changed = False
-    allowed = _allowed_categories()
+    allowed = _allowed_categories(state)
     for key, value in updates.items():
         if key in {"applicant", "department"} and not value:
             raise rh.WorkflowError("invalid-header", f"{key} 不能为空")
@@ -165,14 +261,22 @@ def _apply_header(state: dict, updates: dict[str, str]) -> bool:
     return changed
 
 
+def _inbox_dir(state: dict) -> Path:
+    return _state_dir() / f"{_state_path(state['chat']).stem}-{state['draft']}-inbox"
+
+
 def _inbox_path(state: dict, path: Path) -> Path:
-    directory = _state_dir() / f"{_state_path(state['chat']).stem}-inbox"
+    directory = _inbox_dir(state)
     directory.mkdir(parents=True, exist_ok=True)
     digest = rh._sha256(path)[:16]
     safe = "".join("_" if char in "\x00/\\" else char for char in path.name)[:120] or "file"
     target = directory / f"{digest}_{safe}"
     shutil.copyfile(path, target)
     return target
+
+
+def _cleanup_inbox(state: dict) -> None:
+    shutil.rmtree(_inbox_dir(state), ignore_errors=True)
 
 
 def _display_invoice(fields: dict) -> str:
@@ -245,10 +349,23 @@ def _ensure_app(state: dict) -> tuple[list[str], bool]:
         department=header["department"],
         category=category,
         filler=None,
+        chat=state["chat"],
+        draft=state["draft"],
     ))
     state["app"] = result["app"]
     if header.get("project"):
         _update_app_header(state, "project", header["project"])
+    pending_template = state.get("template")
+    if isinstance(pending_template, dict) and pending_template.get("path"):
+        app_record = rh.store_user_template(
+            state["app"],
+            Path(pending_template["path"]),
+            pending_template.get("name"),
+        )
+        state["template"] = {
+            "path": str(rh.ROOT / state["app"] / app_record["file"]),
+            "name": app_record["name"],
+        }
     return _flush_queued(state), True
 
 
@@ -306,7 +423,7 @@ def _subject_prompt(count: int, lines: list[str]) -> str:
 
 
 def _apply_subjects(state: dict, manifest: dict, items: list[str]) -> None:
-    allowed = _allowed_subjects()
+    allowed = _allowed_subjects(state)
     views = {view["index"]: view for view in _row_views(manifest)}
     for item in items:
         row_raw, sep, subject = item.partition("=")
@@ -334,7 +451,7 @@ def _apply_subjects(state: dict, manifest: dict, items: list[str]) -> None:
 
 
 def _apply_choices(state: dict, items: list[str]) -> None:
-    allowed = _allowed_subjects()
+    allowed = _allowed_subjects(state)
     choices = state.setdefault("choices", {})
     for item in items:
         row_raw, sep, body = item.partition("=")
@@ -423,6 +540,7 @@ def _prepare_files(files: list[str], fields_args: list[str], message_id: str | N
 
 
 def _handle_step(
+    container: dict,
     state: dict,
     *,
     message_id: str | None,
@@ -437,27 +555,28 @@ def _handle_step(
     notes: list[str] = []
 
     header_before = _header_complete(state)
-    updates = _parse_header_args(header_items)
+    updates = _parse_header_args(header_items, state)
     header_changed = _apply_header(state, updates) if updates else False
 
     if _header_complete(state) and not state.get("app"):
         flush_notes, ready = _ensure_app(state)
         notes.extend(flush_notes)
         if not ready:
-            return _save(state["chat"], state, {
+            return _save(container, state, {
                 "ok": True,
                 "active": True,
                 "phase": "header",
                 "app": None,
                 "reply": "",
                 "needs_category": True,
+                "allowed_categories": _allowed_categories(state),
                 "header": dict(state["header"]),
             }, message_id, cache=False)
 
     prepared, needs = _prepare_files(files, fields_args, message_id)
     if needs:
         phase = "header" if not _header_complete(state) else ("collect" if not state.get("collect_done") else "subject")
-        return _save(state["chat"], state, {
+        return _save(container, state, {
             "ok": True,
             "active": True,
             "phase": phase,
@@ -479,13 +598,14 @@ def _handle_step(
         flush_notes, ready = _ensure_app(state)
         notes.extend(flush_notes)
         if not ready:
-            return _save(state["chat"], state, {
+            return _save(container, state, {
                 "ok": True,
                 "active": True,
                 "phase": "header",
                 "app": None,
                 "reply": "",
                 "needs_category": True,
+                "allowed_categories": _allowed_categories(state),
                 "header": dict(state["header"]),
             }, message_id, cache=False)
 
@@ -532,18 +652,11 @@ def _handle_step(
                 filled = rh.cmd_fill(SimpleNamespace(app=state["app"]))
             except rh.WorkflowError as error:
                 result["reply"] = "\n".join([*acks, *notes, f"生成失败：{error.message}"]).strip()
-                return _save(state["chat"], state, result, message_id, cache=True)
+                return _save(container, state, result, message_id, cache=True)
             result.update({"active": False, "phase": "done", "reply": "", "xlsx": filled["path"], "done": True})
-            state.update({
-                "active": False,
-                "app": None,
-                "header": {"applicant": "", "department": "", "project": "", "category": None},
-                "set": [],
-                "collect_done": False,
-                "choices": {},
-                "queued": [],
-            })
-            return _save(state["chat"], state, result, message_id, cache=True)
+            _cleanup_inbox(state)
+            state.update({"active": False, "collect_done": False, "choices": {}, "queued": []})
+            return _save(container, state, result, message_id, cache=True)
 
     if not header_complete:
         prompt = _header_prompt(state)
@@ -552,7 +665,7 @@ def _handle_step(
             prefix.append(f"好的，已收 {invoice_count} 张。")
         lines = [*acks, *notes, *prefix, prompt]
         result["reply"] = "\n".join(line for line in lines if line)
-        return _save(state["chat"], state, result, message_id, cache=True)
+        return _save(container, state, result, message_id, cache=True)
 
     if not state.get("collect_done"):
         if acks:
@@ -568,36 +681,74 @@ def _handle_step(
         else:
             lines = ["请继续发发票图片，发完回复「好了」。"]
         result["reply"] = "\n".join(line for line in lines if line)
-        return _save(state["chat"], state, result, message_id, cache=True)
+        return _save(container, state, result, message_id, cache=True)
 
     if invoice_count == 0:
         result["reply"] = "\n".join([*acks, *notes, "还没收到发票，请先发发票图片。"]).strip()
-        return _save(state["chat"], state, result, message_id, cache=True)
+        return _save(container, state, result, message_id, cache=True)
 
     if manifest is None:
         result["reply"] = "\n".join([*acks, *notes, "正在整理材料，请稍候。"]).strip()
-        return _save(state["chat"], state, result, message_id, cache=True)
+        return _save(container, state, result, message_id, cache=True)
 
-    allowed = _allowed_subjects()
+    allowed = _allowed_subjects(state)
     pending = _pending_subject_rows(manifest)
     rendered, missing = _choice_rows(state, pending, allowed)
     if missing:
         result["reply"] = ""
         result["needs_choices"] = missing
+        result["allowed_subjects"] = allowed
         result["phase"] = "subject"
-        return _save(state["chat"], state, result, message_id, cache=False)
+        return _save(container, state, result, message_id, cache=False)
 
     prompt = _subject_prompt(len(pending), rendered)
     lines = [*acks, *notes, prompt]
     result["reply"] = "\n".join(line for line in lines if line)
-    return _save(state["chat"], state, result, message_id, cache=True)
+    return _save(container, state, result, message_id, cache=True)
+
+
+def _phase(state: dict) -> str:
+    if not _header_complete(state):
+        return "header"
+    if not state.get("collect_done"):
+        return "collect"
+    return "subject"
+
+
+def _app_summary(state: dict) -> dict:
+    header = state.get("header") or {}
+    return {
+        "draft": state.get("draft"),
+        "app": state.get("app"),
+        "applicant": header.get("applicant") or None,
+        "department": header.get("department") or None,
+        "project": header.get("project") or None,
+        "phase": _phase(state),
+    }
+
+
+def _decorate(container: dict, state: dict | None, result: dict) -> dict:
+    if not isinstance(result, dict):
+        return result
+    active = [item for item in (container.get("drafts") or {}).values() if item.get("active")]
+    if len(active) > 1 or (not result.get("active") and active):
+        decorated = dict(result)
+        decorated["open_apps"] = [_app_summary(item) for item in active]
+        return decorated
+    return result
+
+
+def _cacheable(result: dict) -> bool:
+    return not (result.get("needs_fields") or result.get("needs_category") or result.get("needs_choices"))
 
 
 def handle(
     chat: str = "",
+    app: str | None = None,
     entry: bool = False,
     cancel: bool = False,
     done: bool = False,
+    template: str | None = None,
     headers: list[str] | None = None,
     files: list[str] | None = None,
     fields: list[str] | None = None,
@@ -605,44 +756,130 @@ def handle(
     choices: list[str] | None = None,
     message_id: str | None = None,
 ) -> dict:
-    """Advance one IM conversation turn and return the reply or next query."""
+    """Advance one reimbursement draft in an IM conversation and return the reply or next query."""
     chat_key = chat or "default"
+    step_args = {
+        "message_id": message_id,
+        "header_items": headers or [],
+        "files": files or [],
+        "fields_args": fields or [],
+        "subject_items": subjects or [],
+        "choice_items": choices or [],
+        "done": done,
+    }
     with _locked(chat_key):
-        existing = _load_state(chat_key)
-        if message_id and existing and message_id in (existing.get("seen") or {}):
-            return existing["seen"][message_id]
+        container = _load_container(chat_key)
+        drafts = container.setdefault("drafts", {})
+        if entry:
+            cached_entry = (container.get("seen_entry") or {}).get(message_id or "")
+            if cached_entry is not None:
+                return _decorate(container, drafts.get(cached_entry.get("draft", "")), cached_entry)
+            state = _fresh_state(chat_key)
+            while state["draft"] in drafts:
+                state = _fresh_state(chat_key)
+            if isinstance(container.get("template"), dict):
+                state["template"] = dict(container["template"])
+            _apply_template_upload(container, state, template)
+            drafts[state["draft"]] = state
+            result = _handle_step(container, state, **step_args)
+            if message_id and _cacheable(result):
+                container.setdefault("seen_entry", {})[message_id] = result
+                _write_container(container)
+            return _decorate(container, state, result)
+
+        selector = (app or "").strip() or None
+        if selector:
+            state = next(
+                (
+                    item
+                    for draft_id, item in drafts.items()
+                    if draft_id == selector or item.get("app") == selector
+                ),
+                None,
+            )
+            if state is None:
+                raise rh.WorkflowError(
+                    "app-not-found",
+                    f"找不到进行中的报销流程 {selector}；先 /报销 或查看 status",
+                )
+        else:
+            active = [item for item in drafts.values() if item.get("active")]
+            if not active:
+                if template:
+                    _apply_template_upload(container, None, template)
+                    _write_container(container)
+                    return {
+                        "ok": True,
+                        "active": False,
+                        "phase": "idle",
+                        "app": None,
+                        "draft": None,
+                        "reply": "已收到报销模板，下次 /报销 时会使用它。",
+                        "done": False,
+                        "template_saved": True,
+                    }
+                return {"ok": True, "active": False, "phase": "idle", "app": None, "draft": None, "reply": "", "done": False}
+            if len(active) > 1:
+                summaries = [_app_summary(item) for item in active]
+                return {
+                    "ok": True,
+                    "active": True,
+                    "phase": "select",
+                    "app": None,
+                    "draft": None,
+                    "reply": "",
+                    "needs_app": summaries,
+                    "open_apps": summaries,
+                }
+            state = active[0]
+
+        if message_id and message_id in (state.get("seen") or {}):
+            return _decorate(container, state, state["seen"][message_id])
+
+        if template:
+            _apply_template_upload(container, state if state.get("active") else None, template)
 
         if cancel:
-            if existing is None or not existing.get("active"):
-                return {"ok": True, "active": False, "phase": "idle", "app": None, "reply": "", "done": False}
-            state = existing
-            state.update({
+            if not state.get("active"):
+                result = {
+                    "ok": True,
+                    "active": False,
+                    "phase": "idle",
+                    "app": state.get("app"),
+                    "draft": state["draft"],
+                    "reply": "",
+                    "done": False,
+                }
+                return _decorate(container, state, result)
+            if state.get("app") and (rh.ROOT / state["app"] / "manifest.json").exists():
+                rh.cmd_discard(SimpleNamespace(app=state["app"]))
+            _cleanup_inbox(state)
+            state.update({"active": False, "collect_done": False, "choices": {}, "queued": []})
+            result = {
+                "ok": True,
                 "active": False,
+                "phase": "cancelled",
                 "app": None,
-                "header": {"applicant": "", "department": "", "project": "", "category": None},
-                "set": [],
-                "collect_done": False,
-                "choices": {},
-                "queued": [],
-            })
-            result = {"ok": True, "active": False, "phase": "cancelled", "app": None, "reply": "已取消本次报销。", "done": False}
-            return _save(chat_key, state, result, message_id, cache=True)
+                "draft": state["draft"],
+                "reply": "已取消本次报销。",
+                "done": False,
+            }
+            _save(container, state, result, message_id, cache=True)
+            return _decorate(container, state, result)
 
-        if entry:
-            seen = (existing or {}).get("seen") or {}
-            state = _fresh_state(chat_key, seen)
-        elif existing is None or not existing.get("active"):
-            return {"ok": True, "active": False, "phase": "idle", "app": None, "reply": "", "done": False}
-        else:
-            state = existing
+        if not state.get("active"):
+            if template:
+                _write_container(container)
+            result = {
+                "ok": True,
+                "active": False,
+                "phase": "idle",
+                "app": state.get("app"),
+                "draft": state["draft"],
+                "reply": "",
+                "done": False,
+            }
+            return _decorate(container, state, result)
 
-        return _handle_step(
-            state,
-            message_id=message_id,
-            header_items=headers or [],
-            files=files or [],
-            fields_args=fields or [],
-            subject_items=subjects or [],
-            choice_items=choices or [],
-            done=done,
-        )
+        result = _handle_step(container, state, **step_args)
+        return _decorate(container, state, result)

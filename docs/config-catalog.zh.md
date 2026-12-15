@@ -4857,6 +4857,26 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-skill-photocraft -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-skill-reimbursement -->
+<a id="deepseek-aidsh-skill-reimbursement"></a>
+
+## `@deepseek-ai/dsh-skill-reimbursement`
+
+- `source`: [`packages/skill/skill-reimbursement/src/index.ts:9`](../packages/skill/skill-reimbursement/src/index.ts)
+
+```ts config-catalog
+/** Optional runtime overrides for the bundled reimbursement CLI. */
+export interface Config {
+  /** Absolute `skills/` directory holding `reimbursement/scripts/reimbursement.py`. */
+  readonly assetRoot?: string
+  /** Python interpreter command; defaults to `python3`. */
+  readonly python?: string
+  /** Per-call deadline in milliseconds; defaults to 600000. */
+  readonly timeoutMs?: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-skill-reimbursement -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-speech-to-text-deepseek -->
 <a id="deepseek-aidsh-speech-to-text-deepseek"></a>
 

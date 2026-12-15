@@ -139,6 +139,13 @@ def _load(app_dir: Path) -> dict:
     return json.loads((app_dir / "manifest.json").read_text(encoding="utf-8"))
 
 
+def _lifecycle(manifest: dict) -> str:
+    value = str(manifest.get("lifecycle") or "").strip()
+    if value in {"draft", "completed", "canceled", "superseded"}:
+        return value
+    return "completed" if manifest.get("status") == "filled" else "draft"
+
+
 def _save(app_dir: Path, manifest: dict) -> None:
     manifest["updated_at"] = _now()
     _atomic(app_dir / "manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
@@ -222,6 +229,60 @@ def _row(fields: dict, applicant: str) -> dict:
         "special_invoice": special,
         "is_red": bool(fields.get("is_red")) or amount.startswith("-"),
     }
+
+
+def _validate_user_template(path: Path) -> None:
+    source = path.expanduser()
+    if not source.is_file():
+        raise WorkflowError("template-not-found", f"找不到报销模板：{source}")
+    if source.suffix.lower() != ".xlsx":
+        raise WorkflowError("template-invalid", "报销模板必须是 .xlsx 文件")
+    try:
+        fill_form.validate_template(source)
+    except fill_form.FormError as error:
+        raise WorkflowError(error.code, error.message) from error
+
+
+def attach_template(app_dir: Path, manifest: dict, source_path: Path, original_name: str | None = None) -> dict:
+    """Copy and validate a conversation-uploaded template into the application."""
+    source = source_path.expanduser()
+    _validate_user_template(source)
+    name = original_name or source.name
+    stored_name = f"template_{_sanitize(name)}"
+    if not stored_name.lower().endswith(".xlsx"):
+        stored_name += ".xlsx"
+    target = app_dir / stored_name
+    if source.resolve() != target.resolve():
+        shutil.copyfile(source, target)
+    record = {"source": "user", "file": stored_name, "name": name}
+    manifest["template"] = record
+    return record
+
+
+def store_user_template(app_id: str, source_path: Path, original_name: str | None = None) -> dict:
+    """Attach a user-uploaded template to an existing application."""
+    app_dir = _resolve_app(app_id)
+    with _Lock(app_dir):
+        manifest = _load(app_dir)
+        record = attach_template(app_dir, manifest, source_path, original_name)
+        _save(app_dir, manifest)
+    return record
+
+
+def _template_record(manifest: dict) -> dict:
+    record = manifest.get("template")
+    if isinstance(record, dict) and record.get("source") == "user":
+        return {"source": "user", "name": record.get("name"), "file": record.get("file")}
+    return {"source": "bundled", "name": TEMPLATE.name}
+
+
+def _template_path(app_dir: Path, manifest: dict) -> Path:
+    record = manifest.get("template")
+    if isinstance(record, dict) and record.get("source") == "user" and record.get("file"):
+        path = app_dir / str(record["file"])
+        if path.is_file():
+            return path
+    return TEMPLATE
 
 
 def _recognise(path: Path) -> dict:
@@ -312,6 +373,9 @@ def cmd_init(args) -> dict:
     config = _config()
     department = (args.department or "").strip() or str(config.get("department") or "").strip()
     category = (args.category or "").strip() or str(config.get("category") or "").strip()
+    template_arg = getattr(args, "template", None)
+    if template_arg:
+        _validate_user_template(Path(template_arg))
     pending = [key for key, value in (("department", department), ("category", category)) if not value]
     app_id = f"{dt.date.today():%Y%m%d}-{_slug(applicant)}-{hashlib.sha256(os.urandom(8)).hexdigest()[:6]}"
     app_dir = ROOT / app_id
@@ -324,6 +388,7 @@ def cmd_init(args) -> dict:
         "created_at": _now(),
         "updated_at": _now(),
         "status": "collecting",
+        "lifecycle": "draft",
         "applicant": applicant,
         "department": (args.department or "").strip(),
         "category": (args.category or "").strip(),
@@ -341,6 +406,14 @@ def cmd_init(args) -> dict:
         },
         "exports": [],
     }
+    chat = getattr(args, "chat", None)
+    if chat:
+        manifest["chat"] = chat
+    draft = getattr(args, "draft", None)
+    if draft:
+        manifest["draft"] = draft
+    if template_arg:
+        attach_template(app_dir, manifest, Path(template_arg))
     _save(app_dir, manifest)
     return {
         "ok": True,
@@ -349,6 +422,7 @@ def cmd_init(args) -> dict:
         "department": department or None,
         "category": category or None,
         "pending": pending,
+        "template": _template_record(manifest),
     }
 
 
@@ -420,8 +494,8 @@ def cmd_add(args) -> dict:
         raise WorkflowError("file-not-found", f"找不到文件：{source}")
     app_dir = _resolve_app(args.app)
     sha = _sha256(source)
-    # 同一份票可能已收进另一笔申请；跨单拦截，避免重复报销。
-    # .archive 下的作废单不算数。
+    # 同一份票可能已收进另一笔进行中的申请；跨单拦截，避免重复报销。
+    # 已完成、已取消或作废的申请保留原处供查看，但不再拦截新单。
     for other in sorted(ROOT.glob("*/manifest.json")):
         if other.parent == app_dir or other.parent.name.startswith("."):
             continue
@@ -429,11 +503,13 @@ def cmd_add(args) -> dict:
             other_manifest = json.loads(other.read_text(encoding="utf-8"))
         except (json.JSONDecodeError, OSError):
             continue
+        if _lifecycle(other_manifest) != "draft":
+            continue
         for material in other_manifest.get("materials") or []:
             if material.get("sha256") == sha:
                 raise WorkflowError(
                     "duplicate-in-other-app",
-                    f"该文件已收进申请 {other.parent.name}（材料 {material.get('id')}）；要重开一笔先 discard 旧单，确需两笔都收再核对面额",
+                    f"该文件已收进另一笔进行中的申请 {other.parent.name}（材料 {material.get('id')}）；先完成或取消那一笔，确需两笔都收再核对面额",
                 )
     with _Lock(app_dir):
         manifest = _load(app_dir)
@@ -522,6 +598,7 @@ def cmd_list(args) -> dict:
             {
                 "id": manifest["id"],
                 "status": manifest.get("status"),
+                "lifecycle": _lifecycle(manifest),
                 "applicant": manifest.get("applicant"),
                 "category": manifest.get("category"),
                 "rows": len(manifest["form"]["rows"]),
@@ -539,6 +616,9 @@ def cmd_fill(args) -> dict:
     app_dir = _resolve_app(args.app)
     with _Lock(app_dir):
         manifest = _load(app_dir)
+        template_arg = getattr(args, "template", None)
+        if template_arg:
+            attach_template(app_dir, manifest, Path(template_arg))
         form = manifest["form"]
         if not form["rows"]:
             raise WorkflowError("no-rows", "还没有明细行")
@@ -560,6 +640,7 @@ def cmd_fill(args) -> dict:
             "fill_date": form.get("fill_date") or dt.date.today().isoformat(),
             "pages": pages,
             "loan": form.get("loan") or "0.00",
+            "project": project,
             "rows": rows,
         }
         input_path = app_dir / "input.json"
@@ -571,15 +652,25 @@ def cmd_fill(args) -> dict:
             while output.exists():
                 output = app_dir / "out" / f"{stem}_v{version}{suffix}"
                 version += 1
+        template_path = _template_path(app_dir, manifest)
+        template_record = _template_record(manifest)
         try:
-            receipt = fill_form.fill(input_path, output, TEMPLATE)
+            receipt = fill_form.fill(input_path, output, template_path)
         except fill_form.FormError as error:
             raise WorkflowError(error.code, error.message) from error
         manifest["status"] = "filled"
+        manifest["lifecycle"] = "completed"
+        manifest["template"] = template_record
         manifest["form"]["pages"] = pages
         manifest["exports"].append({"path": str(output.relative_to(app_dir)), "created_at": _now(), "sha256": _sha256(output)})
         _save(app_dir, manifest)
-        return {"ok": True, "app": manifest["id"], "path": str(output), "receipt": receipt}
+        return {
+            "ok": True,
+            "app": manifest["id"],
+            "path": str(output),
+            "receipt": receipt,
+            "template": template_record,
+        }
 
 
 def cmd_config(args) -> dict:
@@ -622,16 +713,15 @@ def cmd_extract(args) -> dict:
 
 
 def cmd_discard(args) -> dict:
-    """Void one application: move it into ROOT/.archive so its tickets no
-    longer block a fresh add, without destroying anything."""
+    """Void one application in place: mark it canceled so its tickets no
+    longer block a draft, keeping every file under its original directory."""
     app_dir = _resolve_app(args.app)
-    archive = ROOT / ".archive"
-    archive.mkdir(exist_ok=True)
-    target = archive / app_dir.name
-    if target.exists():
-        raise WorkflowError("archive-exists", f"归档里已有同名申请：{target}")
-    shutil.move(str(app_dir), str(target))
-    return {"ok": True, "discarded": app_dir.name, "archive": str(target)}
+    with _Lock(app_dir):
+        manifest = _load(app_dir)
+        manifest["lifecycle"] = "canceled"
+        manifest["canceled_at"] = _now()
+        _save(app_dir, manifest)
+    return {"ok": True, "discarded": app_dir.name, "path": str(app_dir), "lifecycle": "canceled"}
 
 
 def _missing(form: dict) -> list[str]:
@@ -662,6 +752,7 @@ def cmd_status(args) -> dict:
         apps.append({
             "id": manifest["id"],
             "status": manifest.get("status"),
+            "lifecycle": _lifecycle(manifest),
             "applicant": manifest.get("applicant"),
             "department": form.get("department") or manifest.get("department"),
             "category": form.get("category") or manifest.get("category"),
@@ -669,6 +760,7 @@ def cmd_status(args) -> dict:
             "rows": len(form.get("rows") or []),
             "pending": form.get("pending") or [],
             "missing": _missing(form),
+            "template": _template_record(manifest),
             "updated_at": manifest.get("updated_at"),
         })
     return {
@@ -685,8 +777,12 @@ def cmd_status(args) -> dict:
 
 
 def cmd_subjects(args) -> dict:
-    """The subject list the template validates against, for agents that must
-    pick one without reading the workbook."""
+    """The subject list the chosen template validates against."""
+    app_id = getattr(args, "app", None)
+    if app_id:
+        app_dir = _resolve_app(app_id)
+        manifest = _load(app_dir)
+        return {"ok": True, "subjects": fill_form.subjects(_template_path(app_dir, manifest))}
     return {"ok": True, "subjects": fill_form.subjects(TEMPLATE)}
 
 
@@ -696,9 +792,11 @@ def cmd_flow(args) -> dict:
 
     return flow.handle(
         chat=args.chat or "",
+        app=args.app,
         entry=bool(args.entry),
         cancel=bool(args.cancel),
         done=bool(args.done),
+        template=args.template,
         headers=args.header or [],
         files=args.file or [],
         fields=args.fields or [],
@@ -724,6 +822,7 @@ def main(argv: list[str] | None = None) -> int:
     init.add_argument("--department")
     init.add_argument("--category")
     init.add_argument("--filler")
+    init.add_argument("--template", help="用户在对话里上传的报销单模板 .xlsx 路径")
     init.set_defaults(handler=cmd_init)
 
     add = sub.add_parser("add")
@@ -747,6 +846,7 @@ def main(argv: list[str] | None = None) -> int:
     listing.set_defaults(handler=cmd_list)
 
     subjects = sub.add_parser("subjects", help="打印模板允许的报销科目清单")
+    subjects.add_argument("--app", help="指定申请，按其使用/上传的模板返回科目；省略用内置模板")
     subjects.set_defaults(handler=cmd_subjects)
 
     text = sub.add_parser("text", help="只探测 PDF 文本层；读不到时由调用方按 SKILL.md 走内嵌 XML 或渲染")
@@ -761,7 +861,7 @@ def main(argv: list[str] | None = None) -> int:
     status.add_argument("--app")
     status.set_defaults(handler=cmd_status)
 
-    discard = sub.add_parser("discard", help="作废一笔申请：移入 .archive，票据不再拦截新单")
+    discard = sub.add_parser("discard", help="作废一笔申请：原位标记为 canceled，文件保留，不再拦截新单")
     discard.add_argument("--app")
     discard.set_defaults(handler=cmd_discard)
 
@@ -771,11 +871,14 @@ def main(argv: list[str] | None = None) -> int:
 
     fill = sub.add_parser("fill")
     fill.add_argument("--app")
+    fill.add_argument("--template", help="用户在对话里上传的报销单模板 .xlsx 路径")
     fill.set_defaults(handler=cmd_fill)
 
     flow = sub.add_parser("flow", help="IM /报销 槽位状态机：agent 传入结构化意图，返回固定回复")
-    flow.add_argument("--chat", help="聊天标识；同一聊天共用一份流程状态")
-    flow.add_argument("--entry", action="store_true", help="用户发送 /报销：新建一轮报销流程")
+    flow.add_argument("--chat", help="聊天标识；同一聊天可同时保存多笔报销草稿")
+    flow.add_argument("--app", help="多笔并存时指定目标：init 输出的 app 或流程返回的 draft；单笔时可省略")
+    flow.add_argument("--template", help="用户在对话里上传的报销单模板 .xlsx 路径；未上传则用内置模板")
+    flow.add_argument("--entry", action="store_true", help="用户发送 /报销：新建一笔报销草稿，不影响已有草稿")
     flow.add_argument("--cancel", action="store_true", help="用户取消本轮报销")
     flow.add_argument("--done", action="store_true", help="用户表示发票已发完")
     flow.add_argument("--header", action="append", default=[], help="表头槽位 key=value，可重复")

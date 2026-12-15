@@ -31,6 +31,11 @@
       name: '@deepseek-ai/dsh-skill-photocraft'
       disabled: !!js "!!process.env.VH_PHOTOCRAFT_OFF"
 
+    # IM /报销 flow tool: wraps the reimbursement slot state machine with the
+    # current IM session and user message ids.
+    - id: skill-reimbursement
+      name: '@deepseek-ai/dsh-skill-reimbursement'
+
     # AI-album has no tool row: its photo grid only ever rendered inside the
     # Turn's folded "thinking" process, while the output area is owned by
     # `present` deliverables. The flow ships as a plain skill (skills/album)

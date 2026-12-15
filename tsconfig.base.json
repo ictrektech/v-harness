@@ -731,6 +731,7 @@
       "@deepseek-ai/dsh-skill-image-studio": ["./packages/skill/skill-image-studio/src"],
       "@deepseek-ai/dsh-skill-office": ["./packages/skill/skill-office/src"],
       "@deepseek-ai/dsh-skill-photocraft": ["./packages/skill/skill-photocraft/src"],
+      "@deepseek-ai/dsh-skill-reimbursement": ["./packages/skill/skill-reimbursement/src"],
       "@deepseek-ai/dsh-spill": ["./packages/spill/spill/src"],
       "@deepseek-ai/dsh-spill-local": ["./packages/spill/spill-local/src"],
       "@deepseek-ai/dsh-spill-policy": ["./packages/spill/spill-policy/src"],

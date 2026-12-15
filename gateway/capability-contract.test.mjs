@@ -79,6 +79,7 @@ const HANDLERS = {
   album: album.handleAlbumEgress,
   photocraft: photocraft.handlePhotocraft,
   'image-studio': imageStudio.handleImageStudioEgress,
+  'v-lens': vlens.handleVlensEgress,
   weknora: weknora.handleWeknoraEgress,
   'vh-services': (_namespace, req, res, contract) => services.handleServicesEgress({
     subject: contract.subject,

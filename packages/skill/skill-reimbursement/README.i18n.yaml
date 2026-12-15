@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/skill/skill-reimbursement/README.md
+/:
+  en: a3335b9c33f9a438
+  zh: 853bf61566b8ea4c
+/deepseek-ai-dsh-skill-reimbursement:
+  en: 81a0332eaeb347e2
+  zh: bf37a436143eb996
+/deepseek-ai-dsh-skill-reimbursement/summary:
+  en: 85cdacc3605e47ba
+  zh: 3a3ce8a8939d5260
+/deepseek-ai-dsh-skill-reimbursement/table-of-contents:
+  en: cbfb676bb9a7a2de
+  zh: 2b268918387476b8
+/deepseek-ai-dsh-skill-reimbursement/use-this-package:
+  en: 143f72b2b8dad457
+  zh: db2cc6d6254fe33b
+/deepseek-ai-dsh-skill-reimbursement/understand-the-implementation:
+  en: 52005fa651a71155
+  zh: 2aad68ab9e04c9aa
+/deepseek-ai-dsh-skill-reimbursement/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-skill-reimbursement/model-experience/reimbursement-flow-tool:
+  en: 9099f078f79a0481
+  zh: 9fb491f997589a7f
+/deepseek-ai-dsh-skill-reimbursement/model-experience/reimbursement-flow-tool/what-the-model-sees:
+  en: d8c5db6e9a8519ab
+  zh: ece0654a1a2ac935
+/deepseek-ai-dsh-skill-reimbursement/model-experience/reimbursement-flow-tool/token-effect:
+  en: 5d54735165d90c63
+  zh: a7bea5231917cd02
+/deepseek-ai-dsh-skill-reimbursement/model-experience/reimbursement-flow-tool/kv-cache-effect:
+  en: 9e6a7cb1732a07a8
+  zh: 6c8230ca7881c0b7
+/deepseek-ai-dsh-skill-reimbursement/known-limitations-and-deferred-work:
+  en: c1873f45afd7c92c
+  zh: e0ef365060543659
+/deepseek-ai-dsh-skill-reimbursement/known-limitations-and-deferred-work/dev-note:
+  en: 29a01a2ff8a122a9
+  zh: 404384d213031fb6

@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import re
 import shutil
@@ -21,6 +23,14 @@ import fill_form  # noqa: E402
 import reimbursement  # noqa: E402
 
 TEMPLATE = SKILL / "assets" / "费用报销单模板一.xlsx"
+
+
+def user_template_path(folder: str) -> Path:
+    workbook = openpyxl.load_workbook(TEMPLATE)
+    workbook["报销单模板一 (3)"]["A2"] = "用户上传模板"
+    target = Path(folder) / "用户模板.xlsx"
+    workbook.save(target)
+    return target
 
 
 def row(**overrides):
@@ -281,6 +291,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(reimbursement.main(["fill", "--app", app]), 0)
         manifest = json.loads(next(self.root.glob("*/manifest.json")).read_text(encoding="utf-8"))
         self.assertEqual(manifest["status"], "filled")
+        self.assertEqual(manifest["template"]["source"], "bundled")
         exported = self.root / manifest["id"] / manifest["exports"][0]["path"]
         self.assertTrue(exported.is_file())
         self.assertEqual(openpyxl.load_workbook(exported)["报销单模板一 (3)"]["K5"].value, "办公费")
@@ -381,6 +392,68 @@ class WorkflowTests(unittest.TestCase):
         manifest = json.loads(next(self.root.glob("*/manifest.json")).read_text(encoding="utf-8"))
         self.assertEqual(manifest["form"]["rows"], [])
 
+    def test_user_uploaded_template_on_init_is_used_for_fill(self):
+        template = user_template_path(self.folder)
+        self.assertEqual(
+            reimbursement.main([
+                "init", "--applicant", "张三", "--department", "研发部", "--category", "管理",
+                "--template", str(template),
+            ]),
+            0,
+        )
+        app = self.app_id()
+        self.assertEqual(
+            reimbursement.main(["add", str(self.invoice), "--app", app, "--fields-file", str(self.fields)]),
+            0,
+        )
+        self.assertEqual(
+            reimbursement.main(["update", "--app", app, "--row", "1", "--field", "subject=办公费"]),
+            0,
+        )
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(reimbursement.main(["fill", "--app", app]), 0)
+        result = json.loads(out.getvalue().strip())
+        self.assertEqual(result["template"], {
+            "source": "user",
+            "name": "用户模板.xlsx",
+            "file": "template_用户模板.xlsx",
+        })
+        manifest = json.loads((self.root / app / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["template"]["source"], "user")
+        self.assertTrue((self.root / app / "template_用户模板.xlsx").is_file())
+        exported = self.root / app / manifest["exports"][0]["path"]
+        sheet = openpyxl.load_workbook(exported)["报销单模板一 (3)"]
+        self.assertEqual(sheet["A2"].value, "用户上传模板")
+        self.assertEqual(sheet["K5"].value, "办公费")
+        self.assertEqual(sheet["C5"].value, "张三")
+        self.assertEqual(sheet["M2"].value, "管理")
+
+    def test_user_uploaded_template_can_be_passed_to_fill(self):
+        template = user_template_path(self.folder)
+        self.assertEqual(
+            reimbursement.main(["init", "--applicant", "张三", "--department", "研发部", "--category", "管理"]),
+            0,
+        )
+        app = self.app_id()
+        self.assertEqual(
+            reimbursement.main(["add", str(self.invoice), "--app", app, "--fields-file", str(self.fields)]),
+            0,
+        )
+        self.assertEqual(
+            reimbursement.main(["update", "--app", app, "--row", "1", "--field", "subject=办公费"]),
+            0,
+        )
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(reimbursement.main(["fill", "--app", app, "--template", str(template)]), 0)
+        result = json.loads(out.getvalue().strip())
+        self.assertEqual(result["template"]["source"], "user")
+        manifest = json.loads((self.root / app / "manifest.json").read_text(encoding="utf-8"))
+        exported = self.root / app / manifest["exports"][0]["path"]
+        sheet = openpyxl.load_workbook(exported)["报销单模板一 (3)"]
+        self.assertEqual(sheet["A2"].value, "用户上传模板")
+
     def test_status_reads_fields_from_form(self):
         self.assertEqual(reimbursement.main(["init", "--applicant", "张三", "--category", "管理"]), 0)
         app = self.app_id()
@@ -408,6 +481,69 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(reimbursement.main(["status"]), 0)
         data = json.loads(buffer.getvalue().strip().splitlines()[-1])
         self.assertEqual(data["apps"][0]["missing"], ["department", "category", "row-1-subject"])
+
+    def test_discard_keeps_files_in_place_and_releases_duplicate_check(self):
+        self.assertEqual(
+            reimbursement.main(["init", "--applicant", "张三", "--department", "研发部", "--category", "管理"]),
+            0,
+        )
+        first = self.app_id()
+        self.assertEqual(
+            reimbursement.main(["add", str(self.invoice), "--app", first, "--fields-file", str(self.fields)]),
+            0,
+        )
+        self.assertEqual(reimbursement.main(["discard", "--app", first]), 0)
+        first_dir = self.root / first
+        self.assertTrue(first_dir.is_dir())
+        manifest = json.loads((first_dir / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["lifecycle"], "canceled")
+        self.assertTrue((first_dir / "materials").is_dir())
+        self.assertTrue(list((first_dir / "materials").iterdir()))
+        self.assertEqual(
+            reimbursement.main(["init", "--applicant", "李四", "--department", "研发部", "--category", "管理"]),
+            0,
+        )
+        second = next(
+            path.parent.name
+            for path in self.root.glob("*/manifest.json")
+            if path.parent.name != first
+        )
+        self.assertEqual(
+            reimbursement.main(["add", str(self.invoice), "--app", second, "--fields-file", str(self.fields)]),
+            0,
+        )
+
+    def test_completed_app_does_not_block_same_invoice_in_new_draft(self):
+        self.assertEqual(
+            reimbursement.main(["init", "--applicant", "张三", "--department", "研发部", "--category", "管理"]),
+            0,
+        )
+        first = self.app_id()
+        self.assertEqual(
+            reimbursement.main(["add", str(self.invoice), "--app", first, "--fields-file", str(self.fields)]),
+            0,
+        )
+        self.assertEqual(
+            reimbursement.main(["update", "--app", first, "--row", "1", "--field", "subject=办公费"]),
+            0,
+        )
+        self.assertEqual(reimbursement.main(["fill", "--app", first]), 0)
+        first_manifest = json.loads((self.root / first / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(first_manifest["lifecycle"], "completed")
+        self.assertEqual(
+            reimbursement.main(["init", "--applicant", "李四", "--department", "研发部", "--category", "管理"]),
+            0,
+        )
+        second = next(
+            path.parent.name
+            for path in self.root.glob("*/manifest.json")
+            if path.parent.name != first
+        )
+        self.assertNotEqual(first, second)
+        self.assertEqual(
+            reimbursement.main(["add", str(self.invoice), "--app", second, "--fields-file", str(self.fields)]),
+            0,
+        )
 
 
 if __name__ == "__main__":
