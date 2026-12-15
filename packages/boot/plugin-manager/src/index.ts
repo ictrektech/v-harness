@@ -1373,13 +1373,15 @@ export class PluginManager extends TypertRemoteService {
     if (!enabled && previous.includes(name)) {
       if (this.protectsManager(name)) throw new ManagementFailure('management-required')
     }
-    let bundles: readonly string[]
+    let bundles: string[]
     if (!enabled) bundles = previous.filter(item => item !== name)
-    else if (previous.includes(name)) bundles = previous
+    else if (previous.includes(name)) bundles = [...previous]
     else {
       const order = this.updateBundleOrders.get(name)
       const rank = order === undefined ? -1 : order.indexOf(name)
-      const before = rank > 0 ? order.slice(0, rank).findLast(item => previous.includes(item)) : undefined
+      const before = order === undefined || rank <= 0
+        ? undefined
+        : order.slice(0, rank).findLast(item => previous.includes(item))
       const index = order === undefined ? previous.length : before === undefined ? 0 : previous.indexOf(before) + 1
       bundles = [...previous.slice(0, index), name, ...previous.slice(index)]
     }
