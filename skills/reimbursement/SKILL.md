@@ -145,27 +145,24 @@ python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py fill --app 
 IM 渠道里的 `/报销` 走槽位状态机，通过 `reimbursement_flow` 工具驱动；其他说法和网页流程仍按上面六步交付。状态机只保存槽位、校验、渲染提示和出单，**语义理解由你完成**：
 
 - `reimbursement_flow` 自动绑定当前聊天会话和入站消息 id，**不要自己猜或传聊天 id、消息 id，也不要再手工执行 `reimbursement.py flow`**；工具不可用就直接说明当前环境不支持 IM 报销流程。
-- 同一个聊天可以同时存在多笔报销草稿（例如先后或同时帮多个人报销），每笔有独立的 `draft` 和一旦建单后的 `app`。工具的可选参数 `app` 用来指定操作哪一笔：传上一轮结果里的 `app`，表头未齐还没有 `app` 时传 `draft`。只有一笔进行中时可以省略。
+- 同一个聊天只维护**当前一笔**报销流程。用户发 `/报销` 传 `entry: true`：开始或重开当前流程（不恢复历史已完成/已取消的单，旧单文件仍留在磁盘）。拿不准是不是要继续上一笔、还是用户已经想换人/重开时，直接问用户，不要自己假设。
+- 用户消息有任何拿不准的地方（比如多张票科目不确定、用户意图不清、某个字段含义不明），**直接问用户**，不要猜。
 - 把用户的每条消息解析成结构化槽位参数传给工具，不要自己维护对话流程或拼业务提示。
-- 用户发 `/报销`：传 `entry: true`；同一条消息里已经带了表头信息就一起传 `header`。每次 `entry` 都新建一笔独立草稿，不覆盖其它正在进行的草稿，也不恢复历史已完成/已取消的单。
-- 用户发来自己的报销单模板 `.xlsx`（不是发票/材料）时，把本地路径放到 `template: "<路径>"` 调用 `reimbursement_flow`，**不要放进 `file`**。工具会记住这个对话的模板，后续新建/继续的报销都优先使用它；用户再传新模板时覆盖旧的。没有上传模板就不传 `template`，默认使用内置《费用报销单模板一》。用户在 `/报销` 之后单独发模板也可以，工具返回当前进度提示；在没有进行中的草稿时上传模板，会回复已收到模板。
+- 用户发来自己的报销单模板 `.xlsx`（不是发票/材料）时，把本地路径放到 `template: "<路径>"` 调用 `reimbursement_flow`，**不要放进 `file`**。工具会记住这个对话的模板，后续新建/继续的报销都优先使用它；用户再传新模板时覆盖旧的。没有上传模板就不传 `template`，默认使用内置《费用报销单模板一》。用户在 `/报销` 之后单独发模板也可以，工具返回当前进度提示；没有进行中的流程时上传模板，会回复已收到模板。
 - 表头槽位用字符串数组：`header: ["applicant=张三", "department=研发部", "project=项目A", "category=研发"]`。用户用自然语言说或更正表头都转成这些字符串；项目没有时传 `project=`。**类别由你根据部门、项目和《常见报销事项指引》/制度判断，取值以工具返回的 `allowed_categories`（模板校验列表）为准**，不向用户追问类别；判断依据不足或列表里没有合适项才问用户。需要先拿候选类别时不传 `category`，工具会返回 `needs_category` 和 `allowed_categories`，再补齐。
-- 发票：把入站图片/PDF 的本地路径放到 `file: ["<路径>"]`。`cloud` 模式下第一次调用可能返回 `needs_fields`：用 `read_image` 或 `text` 读票，按 `add` 的字段 JSON 规范把每张票的字段对象按顺序放到 `fields`（与 `file` 对齐）再调用一次；多笔进行中时这次重调要带上同一笔的 `app` 或 `draft`。`local` 模式不用传 `fields`。用户随时补发的发票、表头没填完时先发的发票，都直接传 `file`，状态机会先收下并提醒缺的表头。
+- 发票：把入站图片/PDF 的本地路径放到 `file: ["<路径>"]`。`cloud` 模式下第一次调用可能返回 `needs_fields`：用 `read_image` 或 `text` 读票，按 `add` 的字段 JSON 规范把每张票的字段对象按顺序放到 `fields`（与 `file` 对齐）再调用一次。`local` 模式不用传 `fields`。用户随时补发的发票、表头没填完时先发的发票，都直接传 `file`，状态机会先收下并提醒缺的表头。
 - 用户说“好了 / 发完了 / 就这样”：传 `done: true`。如果发票一张都没有，状态机会提示先发发票。
-- 工具返回的 `result` 是状态机 JSON，按其字段处理：`reply` **原样发送给用户**，不要改写或补充。结果里的 `app` 是建单后的申请编号，`draft` 是流程草稿编号；跟进某笔时把它们放进 `app` 参数。`open_apps` 列出当前所有进行中的草稿（`draft`、`app`、报销人、阶段），用于多人多笔切换；不要在用户没有切换时擅自改目标。
-- 多个草稿进行中且调用没带 `app` 时，工具返回 `phase: "select"` 和 `needs_app` 候选列表且不修改任何草稿：结合用户原话、报销人和上轮工具结果选定目标，再用 `app: "<app 或 draft>"` 重调；仍然无法区分时只问用户这一笔是哪一位/哪一笔，不要猜。
-- `active: false` 只说明本次操作的目标草稿已结束（完成或取消），不代表聊天里没有其它进行中的草稿；看 `open_apps` 判断是否还有其它报销。
-- 返回 `needs_category`：根据 `header` 和 `allowed_categories` 判断类别后，调 `reimbursement_flow` 传 `header: ["category=<类别>"]` 继续拿 `reply`（多笔进行中时带上同一笔的 `app` 或 `draft`）。中间结果不要发给用户。
-- 返回 `needs_choices` 和 `allowed_subjects`：`needs_choices` 列表是还缺科目候选的发票（含 `summary`、`seller_name`、`item_name`、`amount`）。按《常见报销事项指引》从中为每张票选 2–3 个 **`allowed_subjects` 里的原词**候选，用 `choice: ["<行号>=<标签>:<科目1>|<科目2>"]` 调用工具，拿到要发送的科目选择提示。标签用简短费用名（如 `餐饮费`、`交通费`）。
+- 工具返回的 `result` 是状态机 JSON，按其字段处理：`reply` **原样发送给用户**，不要改写或补充。`app` 是建单后的申请编号。`active: false` 表示当前这笔已结束（完成或取消）。
+- 返回 `needs_category`：根据 `header` 和 `allowed_categories` 判断类别后，传 `header: ["category=<类别>"]` 继续拿 `reply`。中间结果不要发给用户。
+- 返回 `needs_choices` 和 `allowed_subjects`：`needs_choices` 列表是还缺科目候选的发票（含 `summary`、`seller_name`、`item_name`、`amount`）。按《常见报销事项指引》从中为每张票选 2–3 个 **`allowed_subjects` 里的原词**候选，用 `choice: ["<行号>=<标签>:<科目1>|<科目2>"]` 调用工具，拿到要发送的科目选择提示。标签用简短费用名（如 `餐饮费`、`交通费`）。拿不准候选时直接问用户。
 - 用户回答科目（编号、科目名、一次答一部分都行）：由你解析成 `subject: ["<行号>=<科目名>"]` 调用工具；科目名必须是 `allowed_subjects` / 模板 `subjects` 里的原词。用户答案对不上模板或候选时，重新发送原来的选择提示并指出问题，不要自行编科目。
-- 用户发来的内容无法归入任何槽位（闲聊、乱序、突然发图）：不丢已有槽位；把能识别的表头/文件/科目照常传入，无法识别的就不传参数调一次 `reimbursement_flow`，拿回当前状态提示重新引导用户。用户要取消就传 `cancel: true`；多笔进行中时同时传 `app` 指定取消哪一笔，只取消那一笔并原位标记为 `canceled`，文件保留。
+- 用户发来的内容无法归入任何槽位（闲聊、乱序、突然发图）：不丢已有槽位；把能识别的表头/文件/科目照常传入，无法识别的就不传参数调一次 `reimbursement_flow`，拿回当前状态提示重新引导用户。用户要取消就传 `cancel: true`，当前单原位标记为 `canceled`，文件保留。
 - 返回 `xlsx`（同时 `done: true`、`reply` 为空）：**只发这个 xlsx 文件**。只调用一次 `present` 交付这个路径；不要调用 `dsh_im_return_file`、不要重复调用 `present`、不要上传 V-Office、不要 `open`、不要发链接、路径或审批/打印说明，最终回复不要再输出文字或 Markdown 文件链接。
 
 一次完整对话的工具调用顺序示例：
 
 ```text
 reimbursement_flow({entry: true})
-# 结果返回 draft（建单后还有 app），后续多笔时把它放进 app 参数
 reimbursement_flow({header: ["applicant=张三", "department=研发部", "project=项目A"]})
 # 若返回 needs_category：按 allowed_categories 判断后
 reimbursement_flow({header: ["category=研发"]})
@@ -174,12 +171,8 @@ reimbursement_flow({done: true})
 # 若返回 needs_choices / allowed_subjects：
 reimbursement_flow({choice: ["1=餐饮费:业务招待费|员工福利费"]})
 reimbursement_flow({subject: ["1=员工福利费"]})
-# 同一对话再帮李四报销：再发 entry: true 会新建第二笔草稿，不覆盖张三
-reimbursement_flow({entry: true, header: ["applicant=李四", "department=销售部", "project=项目B", "category=销售"]})
 # 用户上传自己的报销单模板时，把路径传给 template（不要放 file）：
 reimbursement_flow({template: "/path/to/用户报销模板.xlsx"})
-# 两人都进行中后，后续调用用 app 指定目标：
-reimbursement_flow({app: "<李四的 app 或 draft>", file: ["/tmp/invoice-2.jpg"]})
 ```
 
 ## 红线

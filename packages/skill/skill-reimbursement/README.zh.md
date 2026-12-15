@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-本插件注册面向模型的 `reimbursement_flow` 工具，通过现有 Python CLI 推进内置 `/报销` 槽位状态机。工具自动把当前 DSH session id 作为聊天键，把最近一条用户消息 id 作为重试幂等键，模型只传结构化槽位更新。每笔报销草稿保存独立状态，因此一个对话可以同时处理多笔申请；多笔并存时模型通过可选的 `app` 或 `draft` 指定目标。用户在对话里上传的 `.xlsx` 模板通过 `template` 传入，并在该对话中优先于内置模板。工具返回状态机 JSON，其中的 `allowed_categories` 和 `allowed_subjects` 来自模板校验列表，不把聊天标识放进提示词。
+本插件注册面向模型的 `reimbursement_flow` 工具，通过现有 Python CLI 推进内置 `/报销` 槽位状态机。工具自动把当前 DSH session id 作为聊天键，把最近一条用户消息 id 作为重试幂等键，模型只传结构化槽位更新。同一对话只维护当前一笔报销流程；新的 `/报销` 入口会重开当前流程。用户在对话里上传的 `.xlsx` 模板通过 `template` 传入，并在该对话中优先于内置模板。工具返回状态机 JSON，其中的 `allowed_categories` 和 `allowed_subjects` 来自模板校验列表，不把聊天标识放进提示词。
 
 ## 目录
 
@@ -38,7 +38,7 @@ kind: "package-reference"
 
 ## 理解实现
 
-`src/tool.ts` 组装现有 `reimbursement.py flow` 命令，并用 `agent.session.id` 补 `--chat`、用最近一条用户消息补 `--message-id`（优先 `source.rpcId`，否则回退到 DSH 消息 id），以及用可选的 `--app` 指定目标 `app` 或 `draft`、用可选的 `--template` 传入对话上传的模板。它通过 `ctx.shell` 在会话工作目录下、携带会话沙箱策略执行命令，返回解析后的 JSON 对象。`skills/reimbursement/scripts/flow.py` 在同一聊天键下为每笔草稿分别保存状态，因此新的 `/报销` 入口不会覆盖已有草稿；对话上传的模板单独保存，并在每笔申请建单时复制到该申请目录。
+`src/tool.ts` 组装现有 `reimbursement.py flow` 命令，并用 `agent.session.id` 补 `--chat`、用最近一条用户消息补 `--message-id`（优先 `source.rpcId`，否则回退到 DSH 消息 id），以及用可选的 `--template` 传入对话上传的模板。它通过 `ctx.shell` 在会话工作目录下、携带会话沙箱策略执行命令，返回解析后的 JSON 对象。`skills/reimbursement/scripts/flow.py` 在同一聊天键下只保存当前一笔流程状态；对话上传的模板单独保存，并在建单时复制到该申请目录。
 
 | 文件 | 职责 |
 |---|---|
@@ -53,7 +53,7 @@ kind: "package-reference"
 
 #### 模型可见内容
 
-模型只看到一个工具 `reimbursement_flow`，参数是可选目标 `app` 与可选模板 `template` 加槽位（`entry`、`cancel`、`done`、`header`、`file`、`fields`、`subject`、`choice`），没有聊天或消息标识参数。工具返回状态机 JSON，并携带 `app` 与 `draft` 身份；`needs_category` 带 `allowed_categories`，`needs_choices` 带 `allowed_subjects`，多笔草稿并存时返回 `needs_app`/`open_apps` 候选摘要。
+模型只看到一个工具 `reimbursement_flow`，参数是可选模板 `template` 加槽位（`entry`、`cancel`、`done`、`header`、`file`、`fields`、`subject`、`choice`），没有聊天或消息标识参数。工具返回状态机 JSON，并携带 `app` 身份；`needs_category` 带 `allowed_categories`，`needs_choices` 带 `allowed_subjects`。
 
 #### Token 影响
 

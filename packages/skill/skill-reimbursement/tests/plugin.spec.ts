@@ -163,7 +163,6 @@ describe('resolveRuntime', () => {
 describe('buildFlowCommand', () => {
   it('quotes executable paths and passes every slot flag', () => {
     const command = buildFlowCommand({ python: 'py thon', cli: "it's/cli.py", timeoutMs: 1000 }, {
-      app: 'draft-1',
       template: '/tmp/用户模板.xlsx',
       entry: true,
       cancel: true,
@@ -177,7 +176,6 @@ describe('buildFlowCommand', () => {
     expect(command).toBe([
       "'py thon'", "'it'\\''s/cli.py'", "'flow'",
       "'--chat'", "'session-1'", "'--message-id'", "'message-1'",
-      "'--app'", "'draft-1'",
       "'--template'", "'/tmp/用户模板.xlsx'",
       "'--entry'", "'--cancel'", "'--done'",
       "'--header'", "'applicant=张三'", "'--header'", "'project='",
@@ -210,7 +208,6 @@ describe('reimbursement_flow tool', () => {
       result: { stdout: { text: '{"ok":true,"reply":"已收到"}' } },
     })
     const value = await definition.execute({
-      app: 'draft-1',
       template: '/tmp/用户模板.xlsx',
       header: ['applicant=张三'],
       file: ['/tmp/invoice.jpg'],
@@ -226,7 +223,6 @@ describe('reimbursement_flow tool', () => {
     expect(requests).toHaveLength(1)
     const request = requests[0]
     expect(request?.command).toContain("'--chat' 'session-1' '--message-id' 'weixin-2'")
-    expect(request?.command).toContain("'--app' 'draft-1'")
     expect(request?.command).toContain("'--template' '/tmp/用户模板.xlsx'")
     expect(request?.command).toContain("'--header' 'applicant=张三'")
     expect(request?.command).toContain("'--file' '/tmp/invoice.jpg'")

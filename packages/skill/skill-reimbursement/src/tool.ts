@@ -58,7 +58,6 @@ export function resolveRuntime(config: ReimbursementPluginConfig = {}): Reimburs
 }
 
 interface FlowArgs {
-  readonly app?: string
   readonly template?: string
   readonly entry?: boolean
   readonly cancel?: boolean
@@ -78,7 +77,7 @@ function quote(value: string): string {
  * Build the shell command that runs one flow step with the tool-owned chat and message ids.
  * @param runtime - resolved executable paths.
  * @param args - structured slot updates from the model.
- * @param chat - session identity used as the draft key.
+ * @param chat - session identity used as the conversation key.
  * @param messageId - current user message identity for retry idempotency.
  * @returns one shell command string.
  */
@@ -89,7 +88,6 @@ export function buildFlowCommand(
   messageId: string,
 ): string {
   const parts = ['flow', '--chat', chat, '--message-id', messageId]
-  if (args.app !== undefined) parts.push('--app', args.app)
   if (args.template !== undefined) parts.push('--template', args.template)
   if (args.entry === true) parts.push('--entry')
   if (args.cancel === true) parts.push('--cancel')
@@ -135,12 +133,11 @@ function parseJsonObject(text: string): Record<string, JsonValue> | undefined {
 export function registerReimbursementFlowTool(ctx: Context, runtime: ReimbursementRuntime): void {
   ctx.tools.register(defineTool({
     name: 'reimbursement_flow',
-    description: 'Advance one /报销 IM reimbursement draft for the current conversation. Chat and message ids are bound automatically. Multiple reimbursements can be open at once: pass app (or draft) from a previous result to target one when several are open; omit it when only one is open. A new entry always starts a separate draft without overwriting others. When the user uploads their own reimbursement form template (.xlsx), pass its local path as template; the conversation remembers it and uses it instead of the built-in default. Return the JSON result: relay reply verbatim; needs_category returns allowed_categories; needs_choices returns allowed_subjects; needs_app returns candidate drafts to choose from; when xlsx is returned, deliver that file once with present and no extra text.',
+    description: 'Advance the current /报销 IM reimbursement flow for the conversation. Chat and message ids are bound automatically. Only one flow is active per conversation; entry starts or restarts it. If the user message is ambiguous, ask the user instead of guessing. When the user uploads their own reimbursement form template (.xlsx), pass its local path as template; the conversation remembers it and uses it instead of the built-in default. Return the JSON result: relay reply verbatim; needs_category returns allowed_categories; needs_choices returns allowed_subjects; when xlsx is returned, deliver that file once with present and no extra text.',
     parameters: {
-      app: { type: 'string', description: 'Optional target application id or draft id returned by a previous result. Pass it when several reimbursements are open in this conversation; omit it when only one draft is open.' },
       template: { type: 'string', description: 'Local path of a reimbursement form .xlsx template the user uploaded in this conversation. Omit when no template was uploaded; the built-in template is used.' },
-      entry: { type: 'boolean', description: 'User sent /报销: start a new reimbursement draft, keeping existing drafts intact.' },
-      cancel: { type: 'boolean', description: 'User cancelled the target reimbursement draft.' },
+      entry: { type: 'boolean', description: 'User sent /报销: start or restart the current reimbursement flow.' },
+      cancel: { type: 'boolean', description: 'User cancelled the current reimbursement flow.' },
       done: { type: 'boolean', description: 'User says invoices are complete (好了/发完了/就这样).' },
       header: {
         type: 'array',

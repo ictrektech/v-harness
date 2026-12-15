@@ -406,12 +406,6 @@ def cmd_init(args) -> dict:
         },
         "exports": [],
     }
-    chat = getattr(args, "chat", None)
-    if chat:
-        manifest["chat"] = chat
-    draft = getattr(args, "draft", None)
-    if draft:
-        manifest["draft"] = draft
     if template_arg:
         attach_template(app_dir, manifest, Path(template_arg))
     _save(app_dir, manifest)
@@ -792,7 +786,6 @@ def cmd_flow(args) -> dict:
 
     return flow.handle(
         chat=args.chat or "",
-        app=args.app,
         entry=bool(args.entry),
         cancel=bool(args.cancel),
         done=bool(args.done),
@@ -875,10 +868,9 @@ def main(argv: list[str] | None = None) -> int:
     fill.set_defaults(handler=cmd_fill)
 
     flow = sub.add_parser("flow", help="IM /报销 槽位状态机：agent 传入结构化意图，返回固定回复")
-    flow.add_argument("--chat", help="聊天标识；同一聊天可同时保存多笔报销草稿")
-    flow.add_argument("--app", help="多笔并存时指定目标：init 输出的 app 或流程返回的 draft；单笔时可省略")
+    flow.add_argument("--chat", help="聊天标识；同一聊天只维护当前一笔报销流程")
     flow.add_argument("--template", help="用户在对话里上传的报销单模板 .xlsx 路径；未上传则用内置模板")
-    flow.add_argument("--entry", action="store_true", help="用户发送 /报销：新建一笔报销草稿，不影响已有草稿")
+    flow.add_argument("--entry", action="store_true", help="用户发送 /报销：开始或重开当前报销流程")
     flow.add_argument("--cancel", action="store_true", help="用户取消本轮报销")
     flow.add_argument("--done", action="store_true", help="用户表示发票已发完")
     flow.add_argument("--header", action="append", default=[], help="表头槽位 key=value，可重复")
