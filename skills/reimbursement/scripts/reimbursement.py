@@ -485,7 +485,7 @@ def cmd_update(args) -> dict:
         form = manifest["form"]
         for item in args.header or []:
             key, _, value = item.partition("=")
-            if key not in {"department", "category", "applicant", "filler", "fill_date", "pages", "loan"}:
+            if key not in {"department", "category", "applicant", "filler", "fill_date", "pages", "loan", "project"}:
                 raise WorkflowError("unknown-field", f"不支持的表头字段：{key}")
             form[key] = value or None
             if key in {"department", "category"} and value.strip():
@@ -547,6 +547,11 @@ def cmd_fill(args) -> dict:
         if not (form.get("department") or manifest.get("department")):
             raise WorkflowError("missing-department", "还没有报销部门，先向用户确认")
         pages = form.get("pages") or sum(_pages(app_dir / material["file"]) for material in manifest["materials"])
+        project = str(form.get("project") or "").strip()
+        rows = [
+            {**row, "project": row.get("project") or project}
+            for row in form["rows"]
+        ]
         payload = {
             "department": form.get("department") or manifest.get("department") or "",
             "category": form.get("category") or "",
@@ -555,7 +560,7 @@ def cmd_fill(args) -> dict:
             "fill_date": form.get("fill_date") or dt.date.today().isoformat(),
             "pages": pages,
             "loan": form.get("loan") or "0.00",
-            "rows": form["rows"],
+            "rows": rows,
         }
         input_path = app_dir / "input.json"
         _atomic(input_path, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
@@ -685,6 +690,24 @@ def cmd_subjects(args) -> dict:
     return {"ok": True, "subjects": fill_form.subjects(TEMPLATE)}
 
 
+def cmd_flow(args) -> dict:
+    """Slot-based IM conversation turn driven by model-extracted intents."""
+    import flow  # noqa: PLC0415 - flow imports this module's helpers
+
+    return flow.handle(
+        chat=args.chat or "",
+        entry=bool(args.entry),
+        cancel=bool(args.cancel),
+        done=bool(args.done),
+        headers=args.header or [],
+        files=args.file or [],
+        fields=args.fields or [],
+        subjects=args.subject or [],
+        choices=args.choice or [],
+        message_id=args.message_id,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="command", required=True)
@@ -749,6 +772,19 @@ def main(argv: list[str] | None = None) -> int:
     fill = sub.add_parser("fill")
     fill.add_argument("--app")
     fill.set_defaults(handler=cmd_fill)
+
+    flow = sub.add_parser("flow", help="IM /报销 槽位状态机：agent 传入结构化意图，返回固定回复")
+    flow.add_argument("--chat", help="聊天标识；同一聊天共用一份流程状态")
+    flow.add_argument("--entry", action="store_true", help="用户发送 /报销：新建一轮报销流程")
+    flow.add_argument("--cancel", action="store_true", help="用户取消本轮报销")
+    flow.add_argument("--done", action="store_true", help="用户表示发票已发完")
+    flow.add_argument("--header", action="append", default=[], help="表头槽位 key=value，可重复")
+    flow.add_argument("--file", action="append", default=[], help="入站文件本地路径，可重复")
+    flow.add_argument("--fields", action="append", default=[], help="与 --file 对齐的字段 JSON，可重复")
+    flow.add_argument("--subject", action="append", default=[], help="科目槽位 行号=科目，可重复")
+    flow.add_argument("--choice", action="append", default=[], help="科目候选 行号=标签:科目1|科目2，可重复")
+    flow.add_argument("--message-id", help="入站消息 id，用于重投幂等")
+    flow.set_defaults(handler=cmd_flow)
 
     args = parser.parse_args(argv)
     try:

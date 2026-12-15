@@ -162,6 +162,12 @@ def subjects(template_path: Path = DEFAULT_TEMPLATE) -> list[str]:
     return _list_validation(workbook[SHEET], "K5")
 
 
+def categories(template_path: Path = DEFAULT_TEMPLATE) -> list[str]:
+    """The category list the template's header validates against."""
+    workbook = openpyxl.load_workbook(template_path)
+    return _list_validation(workbook[SHEET], "M2")
+
+
 def _unknown(code: str, value: str, label: str, allowed: list[str] | None = None) -> FormError:
     hint = f"可选：{'、'.join(allowed)}" if allowed else "用 subjects 查看可选值"
     return FormError(code, f"{label}不在模板里：{value!r}；{hint}")

@@ -135,6 +135,39 @@ python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py fill --app 
 
 4. 把返回的 `url` 原样发给用户，说明审批/签字区留空、A4 横向打印
 
+## `/报销` 入口（飞书 / 微信 / QQ 等 IM 渠道）
+
+IM 渠道里的 `/报销` 走槽位状态机，由 `reimbursement.py flow step` 驱动；其他说法和网页流程仍按上面六步交付。状态机只保存槽位、校验、渲染提示和出单，**语义理解由你完成**：
+
+- 把用户的每条消息解析成结构化意图再调用 CLI；不要自己维护对话流程或拼业务提示。
+- 每个 IM 聊天固定传同一个 `--chat <聊天标识>`，并带上入站 `--message-id <消息id>`（重投幂等）。
+- 用户发 `/报销`：调 `flow step --entry`；同一条消息里已经带了表头信息就一起传 `--header`。
+- 表头槽位：`--header applicant=张三 --header department=研发部 --header project=项目A --header category=研发`。用户用自然语言说或更正表头都转成这些参数；项目没有时传 `--header project=`。**类别由你根据部门、项目和《常见报销事项指引》/制度判断**，取值只能是模板里四类之一（`研发`、`生产制造`、`销售`、`管理`），不向用户追问类别；判断依据不足或不在模板里才问用户。
+- 发票：把入站图片/PDF 的本地路径传给 `--file <路径>`。`cloud` 模式下第一次调用可能返回 `needs_fields`：用 `read_image` 或 `text` 读票，按 `add` 的字段 JSON 规范把每张票的字段按顺序放到 `--fields '<json>'` 再调用一次（同一个 `--message-id`）。`local` 模式不用传 `--fields`。用户随时补发的发票、表头没填完时先发的发票，都直接传 `--file`，状态机会先收下并提醒缺的表头。
+- 用户说“好了 / 发完了 / 就这样”：传 `--done`。如果发票一张都没有，状态机会提示先发发票。
+- 状态机返回 `reply`：**原样发送给用户**（`present`/文本），不要改写或补充；返回 `active: false` 表示没有进行中的报销流程，按普通对话处理。
+- 返回 `needs_category`：根据 `header` 判断类别后，调 `flow step --chat <聊天标识> --header category=<类别>` 继续拿 `reply`。中间结果不要发给用户。
+- 返回 `needs_choices`：列表里是还缺科目候选的发票（含 `summary`、`seller_name`、`item_name`、`amount`）。按《常见报销事项指引》为每张票选 2–3 个模板内候选科目，用 `--choice <行号>=<标签>:<科目1>|<科目2>` 调用 `flow step`（只传 `--choice`），拿到要发送的科目选择提示。标签用简短费用名（如 `餐饮费`、`交通费`）。
+- 用户回答科目（编号、科目名、一次答一部分都行）：由你解析成 `--subject <行号>=<科目名>` 调用 `flow step`；科目名必须是模板 `subjects` 里的原词。用户答案对不上模板或候选时，重新发送原来的选择提示并指出问题，不要自行编科目。
+- 用户发来的内容无法归入任何槽位（闲聊、乱序、突然发图）：不丢已有槽位；把能识别的表头/文件/科目照常传入，无法识别的就不传参数调一次 `flow step --chat <聊天标识>`，拿回当前状态提示重新引导用户。用户要取消就传 `--cancel`。
+- 返回 `xlsx`（同时 `done: true`、`reply` 为空）：**只发这个 xlsx 文件**，用 `present` 或 IM 文件发送能力交付；不要上传 V-Office、不要 `open`、不要发链接、路径或审批/打印说明，也不要附加其他文件或文字。
+
+一次完整对话的调用顺序示例：
+
+```sh
+python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py flow step --chat c1 --entry
+python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py flow step --chat c1 \
+  --header applicant=张三 --header department=研发部 --header project=项目A --header category=研发
+python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py flow step --chat c1 \
+  --file /tmp/invoice-1.jpg --fields '<字段JSON>'
+python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py flow step --chat c1 --done
+# 若返回 needs_choices：
+python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py flow step --chat c1 \
+  --choice '1=餐饮费:业务招待费|员工福利费'
+python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py flow step --chat c1 \
+  --subject '1=员工福利费'
+```
+
 ## 红线
 
 - 不猜、不自作主张：取不到就问，问不到就停并报“缺 X，未生成”
