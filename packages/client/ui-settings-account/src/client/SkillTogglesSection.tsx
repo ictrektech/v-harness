@@ -52,10 +52,8 @@ export function SkillTogglesSection({ t }: PropsLocale<'settings.vh-skills'>) {
   }, [])
 
 
-  if (failed) return <p role="alert">{t('failed')}</p>
-  if (document === undefined) return <p role="status">{t('loading')}</p>
-
-  const toggle = (name: string, enabled: boolean): void => {
+  const toggle = useCallback((name: string, enabled: boolean): void => {
+    if (document === undefined) return
     const disabled = enabled
       ? document.disabled.filter(entry => entry !== name)
       : [...document.disabled, name]
@@ -68,9 +66,12 @@ export function SkillTogglesSection({ t }: PropsLocale<'settings.vh-skills'>) {
         setDocument(document)
       })
       .finally(() => { setBusy(undefined) })
-  }
+  }, [document])
 
   const toggleSkill = useCallback((name: string) => (next: boolean): void => { toggle(name, next) }, [toggle])
+
+  if (failed) return <p role="alert">{t('failed')}</p>
+  if (document === undefined) return <p role="status">{t('loading')}</p>
 
   const groups = [
     { id: 'services', label: t('services'), service: true },

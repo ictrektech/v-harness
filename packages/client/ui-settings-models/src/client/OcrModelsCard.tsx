@@ -63,11 +63,8 @@ export function OcrModelsCard({ t }: { t: (key: keyof typeof en) => string }) {
     return () => { controller.abort() }
   }, [])
 
-  if (loadFailed) return <section className={css.card}><p role="alert">{t('ocrUnavailable')}</p></section>
-  if (config === undefined) return <section className={css.card}><p>{t('ocrLoading')}</p></section>
-
-  const update = (enabled: boolean, model: string): void => {
-    if (saving) return
+  const update = useCallback((enabled: boolean, model: string): void => {
+    if (saving || config === undefined) return
     const previous = config
     setConfig({ ...config, enabled, model })
     setSaveFailed(false)
@@ -78,11 +75,16 @@ export function OcrModelsCard({ t }: { t: (key: keyof typeof en) => string }) {
         setSaveFailed(true)
       })
       .finally(() => { setSaving(false) })
-  }
-  const changeEnabled = useCallback((enabled: boolean): void => { update(enabled, config.model) }, [update, config])
-  const changeModel = useCallback((event: { readonly currentTarget: { readonly value: string } }): void => {
-    update(config.enabled, event.currentTarget.value)
+  }, [saving, config])
+  const changeEnabled = useCallback((enabled: boolean): void => {
+    if (config !== undefined) update(enabled, config.model)
   }, [update, config])
+  const changeModel = useCallback((event: { readonly currentTarget: { readonly value: string } }): void => {
+    if (config !== undefined) update(config.enabled, event.currentTarget.value)
+  }, [update, config])
+
+  if (loadFailed) return <section className={css.card}><p role="alert">{t('ocrUnavailable')}</p></section>
+  if (config === undefined) return <section className={css.card}><p>{t('ocrLoading')}</p></section>
 
   return <section className={css.card} aria-labelledby="models-ocr-title">
     <h3 id="models-ocr-title" className={css.title}>{t('ocrTitle')}</h3>
