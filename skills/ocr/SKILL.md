@@ -20,6 +20,7 @@ node /opt/v-harness/skills/ocr/scripts/ocr.mjs <命令> [参数...]
 | `extract <文件> [--outputs text,layout,tables] [--model auto\|<模型ID>]` | 识别一张图片或一个 PDF |
 | `models` | 列出当前可用的本地 OCR 模型 |
 
+- 使用前需要本地算力已开启（设置 → 模型 → 本地 OCR → 使用本地算力）；未开启时命令会直接报错。
 - 支持格式：`pdf`、`png`、`jpg`、`jpeg`，单文件不超过 10MB。
 - `--outputs` 默认 `text`（只要纯文本，最省 token）；需要坐标块加 `layout`，需要表格加 `tables`。
 - `--model` 默认 `auto`；不确定就不要传，或先 `models` 看可选 ID（例如 `manual/paddleocr-vl`、`manual/deepseek-ocr:3b`）。

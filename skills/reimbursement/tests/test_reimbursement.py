@@ -230,6 +230,32 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(reimbursement._model(), "manual/paddleocr-vl")
         self.assertEqual(reimbursement._recognition(), "cloud")
 
+    def test_local_compute_and_invoice_switches(self):
+        reimbursement.CONFIG_PATH.write_text(
+            json.dumps({"localCompute": True, "invoiceOcr": False, "model": "auto"}),
+            encoding="utf-8",
+        )
+        self.assertTrue(reimbursement._local_compute())
+        self.assertFalse(reimbursement._invoice_ocr())
+        self.assertEqual(reimbursement._recognition(), "cloud")
+
+        reimbursement.CONFIG_PATH.write_text(
+            json.dumps({"localCompute": True, "invoiceOcr": True, "model": "auto"}),
+            encoding="utf-8",
+        )
+        self.assertTrue(reimbursement._local_compute())
+        self.assertTrue(reimbursement._invoice_ocr())
+        self.assertEqual(reimbursement._recognition(), "local")
+
+        reimbursement.CONFIG_PATH.write_text(
+            json.dumps({"localCompute": False, "invoiceOcr": False, "model": "auto"}),
+            encoding="utf-8",
+        )
+        self.assertFalse(reimbursement._local_compute())
+        self.assertFalse(reimbursement._invoice_ocr())
+        self.assertEqual(reimbursement._recognition(), "cloud")
+        self.assertEqual(reimbursement.main(["ocr", str(self.invoice)]), 2)
+
     def test_config_stores_department_and_category(self):
         self.assertEqual(reimbursement.main(["config", "--department", "研发部", "--category", "研发"]), 0)
         self.assertEqual(reimbursement.main(["config"]), 0)

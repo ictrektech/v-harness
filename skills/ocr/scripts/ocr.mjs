@@ -52,6 +52,26 @@ function socketPath() {
 }
 
 /**
+ * Read the tenant's local OCR switches from `~/.dsh/reimbursement.json`.
+ * @returns {Promise<{ localCompute: boolean, model: string }>} enabled flag and default model.
+ */
+async function readLocalSettings() {
+  const root = process.env.DSH_HOME || join(homedir(), '.dsh')
+  try {
+    const parsed = JSON.parse(await readFile(join(root, 'reimbursement.json'), 'utf8'))
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { localCompute: false, model: 'auto' }
+    }
+    const legacyLocal = parsed.recognition === 'local'
+    const localCompute = typeof parsed.localCompute === 'boolean' ? parsed.localCompute : legacyLocal
+    const model = typeof parsed.model === 'string' && parsed.model !== '' ? parsed.model : 'auto'
+    return { localCompute, model }
+  } catch {
+    return { localCompute: false, model: 'auto' }
+  }
+}
+
+/**
  * Send one HTTP request over the capability socket.
  * @param {string} method - HTTP method.
  * @param {string} path - request path.
@@ -172,7 +192,7 @@ async function listModels() {
  * @param {string[]} argv - command arguments.
  * @returns {Promise<void>}
  */
-async function extract(argv) {
+async function extract(argv, defaultModel) {
   const { positionals, options } = parseOptions(argv)
   const target = positionals[0]
   if (target === undefined) throw new UsageError(USAGE)
@@ -188,7 +208,7 @@ async function extract(argv) {
   if (info.size > MAX_FILE_BYTES) throw new UsageError('文件超过 10MB 上限')
 
   const outputs = options.outputs ?? 'text'
-  const model = options.model ?? 'auto'
+  const model = options.model ?? defaultModel ?? 'auto'
   const data = await readFile(path)
   const boundary = `----vhocr${randomBytes(12).toString('hex')}`
   const safeName = basename(path).replace(/["\r\n]/g, '_')
@@ -223,12 +243,18 @@ try {
   const [command, ...rest] = process.argv.slice(2)
   if (command === undefined || command === '--help' || command === '-h' || command === 'help') {
     process.stdout.write(`${USAGE}\n`)
-  } else if (command === 'models') {
-    await listModels()
-  } else if (command === 'extract') {
-    await extract(rest)
   } else {
-    throw new UsageError(`未知命令：${command}\n${USAGE}`)
+    const settings = await readLocalSettings()
+    if (!settings.localCompute) {
+      throw new UsageError('本地算力（V-Lens）未开启，请先在 设置 → 模型 → 本地 OCR 中打开本地算力开关')
+    }
+    if (command === 'models') {
+      await listModels()
+    } else if (command === 'extract') {
+      await extract(rest, settings.model)
+    } else {
+      throw new UsageError(`未知命令：${command}\n${USAGE}`)
+    }
   }
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error)

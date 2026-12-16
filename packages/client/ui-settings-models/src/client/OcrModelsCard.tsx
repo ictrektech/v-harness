@@ -4,7 +4,7 @@ import type { en } from './locales.ts'
 import css from './OcrModelsCard.module.css'
 import styles from './ModelsSection.module.css'
 
-/** One local OCR engine offered for invoice recognition. */
+/** One local OCR engine offered for local recognition. */
 interface OcrModel {
   id: string
   name: string
@@ -12,9 +12,10 @@ interface OcrModel {
   ready?: boolean
 }
 
-/** The gateway's recognition settings and the engines it can offer. */
+/** The gateway's local OCR switches and the engines it can offer. */
 interface OcrConfig {
-  enabled: boolean
+  localCompute: boolean
+  invoiceOcr: boolean
   model: string
   models: OcrModel[]
   available: boolean
@@ -30,24 +31,25 @@ async function load(signal: AbortSignal): Promise<OcrConfig> {
   return await response.json() as OcrConfig
 }
 
-async function save(enabled: boolean, model: string): Promise<void> {
+async function save(localCompute: boolean, invoiceOcr: boolean, model: string): Promise<void> {
   const response = await fetch('/__vh/reimbursement/ocr', {
     method: 'PUT',
     cache: 'no-store',
     credentials: 'same-origin',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ enabled, model }),
+    body: JSON.stringify({ localCompute, invoiceOcr, model }),
   })
   if (!response.ok) throw new Error(`reimbursement/ocr: ${String(response.status)}`)
 }
 
 /**
- * Pick the local OCR engine used for invoice recognition.
+ * Pick the local OCR engine and the two local-compute switches.
  *
- * This choice is stored beside the Session model, never as it: changing the
- * OCR engine leaves the conversation model and any running step untouched.
+ * Local compute gates every V-Lens call; the invoice switch chooses whether
+ * invoice recognition uses local OCR or the conversation model. Neither choice
+ * changes the conversation model above.
  * @param props - localized copy of the Models section.
- * @returns the recognition card.
+ * @returns the local OCR card.
  */
 export function OcrModelsCard({ t }: { t: (key: keyof typeof en) => string }) {
   const [config, setConfig] = useState<OcrConfig>()
@@ -63,25 +65,31 @@ export function OcrModelsCard({ t }: { t: (key: keyof typeof en) => string }) {
     return () => { controller.abort() }
   }, [])
 
-  const update = useCallback((enabled: boolean, model: string): void => {
+  const update = useCallback((changes: Partial<Pick<OcrConfig, 'localCompute' | 'invoiceOcr' | 'model'>>): void => {
     if (saving || config === undefined) return
     const previous = config
-    setConfig({ ...config, enabled, model })
+    const next = { ...config, ...changes }
+    setConfig(next)
     setSaveFailed(false)
     setSaving(true)
-    void save(enabled, model)
+    void save(next.localCompute, next.invoiceOcr, next.model)
       .catch(() => {
         setConfig(previous)
         setSaveFailed(true)
       })
       .finally(() => { setSaving(false) })
   }, [saving, config])
-  const changeEnabled = useCallback((enabled: boolean): void => {
-    if (config !== undefined) update(enabled, config.model)
+  const changeLocalCompute = useCallback((localCompute: boolean): void => {
+    if (config === undefined) return
+    update({ localCompute, invoiceOcr: localCompute && config.invoiceOcr })
+  }, [update, config])
+  const changeInvoice = useCallback((invoiceOcr: boolean): void => {
+    if (config === undefined || !config.localCompute) return
+    update({ invoiceOcr })
   }, [update, config])
   const changeModel = useCallback((event: { readonly currentTarget: { readonly value: string } }): void => {
-    if (config !== undefined) update(config.enabled, event.currentTarget.value)
-  }, [update, config])
+    update({ model: event.currentTarget.value })
+  }, [update])
 
   if (loadFailed) return <section className={css.card}><p role="alert">{t('ocrUnavailable')}</p></section>
   if (config === undefined) return <section className={css.card}><p>{t('ocrLoading')}</p></section>
@@ -92,10 +100,19 @@ export function OcrModelsCard({ t }: { t: (key: keyof typeof en) => string }) {
     <div className={css.row}>
       <span className={css.label}>{t('ocrEnabled')}</span>
       <Switch
-        checked={config.enabled}
+        checked={config.localCompute}
         disabled={saving}
         label={t('ocrEnabled')}
-        onChange={changeEnabled}
+        onChange={changeLocalCompute}
+      />
+    </div>
+    <div className={css.row}>
+      <span className={css.label}>{t('ocrInvoice')}</span>
+      <Switch
+        checked={config.invoiceOcr}
+        disabled={saving || !config.localCompute}
+        label={t('ocrInvoice')}
+        onChange={changeInvoice}
       />
     </div>
     <div className={css.row}>
@@ -104,7 +121,7 @@ export function OcrModelsCard({ t }: { t: (key: keyof typeof en) => string }) {
         id="models-ocr-select"
         className={`${css.select} ${styles['selectInput']}`}
         value={config.model}
-        disabled={saving || !config.available || !config.enabled}
+        disabled={saving || !config.available || !config.localCompute}
         onChange={changeModel}
       >
         {config.models.map(model => <option key={model.id} value={model.id}>
@@ -112,7 +129,8 @@ export function OcrModelsCard({ t }: { t: (key: keyof typeof en) => string }) {
         </option>)}
       </select>
     </div>
-    {!config.enabled && <p className={css.hint}>{t('ocrDisabledHint')}</p>}
+    {!config.localCompute && <p className={css.hint}>{t('ocrDisabledHint')}</p>}
+    {config.localCompute && !config.invoiceOcr && <p className={css.hint}>{t('ocrInvoiceOffHint')}</p>}
     {!config.available && <p className={css.hint}>{t('ocrUnavailable')}</p>}
     {saveFailed && <p role="alert">{t('ocrSaveFailed')}</p>}
   </section>

@@ -38,6 +38,7 @@ import {
 import { startOwnedCapabilities } from './capability-ownership.mjs';
 import { CAPABILITY_NAMES, missingTenantSockets } from './capability-reconciler.mjs';
 import { capabilitiesPluginShipped } from './plugins.mjs';
+import { OcrSettingsError, parseStoredOcrSettings, serializeOcrSettings, validateOcrUpdate } from './ocr-settings.mjs';
 import { EGRESS_PREFIX, egressRefusal, handleEgress } from './egress.mjs';
 import { forgetNasScan, nasLaunchDrift } from './nas.mjs';
 import {
@@ -1828,23 +1829,18 @@ async function handleControl(req, res, url) {
     return;
   }
 
-  // Invoice-recognition settings: one switch plus one OCR model. This is
-  // deliberately separate from the Session model catalog, so choosing a local
-  // OCR engine never changes which model runs the conversation.
+  // Local OCR settings: a V-Lens local-compute master switch, an invoice
+  // switch that picks whether invoice recognition uses local OCR, and one
+  // shared OCR model. Separate from the Session model catalog so none of these
+  // choices changes the conversation model.
   if (url.pathname === '/__vh/reimbursement/ocr') {
     const record = await requireUser(req, res);
     if (!record) return;
     const home = userPaths(STATE_ROOT, record.account ?? record.linuxName).home;
     const path = join(home, '.dsh', 'reimbursement.json');
-    let stored = { recognition: 'cloud', model: 'auto' };
+    let stored = parseStoredOcrSettings(undefined);
     try {
-      const parsed = JSON.parse(await readFile(path, 'utf8'));
-      if (parsed !== null && typeof parsed === 'object') {
-        stored = {
-          recognition: parsed.recognition === 'cloud' ? 'cloud' : 'local',
-          model: typeof parsed.model === 'string' && parsed.model !== '' ? parsed.model : 'auto',
-        };
-      }
+      stored = parseStoredOcrSettings(JSON.parse(await readFile(path, 'utf8')));
     } catch (error) {
       if (error?.code !== 'ENOENT') console.error('reimbursement config unreadable:', error?.message ?? error);
     }
@@ -1859,10 +1855,12 @@ async function handleControl(req, res, url) {
         console.warn(`reimbursement OCR model list unavailable (${record.namespace}):`, error?.message ?? error);
       }
       json(res, 200, {
-        enabled: stored.recognition !== 'cloud',
+        localCompute: stored.localCompute,
+        invoiceOcr: stored.invoiceOcr,
         model: stored.model,
         models,
         available,
+        enabled: stored.localCompute && stored.invoiceOcr,
       });
       return;
     }
@@ -1881,21 +1879,28 @@ async function handleControl(req, res, url) {
       json(res, 400, { error: 'invalid-body', message: '请求体不是合法的 JSON 对象' });
       return;
     }
-    if (typeof body.enabled !== 'boolean'
-      || typeof body.model !== 'string' || body.model.length > 200
-      || /[\u0000-\u001f]/.test(body.model)) {
-      json(res, 400, { error: 'invalid-selection', message: 'enabled 必须是布尔值，model 必须是模型 ID' });
-      return;
+    let next;
+    try {
+      next = validateOcrUpdate(body);
+    } catch (error) {
+      if (error instanceof OcrSettingsError) {
+        json(res, 400, { error: error.code, message: error.message });
+        return;
+      }
+      throw error;
     }
-    const config = {
-      recognition: body.enabled ? 'local' : 'cloud',
-      model: body.model.trim() || 'auto',
-    };
+    const config = serializeOcrSettings(next);
     await mkdir(dirname(path), { recursive: true, mode: 0o700 });
     await writeFile(path, `${JSON.stringify(config, undefined, 2)}\n`, { mode: 0o600 });
     await chmod(path, 0o600);
     if (record.uid !== undefined) await chown(path, record.uid, record.uid);
-    json(res, 200, { ok: true, enabled: body.enabled, model: config.model });
+    json(res, 200, {
+      ok: true,
+      localCompute: config.localCompute,
+      invoiceOcr: config.invoiceOcr,
+      model: config.model,
+      enabled: config.localCompute && config.invoiceOcr,
+    });
     return;
   }
 

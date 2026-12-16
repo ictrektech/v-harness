@@ -84,9 +84,22 @@ def _config() -> dict:
         return {}
 
 
+def _local_compute() -> bool:
+    config = _config()
+    if isinstance(config.get("localCompute"), bool):
+        return config["localCompute"]
+    return str(config.get("recognition") or "cloud").strip().lower() == "local"
+
+
+def _invoice_ocr() -> bool:
+    config = _config()
+    if isinstance(config.get("invoiceOcr"), bool):
+        return _local_compute() and config["invoiceOcr"]
+    return _local_compute()
+
+
 def _recognition() -> str:
-    value = str(_config().get("recognition") or "cloud").strip().lower()
-    return value if value in {"local", "cloud"} else "cloud"
+    return "local" if _invoice_ocr() else "cloud"
 
 
 def _model() -> str:
@@ -343,6 +356,11 @@ def _v_lens_post(path: Path, fields: list[tuple[str, str]]) -> dict:
 
 def _ocr_text(path: Path) -> str:
     """Return the complete OCR text from V-Lens' generic document endpoint."""
+    if not _local_compute():
+        raise WorkflowError(
+            "local-compute-disabled",
+            "本地算力（V-Lens）未开启，请先在 设置 → 模型 → 本地 OCR 中打开",
+        )
     data = _v_lens_post(path, [("outputs", "text"), ("model", _model())])
     text = data.get("text")
     if not isinstance(text, str) or not text.strip():
@@ -692,6 +710,8 @@ def cmd_config(args) -> dict:
         if value not in {"local", "cloud"}:
             raise WorkflowError("invalid-recognition", "recognition 只能是 local 或 cloud")
         current["recognition"] = value
+        current["localCompute"] = value == "local"
+        current["invoiceOcr"] = value == "local"
     if args.model:
         current["model"] = args.model.strip() or "auto"
     for key in ("department", "category"):
@@ -709,6 +729,8 @@ def cmd_config(args) -> dict:
     return {
         "ok": True,
         "recognition": _recognition(),
+        "localCompute": _local_compute(),
+        "invoiceOcr": _invoice_ocr(),
         "model": _model(),
         "department": current.get("department"),
         "category": current.get("category"),
@@ -780,6 +802,8 @@ def cmd_status(args) -> dict:
         "config": config,
         "config_path": str(CONFIG_PATH),
         "recognition": _recognition(),
+        "localCompute": _local_compute(),
+        "invoiceOcr": _invoice_ocr(),
         "writable": {
             "root": os.access(ROOT if ROOT.exists() else ROOT.parent, os.W_OK),
             "config": os.access(CONFIG_PATH.parent, os.W_OK),
