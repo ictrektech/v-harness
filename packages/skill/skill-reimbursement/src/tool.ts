@@ -133,7 +133,7 @@ function parseJsonObject(text: string): Record<string, JsonValue> | undefined {
 export function registerReimbursementFlowTool(ctx: Context, runtime: ReimbursementRuntime): void {
   ctx.tools.register(defineTool({
     name: 'reimbursement_flow',
-    description: 'Advance the current /报销 IM reimbursement flow for the conversation. Chat and message ids are bound automatically. Only one flow is active per conversation; entry starts or restarts it. If the user message is ambiguous, ask the user instead of guessing. When the user uploads their own reimbursement form template (.xlsx), pass its local path as template; the conversation remembers it and uses it instead of the built-in default. Return the JSON result: relay reply verbatim; needs_category returns allowed_categories; needs_choices returns allowed_subjects; when xlsx is returned, deliver that file once with present and no extra text.',
+    description: 'Advance the current /报销 IM reimbursement flow for the conversation. Chat and message ids are bound automatically. Only one flow is active per conversation; entry starts or restarts it. If the user message is ambiguous, ask the user instead of guessing. When the user uploads their own reimbursement form template (.xlsx), pass its local path as template; the conversation remembers it and uses it instead of the built-in default. Return the JSON result: relay reply verbatim; needs_category returns allowed_categories; needs_choices returns allowed_subjects; needs_fields asks for fields (local mode entries carry ocr_text for the model to parse, cloud mode requires reading the image); when xlsx is returned, deliver that file once with present and no extra text.',
     parameters: {
       template: { type: 'string', description: 'Local path of a reimbursement form .xlsx template the user uploaded in this conversation. Omit when no template was uploaded; the built-in template is used.' },
       entry: { type: 'boolean', description: 'User sent /报销: start or restart the current reimbursement flow.' },
@@ -152,7 +152,7 @@ export function registerReimbursementFlowTool(ctx: Context, runtime: Reimburseme
       fields: {
         type: 'array',
         items: { type: 'object', additionalProperties: true },
-        description: 'Invoice field objects aligned with file order; omit for local recognition or when requesting cloud extraction.',
+        description: 'Invoice field objects aligned with file order; pass them after needs_fields is returned (parse the ocr_text in each entry for local mode, or read the image in cloud mode).',
       },
       subject: {
         type: 'array',

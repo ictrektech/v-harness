@@ -49,6 +49,8 @@ def _fresh_state(chat: str, seen: dict | None = None, template: dict | None = No
         "template": dict(template) if isinstance(template, dict) else None,
         "header": {"applicant": "", "department": "", "project": "", "category": None},
         "set": [],
+        "opening_sent": False,
+        "pending_lines": [],
         "collect_done": False,
         "choices": {},
         "queued": [],
@@ -145,7 +147,28 @@ def _header_complete(state: dict) -> bool:
     return bool(header.get("applicant") and header.get("department") and "project" in state.get("set", []))
 
 
-def _header_prompt(state: dict) -> str:
+OPENING_PROMPT = (
+    "开始报销，共 4 步：基本信息 → 发票 → 科目 → 生成报销单。\n"
+    "顺序不限，想到什么先发什么。\n\n"
+    "先发发票图片/PDF，或告诉我报销人和部门（有项目一起说，没有项目回「无」）。\n"
+    "有特殊要求（如项目归属、某张票的科目）也可以一起说。"
+)
+
+HEADER_LABELS = {"applicant": "报销人", "department": "部门", "project": "项目"}
+
+
+def _header_values(state: dict, keys: list[str]) -> list[str]:
+    parts = []
+    for key in keys:
+        value = state["header"].get(key) or ""
+        if key == "project" and not value:
+            value = "无"
+        parts.append(f"{HEADER_LABELS[key]} {value}")
+    return parts
+
+
+def _header_prompt(state: dict) -> tuple[str, bool]:
+    """Return the missing-header prompt and whether it is project-only."""
     header = state["header"]
     missing: list[str] = []
     if not header.get("applicant"):
@@ -155,11 +178,12 @@ def _header_prompt(state: dict) -> str:
     if "project" not in state.get("set", []):
         missing.append("项目")
     if not missing:
-        return ""
-    if len(missing) == 3 and not header.get("applicant") and not header.get("department"):
-        return "请回复报销人、部门、项目，例如：张三 研发部 项目A"
-    suffix = "（没有可回复「无」）" if missing == ["项目"] else ""
-    return f"还差：{'、'.join(missing)}{suffix}，例如：张三 研发部 项目A"
+        return "", False
+    if missing == ["项目"]:
+        return "项目填什么？没有就回「无」；有特殊要求一起说。", True
+    if "报销人" in missing and "部门" in missing:
+        return "还差基本信息：报销人、部门（项目没有回「无」）。", False
+    return f"还差：{'、'.join(missing)}（项目没有回「无」）。", False
 
 
 def _update_app_header(state: dict, key: str, value: str) -> None:
@@ -351,14 +375,24 @@ def _choice_rows(state: dict, pending: list[dict], allowed: list[str]) -> tuple[
             missing.append(_row_info(view))
             continue
         label = str(stored.get("label") or "费用")
+        info = _row_info(view)
+        title = info["seller_name"] or info["summary"] or "发票"
+        amount = f" ¥{info['amount']}" if info.get("amount") else ""
         options = " / ".join(f"{index} {subject}" for index, subject in enumerate(subjects, start=1))
-        lines.append(f"第 {view['index']} 张{label}选科目：{options}")
+        lines.append(f"{view['index']}）{title}{amount}｜{label}：{options}")
     return lines, missing
 
 
-def _subject_prompt(count: int, lines: list[str]) -> str:
-    header = f"还差{CN_NUM.get(count, str(count))}项："
-    return "\n".join([header, *lines])
+def _rows_total(rows: list[dict]) -> str:
+    from decimal import Decimal, InvalidOperation
+
+    total = Decimal("0")
+    for row in rows:
+        try:
+            total += Decimal(str(row.get("amount") or "0").replace(",", ""))
+        except (InvalidOperation, ValueError):
+            continue
+    return rh._money(total)
 
 
 def _apply_subjects(state: dict, manifest: dict, items: list[str]) -> None:
@@ -465,10 +499,12 @@ def _prepare_files(files: list[str], fields_args: list[str], message_id: str | N
                     if embedded and not rh._missing_mandatory(embedded):
                         fields = embedded
                     else:
-                        fields = rh._recognise_with_retry(path)
+                        text = rh._ocr_text(path)
+                        needs.append({"file": str(path), "name": name, "ocr_text": text})
+                        continue
                     rh._check_invoice_fields(fields)
                 except rh.WorkflowError as error:
-                    prepared.append({"error": f"这张没识别出来：{error.message}", "name": name})
+                    prepared.append({"error": f"这张没认出来：{error.message}", "name": name})
                     continue
                 entry["fields"] = fields
             else:
@@ -480,6 +516,16 @@ def _prepare_files(files: list[str], fields_args: list[str], message_id: str | N
 
 def _cacheable(result: dict) -> bool:
     return not (result.get("needs_fields") or result.get("needs_category") or result.get("needs_choices"))
+
+
+def _join_lines(lines: list[str]) -> str:
+    return "\n".join(line for line in lines if line)
+
+
+def _remember_pending(state: dict, lines: list[str]) -> None:
+    kept = [line for line in lines if line]
+    if kept:
+        state.setdefault("pending_lines", []).extend(kept)
 
 
 def _handle_step(
@@ -495,15 +541,31 @@ def _handle_step(
 ) -> dict:
     acks: list[str] = []
     notes: list[str] = []
+    header_lines: list[str] = []
+    pending_lines = list(state.pop("pending_lines", []) or [])
 
     header_before = _header_complete(state)
+    before_header = dict(state["header"])
+    before_set = set(state.get("set", []))
     updates = _parse_header_args(header_items, state)
     header_changed = _apply_header(state, updates) if updates else False
+    changed_keys = [
+        key for key in updates
+        if key in HEADER_LABELS
+        and (key not in before_set or before_header.get(key) != state["header"].get(key))
+    ]
+    new_keys = [key for key in changed_keys if key not in before_set]
+    updated_keys = [key for key in changed_keys if key in before_set]
+    if new_keys:
+        header_lines.append("已记下：" + "｜".join(_header_values(state, new_keys)))
+    if updated_keys:
+        header_lines.append("已更新：" + "｜".join(_header_values(state, updated_keys)))
 
     if _header_complete(state) and not state.get("app"):
         flush_notes, ready = _ensure_app(state)
         notes.extend(flush_notes)
         if not ready:
+            _remember_pending(state, [*pending_lines, *header_lines, *notes])
             return _save(state, {
                 "ok": True,
                 "active": True,
@@ -517,6 +579,7 @@ def _handle_step(
 
     prepared, needs = _prepare_files(files, fields_args, message_id)
     if needs:
+        _remember_pending(state, [*pending_lines, *header_lines, *acks, *notes])
         phase = "header" if not _header_complete(state) else ("collect" if not state.get("collect_done") else "subject")
         return _save(state, {
             "ok": True,
@@ -540,6 +603,7 @@ def _handle_step(
         flush_notes, ready = _ensure_app(state)
         notes.extend(flush_notes)
         if not ready:
+            _remember_pending(state, [*pending_lines, *header_lines, *acks, *notes])
             return _save(state, {
                 "ok": True,
                 "active": True,
@@ -555,11 +619,21 @@ def _handle_step(
         _apply_choices(state, choice_items)
 
     manifest = rh._load(rh._resolve_app(state["app"])) if state.get("app") else None
+    subject_acks: list[str] = []
     if subject_items:
         if manifest is None:
             raise rh.WorkflowError("no-app", "还没有报销单，不能填科目")
+        before_subjects = {
+            view["index"]: str(view["row"].get("subject") or "")
+            for view in _row_views(manifest)
+        }
         _apply_subjects(state, manifest, subject_items)
         manifest = rh._load(rh._resolve_app(state["app"]))
+        after_views = {view["index"]: view for view in _row_views(manifest)}
+        for row_index in sorted(before_subjects):
+            value = str((after_views.get(row_index) or {}).get("row", {}).get("subject") or "")
+            if value and value != before_subjects[row_index]:
+                subject_acks.append(f"已记下第 {row_index} 张：{value}。")
 
     invoice_count = 0
     if manifest is not None:
@@ -570,7 +644,6 @@ def _handle_step(
     done_ignored = False
     if done:
         if invoice_count == 0:
-            notes.append("还没收到发票，请先发发票图片。")
             done_ignored = True
         else:
             state["collect_done"] = True
@@ -588,66 +661,129 @@ def _handle_step(
 
     if manifest is not None and header_complete and state.get("collect_done"):
         rows = manifest["form"]["rows"]
-        pending = _pending_subject_rows(manifest)
-        if rows and not pending:
+        pending_rows = _pending_subject_rows(manifest)
+        if rows and not pending_rows:
             try:
                 filled = rh.cmd_fill(SimpleNamespace(app=state["app"]))
             except rh.WorkflowError as error:
-                result["reply"] = "\n".join([*acks, *notes, f"生成失败：{error.message}"]).strip()
+                result["reply"] = _join_lines([
+                    *pending_lines, *header_lines, *acks, *subject_acks, *notes,
+                    f"生成失败：{error.message}",
+                ])
                 return _save(state, result, message_id, cache=True)
             result.update({"active": False, "phase": "done", "reply": "", "xlsx": filled["path"], "done": True})
             _cleanup_inbox(state)
             state.update({"active": False, "collect_done": False, "choices": {}, "queued": []})
             return _save(state, result, message_id, cache=True)
 
+    if done and done_ignored:
+        result["reply"] = _join_lines([
+            *pending_lines, *header_lines, *acks, *notes,
+            "还没收到发票，先发发票图片/PDF，发完再回「好了」；有特殊要求一起说。",
+        ])
+        return _save(state, result, message_id, cache=True)
+
     if not header_complete:
-        prompt = _header_prompt(state)
-        prefix = []
+        header_empty = (
+            not header_changed
+            and not header_lines
+            and not any(state["header"].get(key) for key in HEADER_LABELS)
+            and "project" not in before_set
+            and invoice_count == 0
+            and not acks
+            and not notes
+            and not pending_lines
+        )
+        if not state.get("opening_sent") and header_empty:
+            state["opening_sent"] = True
+            result["reply"] = OPENING_PROMPT
+            return _save(state, result, message_id, cache=True)
+        base_prompt, project_only = _header_prompt(state)
         if done and invoice_count > 0 and not done_ignored:
-            prefix.append(f"好的，已收 {invoice_count} 张。")
-        lines = [*acks, *notes, *prefix, prompt]
-        result["reply"] = "\n".join(line for line in lines if line)
+            prompt_line = "发票先收着，" + base_prompt
+        elif project_only:
+            prompt_line = base_prompt
+        else:
+            continuation = (
+                "也可以继续发发票，有特殊要求一起说。"
+                if invoice_count > 0 or acks
+                else "也可以先发发票，有特殊要求一起说。"
+            )
+            prompt_line = (
+                base_prompt[:-1] + "；" + continuation
+                if base_prompt.endswith("。")
+                else base_prompt + continuation
+            )
+        lines = [*pending_lines, *header_lines, *acks, *notes, prompt_line]
+        result["reply"] = _join_lines(lines)
         return _save(state, result, message_id, cache=True)
 
     if not state.get("collect_done"):
+        next_hint = "继续发，发完回复「好了」；有特殊要求（项目、某张票的科目等）一起说。"
         if acks:
-            lines = [*acks, *notes, "继续发，发完回复「好了」。"]
+            lines = [*pending_lines, *header_lines, *acks, *notes, next_hint]
         elif invoice_count == 0 and (header_changed or not header_before):
-            lines = [*notes, "好的。请一张一张发发票图片，发完回复「好了」。"]
+            lines = [
+                *pending_lines, *header_lines, *notes,
+                "发发票吧，图片/PDF 都行，发完回复「好了」；有特殊要求一起说。",
+            ]
         elif invoice_count > 0 and (header_changed or not header_before):
-            lines = [*notes, f"好的，已收 {invoice_count} 张。继续发，发完回复「好了」。"]
+            lines = [
+                *pending_lines, *header_lines, *notes,
+                f"发票已收 {invoice_count} 张，继续发或回复「好了」；有特殊要求一起说。",
+            ]
         elif header_changed:
-            lines = [*notes, "已更新。继续发发票图片，发完回复「好了」。"]
+            lines = [*pending_lines, *header_lines, *notes, next_hint]
         elif notes:
-            lines = [*notes, "继续发发票图片，发完回复「好了」。"]
+            lines = [*pending_lines, *header_lines, *notes, next_hint]
         else:
-            lines = ["请继续发发票图片，发完回复「好了」。"]
-        result["reply"] = "\n".join(line for line in lines if line)
+            lines = [*pending_lines, *header_lines, next_hint]
+        result["reply"] = _join_lines(lines)
         return _save(state, result, message_id, cache=True)
 
     if invoice_count == 0:
-        result["reply"] = "\n".join([*acks, *notes, "还没收到发票，请先发发票图片。"]).strip()
+        result["reply"] = _join_lines([
+            *pending_lines, *header_lines, *acks, *notes,
+            "还没收到发票，先发发票图片/PDF，发完再回「好了」；有特殊要求一起说。",
+        ])
         return _save(state, result, message_id, cache=True)
 
     if manifest is None:
-        result["reply"] = "\n".join([*acks, *notes, "正在整理材料，请稍候。"]).strip()
+        result["reply"] = _join_lines([*pending_lines, *header_lines, *acks, *notes, "正在整理材料，请稍候。"])
         return _save(state, result, message_id, cache=True)
 
     allowed = _allowed_subjects(state)
-    pending = _pending_subject_rows(manifest)
-    rendered, missing = _choice_rows(state, pending, allowed)
+    rows = manifest["form"]["rows"]
+    pending_rows = _pending_subject_rows(manifest)
+    rendered, missing = _choice_rows(state, pending_rows, allowed)
     if missing:
+        _remember_pending(state, [
+            *pending_lines, *header_lines, *acks, *subject_acks, *notes,
+        ])
         result["reply"] = ""
         result["needs_choices"] = missing
         result["allowed_subjects"] = allowed
         result["phase"] = "subject"
         return _save(state, result, message_id, cache=False)
 
-    prompt = _subject_prompt(len(pending), rendered)
-    lines = [*acks, *notes, prompt]
-    result["reply"] = "\n".join(line for line in lines if line)
+    prompt_lines: list[str] = []
+    first_round = len(pending_rows) == len(rows)
+    if first_round:
+        prompt_lines.append(f"{len(rows)} 张发票已收齐，合计 ¥{_rows_total(rows)}。")
+        prompt_lines.append(f"最后一步：给 {len(pending_rows)} 张票选科目")
+    else:
+        prompt_lines.append(f"还差 {len(pending_rows)} 张：")
+    prompt_lines.extend(rendered)
+    prompt_lines.append(
+        "回编号即可，如「1 1」；都一样就直接回「都是差旅费」。"
+        if first_round
+        else "回编号或科目名都行。"
+    )
+    lines = [
+        *pending_lines, *header_lines, *acks, *subject_acks, *notes, *prompt_lines,
+    ]
+    result["reply"] = _join_lines(lines)
     return _save(state, result, message_id, cache=True)
-
 
 def handle(
     chat: str = "",
@@ -682,7 +818,7 @@ def handle(
                 "active": False,
                 "phase": "cancelled",
                 "app": None,
-                "reply": "已取消本次报销。",
+                "reply": "已取消本次报销，未生成报销单。",
                 "done": False,
             }, message_id, cache=True)
 
@@ -702,7 +838,7 @@ def handle(
                     "active": False,
                     "phase": "idle",
                     "app": None,
-                    "reply": "已收到报销模板，下次 /报销 时会使用它。",
+                    "reply": f"已收到报销模板「{Path(template).name}」，之后的报销单会按它生成。",
                     "done": False,
                     "template_saved": True,
                 }

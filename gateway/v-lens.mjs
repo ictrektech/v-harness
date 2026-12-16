@@ -2,8 +2,10 @@
  * Per-tenant V-Lens recognition endpoint.
  *
  * The agent never sees a VOS token: the gateway adds the tenant's Authorization
- * header and exposes only the stateless invoice recognition call. Recognition
- * policies, retries and fallback stay in the reimbursement skill.
+ * header and exposes stateless invoice recognition, generic document OCR, the
+ * OCR model list, and health. Recognition policies, retries and fallback stay in
+ * the caller (the reimbursement skill for invoices, the ocr skill for generic
+ * documents).
  *
  * @module v-harness/gateway/v-lens
  */
@@ -27,6 +29,7 @@ const UPSTREAM_TIMEOUT_MS = 300_000;
 export const ROUTES = [
   { method: 'POST', path: /^\/api\/invoices\/extract$/ },
   { method: 'GET', path: /^\/api\/invoices\/ocr-models$/ },
+  { method: 'POST', path: /^\/api\/documents\/extract$/ },
   { method: 'GET', path: /^\/api\/health$/ },
 ];
 

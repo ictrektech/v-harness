@@ -53,11 +53,19 @@ python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py init --appl
 
 ### 取字段
 
-- **local**：直接加票，CLI 自己识别：
+- **local**：先调 V-Lens 通用 OCR 拿全文，再由你（LLM）从全文判断字段，不靠正则：
 
   ```bash
-  python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py add <文件> --app <ID>
+  python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py ocr <文件>
   ```
+
+  `ocr` 返回 JSON 的 `text` 字段就是 OCR 全文（图片/PDF 都支持，PDF 有文本层时直取）。你从全文解析字段 JSON（键和下方 cloud 完全一致），再逐张执行：
+
+  ```bash
+  python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py add <文件> --app <ID> --fields '{"invoice_number":"12345678","invoice_type":"普通发票","issue_date":"2026-12-01","seller_name":"商家名","item_name":"*住宿服务*住宿费","total_with_tax":"400.00","tax_amount":"0.00","amount":"400.00","is_red":false}'
+  ```
+
+  铁路电子客票 PDF 可直接用 `extract <文件>` 取官方内嵌 XML 字段；OCR 全文里读不到关键字段就问用户或换清晰文件，不要编。`add` 报 `local-fields-required` 说明漏传了 `--fields`。
 
 - **cloud**：PDF 用 `text <文件>` 取文本；图片用你自己的图像读取工具看（`read_image` 是 agent 工具，不是 `reimbursement.py` 的子命令，别去 CLI 里执行）。读到「发票号码」「价税合计」就直接解析，读不到再 `extract <文件>`，都没有才用 `office` 技能打开。字段齐了，逐张执行：
 
@@ -65,9 +73,9 @@ python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py init --appl
   python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py add <文件> --app <ID> --fields '{"invoice_number":"12345678","invoice_type":"普通发票","issue_date":"2026-12-01","seller_name":"商家名","item_name":"*住宿服务*住宿费","total_with_tax":"400.00","tax_amount":"0.00","amount":"400.00","is_red":false}'
   ```
 
-  字段 JSON 只允许这些键：`invoice_number`、`invoice_type`（专用发票/普通发票/红字发票，铁路票按普通发票）、`issue_date`、`seller_name`、`item_name`、`total_with_tax`、`tax_amount`（普票填 `"0.00"`）、`amount`、`is_red`。
+  字段 JSON 只允许这些键（local/cloud 相同）：`invoice_number`、`invoice_type`（专用发票/普通发票/红字发票，铁路票按普通发票）、`issue_date`、`seller_name`、`item_name`、`total_with_tax`、`tax_amount`（普票填 `"0.00"`）、`amount`、`is_red`。
 
-  其中 `invoice_number`、`item_name`、`total_with_tax`、`amount` 必须从票面读到；`issue_date`、`seller_name` 读不到就用当天和空，不要编。
+  其中 `invoice_number`、`item_name`、`total_with_tax`、`amount` 必须从票面读到；`issue_date`、`seller_name` 读不到就用当天和空，不要编。`amount + tax_amount = total_with_tax`，`invoice_number` 是 8 位或 20 位数字，脚本会校验。
 
   `add` 报 `missing-item-name`：票面商品名没读出来。问用户这几张票是什么费用（住宿/餐饮/办公用品/打车…），把用户原话写进 `item_name` 再 `add`，不要用占位符编。
 
@@ -150,7 +158,10 @@ IM 渠道里的 `/报销` 走槽位状态机，通过 `reimbursement_flow` 工�
 - 把用户的每条消息解析成结构化槽位参数传给工具，不要自己维护对话流程或拼业务提示。
 - 用户发来自己的报销单模板 `.xlsx`（不是发票/材料）时，把本地路径放到 `template: "<路径>"` 调用 `reimbursement_flow`，**不要放进 `file`**。工具会记住这个对话的模板，后续新建/继续的报销都优先使用它；用户再传新模板时覆盖旧的。没有上传模板就不传 `template`，默认使用内置《费用报销单模板一》。用户在 `/报销` 之后单独发模板也可以，工具返回当前进度提示；没有进行中的流程时上传模板，会回复已收到模板。
 - 表头槽位用字符串数组：`header: ["applicant=张三", "department=研发部", "project=项目A", "category=研发"]`。用户用自然语言说或更正表头都转成这些字符串；项目没有时传 `project=`。**类别由你根据部门、项目和《常见报销事项指引》/制度判断，取值以工具返回的 `allowed_categories`（模板校验列表）为准**，不向用户追问类别；判断依据不足或列表里没有合适项才问用户。需要先拿候选类别时不传 `category`，工具会返回 `needs_category` 和 `allowed_categories`，再补齐。
-- 发票：把入站图片/PDF 的本地路径放到 `file: ["<路径>"]`。`cloud` 模式下第一次调用可能返回 `needs_fields`：用 `read_image` 或 `text` 读票，按 `add` 的字段 JSON 规范把每张票的字段对象按顺序放到 `fields`（与 `file` 对齐）再调用一次。`local` 模式不用传 `fields`。用户随时补发的发票、表头没填完时先发的发票，都直接传 `file`，状态机会先收下并提醒缺的表头。
+- 发票：把入站图片/PDF 的本地路径放到 `file: ["<路径>"]`。第一次调用可能返回 `needs_fields`：
+  - `local` 模式：`needs_fields` 每项带 `ocr_text`（本地 OCR 全文）。从 `ocr_text` 解析字段对象；
+  - `cloud` 模式：`needs_fields` 不带 `ocr_text`，用 `read_image` 或 `text` 读票。
+  按 `add` 的字段 JSON 规范把每张票的字段对象按顺序放到 `fields`（与 `file` 对齐）再调用一次。用户随时补发的发票、表头没填完时先发的发票，都直接传 `file`，状态机会先收下并提醒缺的表头。`reply` 原样发送，工具返回 `needs_fields`/`needs_category`/`needs_choices` 时中间结果不要发给用户。
 - 用户说“好了 / 发完了 / 就这样”：传 `done: true`。如果发票一张都没有，状态机会提示先发发票。
 - 工具返回的 `result` 是状态机 JSON，按其字段处理：`reply` **原样发送给用户**，不要改写或补充。`app` 是建单后的申请编号。`active: false` 表示当前这笔已结束（完成或取消）。
 - 返回 `needs_category`：根据 `header` 和 `allowed_categories` 判断类别后，传 `header: ["category=<类别>"]` 继续拿 `reply`。中间结果不要发给用户。
@@ -166,6 +177,7 @@ reimbursement_flow({entry: true})
 reimbursement_flow({header: ["applicant=张三", "department=研发部", "project=项目A"]})
 # 若返回 needs_category：按 allowed_categories 判断后
 reimbursement_flow({header: ["category=研发"]})
+# local 模式第一次可能返回 needs_fields（含 ocr_text），解析后再带 fields 调用
 reimbursement_flow({file: ["/tmp/invoice-1.jpg"], fields: [{invoice_number: "...", item_name: "...", total_with_tax: "80.00", ...}]})
 reimbursement_flow({done: true})
 # 若返回 needs_choices / allowed_subjects：

@@ -71,10 +71,14 @@ class FlowTests(unittest.TestCase):
     def test_entry_prompts_header_then_collect(self):
         started = self.step(entry=True)
         self.assertEqual(started["phase"], "header")
-        self.assertEqual(started["reply"], "请回复报销人、部门、项目，例如：张三 研发部 项目A")
+        self.assertEqual(started["reply"], flow.OPENING_PROMPT)
         reply = self.add_header()
         self.assertEqual(reply["phase"], "collect")
-        self.assertEqual(reply["reply"], "好的。请一张一张发发票图片，发完回复「好了」。")
+        self.assertEqual(
+            reply["reply"],
+            "已记下：报销人 张三｜部门 研发部｜项目 项目A\n"
+            "发发票吧，图片/PDF 都行，发完回复「好了」；有特殊要求一起说。",
+        )
         self.assertEqual(reply["app"], self.app_manifest()["id"])
 
     def test_full_conversation_generates_only_xlsx(self):
@@ -86,12 +90,20 @@ class FlowTests(unittest.TestCase):
             files=[first],
             fields=[json.dumps(invoice_fields("26442000000123456789", "萨莉亚", "*餐饮服务*餐饮费", "80.00"), ensure_ascii=False)],
         )
-        self.assertEqual(ack1["reply"], "已收第 1 张：萨莉亚 ¥80.00。\n继续发，发完回复「好了」。")
+        self.assertEqual(
+            ack1["reply"],
+            "已收第 1 张：萨莉亚 ¥80.00。\n"
+            "继续发，发完回复「好了」；有特殊要求（项目、某张票的科目等）一起说。",
+        )
         ack2 = self.step(
             files=[second],
             fields=[json.dumps(invoice_fields("26442000000123456780", "滴滴出行", "*运输服务*客运服务费", "35.00"), ensure_ascii=False)],
         )
-        self.assertEqual(ack2["reply"], "已收第 2 张：滴滴出行 ¥35.00。\n继续发，发完回复「好了」。")
+        self.assertEqual(
+            ack2["reply"],
+            "已收第 2 张：滴滴出行 ¥35.00。\n"
+            "继续发，发完回复「好了」；有特殊要求（项目、某张票的科目等）一起说。",
+        )
 
         asked = self.step(done=True)
         self.assertEqual(asked["reply"], "")
@@ -102,8 +114,11 @@ class FlowTests(unittest.TestCase):
         prompt = self.step(choices=["1=餐饮费:业务招待费|员工福利费", "2=交通费:交通费|差旅费"])
         self.assertEqual(
             prompt["reply"],
-            "还差二项：\n第 1 张餐饮费选科目：1 业务招待费 / 2 员工福利费\n"
-            "第 2 张交通费选科目：1 交通费 / 2 差旅费",
+            "2 张发票已收齐，合计 ¥115.00。\n"
+            "最后一步：给 2 张票选科目\n"
+            "1）萨莉亚 ¥80.00｜餐饮费：1 业务招待费 / 2 员工福利费\n"
+            "2）滴滴出行 ¥35.00｜交通费：1 交通费 / 2 差旅费\n"
+            "回编号即可，如「1 1」；都一样就直接回「都是差旅费」。",
         )
 
         done = self.step(subjects=["1=员工福利费", "2=交通费"])
@@ -126,15 +141,17 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(early["phase"], "header")
         self.assertEqual(
             early["reply"],
-            "已收第 1 张：萨莉亚 ¥80.00。\n请回复报销人、部门、项目，例如：张三 研发部 项目A",
+            "已收第 1 张：萨莉亚 ¥80.00。\n"
+            "还差基本信息：报销人、部门（项目没有回「无」）；也可以继续发发票，有特殊要求一起说。",
         )
         done = self.step(done=True)
         self.assertEqual(done["phase"], "header")
-        self.assertIn("好的，已收 1 张。", done["reply"])
+        self.assertIn("发票先收着，还差基本信息", done["reply"])
 
         partial = self.step(headers=["applicant=张三", "department=研发部"])
         self.assertEqual(partial["phase"], "header")
-        self.assertIn("还差：项目", partial["reply"])
+        self.assertIn("已记下：报销人 张三｜部门 研发部", partial["reply"])
+        self.assertIn("项目填什么？没有就回「无」", partial["reply"])
 
         empty_project = self.step(headers=["project=", "category=研发"])
         self.assertEqual(empty_project["phase"], "subject")
@@ -149,7 +166,11 @@ class FlowTests(unittest.TestCase):
         self.step(files=[first], fields=[fields])
         header = self.add_header()
         self.assertEqual(header["phase"], "collect")
-        self.assertEqual(header["reply"], "好的，已收 1 张。继续发，发完回复「好了」。")
+        self.assertEqual(
+            header["reply"],
+            "已记下：报销人 张三｜部门 研发部｜项目 项目A\n"
+            "发票已收 1 张，继续发或回复「好了」；有特殊要求一起说。",
+        )
 
     def test_missing_category_returns_needs_category_and_recovers(self):
         self.step(entry=True)
@@ -159,7 +180,11 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(result["reply"], "")
         created = self.step(headers=["category=研发"])
         self.assertEqual(created["phase"], "collect")
-        self.assertIn("好的。请一张一张发发票图片", created["reply"])
+        self.assertEqual(
+            created["reply"],
+            "已记下：报销人 张三｜部门 研发部｜项目 项目A\n"
+            "发发票吧，图片/PDF 都行，发完回复「好了」；有特殊要求一起说。",
+        )
 
     def test_cloud_fields_request_does_not_mutate_or_cache(self):
         self.step(entry=True)
@@ -172,25 +197,60 @@ class FlowTests(unittest.TestCase):
 
         fields = json.dumps(invoice_fields("26442000000123456789", "萨莉亚", "*餐饮服务*餐饮费", "80.00"), ensure_ascii=False)
         added = self.step(files=[image], fields=[fields], message_id="m-1")
-        self.assertEqual(added["reply"], "已收第 1 张：萨莉亚 ¥80.00。\n继续发，发完回复「好了」。")
+        self.assertEqual(
+            added["reply"],
+            "已收第 1 张：萨莉亚 ¥80.00。\n"
+            "继续发，发完回复「好了」；有特殊要求（项目、某张票的科目等）一起说。",
+        )
         replay = self.step(files=[image], fields=[fields], message_id="m-1")
         self.assertEqual(replay, added)
 
-    def test_local_recognition_adds_invoice_without_fields(self):
+    def test_local_recognition_returns_ocr_text_then_adds_with_fields(self):
         reimbursement.CONFIG_PATH.write_text(json.dumps({"recognition": "local"}), encoding="utf-8")
         self.step(entry=True)
         self.add_header()
         image = self.file("local.jpg", b"local-bytes")
         original_extract = reimbursement._extract_embedded_fields
-        original_recognise = reimbursement._recognise_with_retry
+        original_ocr = reimbursement._ocr_text
         self.addCleanup(setattr, reimbursement, "_extract_embedded_fields", original_extract)
-        self.addCleanup(setattr, reimbursement, "_recognise_with_retry", original_recognise)
+        self.addCleanup(setattr, reimbursement, "_ocr_text", original_ocr)
         reimbursement._extract_embedded_fields = lambda _path: {}
-        reimbursement._recognise_with_retry = lambda _path: invoice_fields(
-            "26442000000123456789", "萨莉亚", "*餐饮服务*餐饮费", "80.00"
+        reimbursement._ocr_text = lambda _path: "发票号码：26442000000123456789\n价税合计 ¥80.00"
+        asked = self.step(files=[image])
+        self.assertEqual(asked["reply"], "")
+        self.assertEqual(asked["needs_fields"], [{
+            "file": image,
+            "name": "local.jpg",
+            "ocr_text": "发票号码：26442000000123456789\n价税合计 ¥80.00",
+        }])
+        fields = json.dumps(invoice_fields("26442000000123456789", "萨莉亚", "*餐饮服务*餐饮费", "80.00"), ensure_ascii=False)
+        result = self.step(files=[image], fields=[fields])
+        self.assertEqual(
+            result["reply"],
+            "已收第 1 张：萨莉亚 ¥80.00。\n"
+            "继续发，发完回复「好了」；有特殊要求（项目、某张票的科目等）一起说。",
         )
-        result = self.step(files=[image])
-        self.assertEqual(result["reply"], "已收第 1 张：萨莉亚 ¥80.00。\n继续发，发完回复「好了」。")
+
+    def test_mixed_turn_carries_acks_into_subject_prompt(self):
+        self.step(entry=True)
+        image = self.file("mixed.jpg", b"mixed-bytes")
+        fields = json.dumps(
+            invoice_fields("26442000000123456789", "萨莉亚", "*餐饮服务*餐饮费", "80.00"),
+            ensure_ascii=False,
+        )
+        asked = self.step(
+            headers=["applicant=张三", "department=研发部", "project=项目A", "category=研发"],
+            files=[image],
+            fields=[fields],
+            done=True,
+        )
+        self.assertEqual(asked["reply"], "")
+        self.assertEqual([row["row"] for row in asked["needs_choices"]], [1])
+        prompt = self.step(choices=["1=餐饮费:业务招待费|员工福利费"])
+        self.assertIn("已记下：报销人 张三｜部门 研发部｜项目 项目A", prompt["reply"])
+        self.assertIn("已收第 1 张：萨莉亚 ¥80.00。", prompt["reply"])
+        self.assertIn("最后一步：给 1 张票选科目", prompt["reply"])
+        self.assertIn("1）萨莉亚 ¥80.00｜餐饮费：1 业务招待费 / 2 员工福利费", prompt["reply"])
 
     def test_partial_subjects_new_invoice_and_rerender_recover(self):
         self.step(entry=True)
@@ -208,8 +268,9 @@ class FlowTests(unittest.TestCase):
         self.step(done=True)
         self.step(choices=["1=餐饮费:业务招待费|员工福利费", "2=交通费:交通费|差旅费"])
         partial = self.step(subjects=["1=员工福利费"])
-        self.assertIn("还差一项：", partial["reply"])
-        self.assertIn("第 2 张交通费选科目", partial["reply"])
+        self.assertIn("已记下第 1 张：员工福利费。", partial["reply"])
+        self.assertIn("还差 1 张：", partial["reply"])
+        self.assertIn("2）滴滴出行 ¥35.00｜交通费：1 交通费 / 2 差旅费", partial["reply"])
 
         fields = json.dumps(invoice_fields(numbers[2], sellers[2], items[2], amounts[2]), ensure_ascii=False)
         late = self.step(files=[files[2]], fields=[fields])
@@ -221,9 +282,9 @@ class FlowTests(unittest.TestCase):
         self.assertTrue(off_script.get("needs_choices"))
 
         resumed = self.step(choices=["3=餐饮费:业务招待费|员工福利费"])
-        self.assertIn("还差二项：", resumed["reply"])
-        self.assertIn("第 2 张交通费选科目", resumed["reply"])
-        self.assertIn("第 3 张餐饮费选科目", resumed["reply"])
+        self.assertIn("还差 2 张：", resumed["reply"])
+        self.assertIn("2）滴滴出行 ¥35.00｜交通费：1 交通费 / 2 差旅费", resumed["reply"])
+        self.assertIn("3）麦当劳 ¥20.00｜餐饮费：1 业务招待费 / 2 员工福利费", resumed["reply"])
 
         done = self.step(subjects=["2=交通费", "3=员工福利费"])
         self.assertTrue(done["done"])
@@ -249,7 +310,7 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "invalid-subject")
 
         cancelled = self.step(cancel=True)
-        self.assertEqual(cancelled["reply"], "已取消本次报销。")
+        self.assertEqual(cancelled["reply"], "已取消本次报销，未生成报销单。")
         self.assertFalse(cancelled["active"])
         idle = self.step()
         self.assertFalse(idle["active"])
@@ -261,7 +322,7 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(first["phase"], "collect")
         restarted = self.step(entry=True)
         self.assertEqual(restarted["phase"], "header")
-        self.assertEqual(restarted["reply"], "请回复报销人、部门、项目，例如：张三 研发部 项目A")
+        self.assertEqual(restarted["reply"], flow.OPENING_PROMPT)
         second = self.step(headers=[
             "applicant=李四", "department=销售部", "project=", "category=销售",
         ])
@@ -277,7 +338,7 @@ class FlowTests(unittest.TestCase):
             invoice_fields("26442000000123456789", "萨莉亚", "*餐饮服务*餐饮费", "80.00"), ensure_ascii=False
         )])
         cancelled = self.step(cancel=True)
-        self.assertEqual(cancelled["reply"], "已取消本次报销。")
+        self.assertEqual(cancelled["reply"], "已取消本次报销，未生成报销单。")
         self.assertFalse(cancelled["active"])
         app_dir = reimbursement.ROOT / created["app"]
         self.assertTrue(app_dir.is_dir())

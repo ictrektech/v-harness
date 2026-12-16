@@ -301,12 +301,23 @@ class WorkflowTests(unittest.TestCase):
         app = self.app_id()
         self.assertEqual(reimbursement.main(["add", str(self.invoice), "--app", app]), 2)
 
-    def test_local_mode_calls_vlens(self):
+    def test_local_mode_requires_fields_from_ocr_text(self):
         reimbursement.CONFIG_PATH.write_text(json.dumps({"recognition": "local"}), encoding="utf-8")
-        reimbursement._recognise = lambda _path: json.loads(self.fields.read_text(encoding="utf-8"))
+        original_ocr = reimbursement._ocr_text
+        self.addCleanup(setattr, reimbursement, "_ocr_text", original_ocr)
+        reimbursement._ocr_text = lambda _path: "发票号码：26442000000123456789\n价税合计 ¥108.93"
         reimbursement.main(["init", "--applicant", "张三", "--category", "管理"])
         app = self.app_id()
-        self.assertEqual(reimbursement.main(["add", str(self.invoice), "--app", app]), 0)
+        self.assertEqual(reimbursement.main(["add", str(self.invoice), "--app", app]), 2)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(reimbursement.main(["ocr", str(self.invoice)]), 0)
+        payload = json.loads(out.getvalue().strip())
+        self.assertEqual(payload["text"], "发票号码：26442000000123456789\n价税合计 ¥108.93")
+        self.assertEqual(
+            reimbursement.main(["add", str(self.invoice), "--app", app, "--fields-file", str(self.fields)]),
+            0,
+        )
         manifest = json.loads(next(self.root.glob("*/manifest.json")).read_text(encoding="utf-8"))
         self.assertEqual(manifest["form"]["rows"][0]["amount"], "108.93")
 

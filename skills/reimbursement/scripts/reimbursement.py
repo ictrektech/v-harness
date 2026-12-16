@@ -2,9 +2,10 @@
 """Reimbursement workflow: materials, recognised fields, form rows, one xlsx.
 
 Recognition choice belongs to the user's setting, not to this script: ``local``
-asks V-Lens for the fields, ``cloud`` expects the Session model to supply them.
-Failures are reported back to the caller; this script never escalates or falls
-back on its own.
+asks V-Lens for the OCR text and expects the Session model to supply the
+fields, ``cloud`` expects the Session model to read the image and supply the
+fields. Failures are reported back to the caller; this script never escalates
+or falls back on its own.
 """
 
 from __future__ import annotations
@@ -33,7 +34,7 @@ SKILL_ROOT = Path(__file__).resolve().parent.parent
 ROOT = Path.cwd() / "reimbursements"
 TEMPLATE = SKILL_ROOT / "assets" / "费用报销单模板一.xlsx"
 SOCKET_PATH = Path(os.environ.get("VH_VLENS_SOCK") or (Path.home() / ".dsh" / "v-lens.sock"))
-ENDPOINT = "/api/invoices/extract"
+DOCUMENT_ENDPOINT = "/api/documents/extract"
 CONFIG_PATH = Path(os.environ.get("DSH_HOME") or (Path.home() / ".dsh")) / "reimbursement.json"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -285,22 +286,34 @@ def _template_path(app_dir: Path, manifest: dict) -> Path:
     return TEMPLATE
 
 
-def _recognise(path: Path) -> dict:
+def _v_lens_post(path: Path, fields: list[tuple[str, str]]) -> dict:
+    """POST one multipart request to V-Lens over the tenant socket."""
     if not SOCKET_PATH.exists():
-        raise WorkflowError("v-lens-unavailable", "本地识别端点不可用，请检查 V-Lens 或改用云端模型")
+        raise WorkflowError("v-lens-unavailable", "本地识别端点不可用，请检查 V-Lens 或改用云端识别")
+    suffix = path.suffix.lower()
+    media = {
+        ".pdf": "application/pdf",
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".webp": "image/webp",
+        ".bmp": "image/bmp",
+    }.get(suffix, "application/octet-stream")
     boundary = "----vh" + hashlib.sha256(os.urandom(16)).hexdigest()[:16]
-    media = "application/pdf" if path.suffix.lower() == ".pdf" else "image/jpeg"
-    body = b"".join(
-        [
-            f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{urllib.parse.quote(path.name)}\"\r\n"
-            f"Content-Type: {media}\r\n\r\n".encode(),
-            path.read_bytes(),
-            f"\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\n{_model()}\r\n".encode(),
-            f"--{boundary}--\r\n".encode(),
-        ]
-    )
+    parts = [
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{urllib.parse.quote(path.name)}\"\r\n"
+        f"Content-Type: {media}\r\n\r\n".encode(),
+        path.read_bytes(),
+        b"\r\n",
+    ]
+    for name, value in fields:
+        parts.append(
+            f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode()
+        )
+    parts.append(f"--{boundary}--\r\n".encode())
+    body = b"".join(parts)
     request = (
-        f"POST {ENDPOINT} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n"
+        f"POST {DOCUMENT_ENDPOINT} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n"
         f"Content-Type: multipart/form-data; boundary={boundary}\r\n"
         f"Content-Length: {len(body)}\r\n\r\n"
     ).encode() + body
@@ -321,8 +334,23 @@ def _recognise(path: Path) -> dict:
     except json.JSONDecodeError as exc:
         raise WorkflowError("v-lens-invalid", f"V-Lens 返回了非 JSON 响应（HTTP {status}）") from exc
     if status != 200:
-        raise WorkflowError("v-lens-failed", str(data.get("detail") or f"V-Lens HTTP {status}"))
-    return data.get("invoice") or {}
+        detail = data.get("detail") if isinstance(data, dict) else data
+        raise WorkflowError("v-lens-failed", str(detail or f"V-Lens HTTP {status}"))
+    if not isinstance(data, dict):
+        raise WorkflowError("v-lens-invalid", "V-Lens 返回了无法解析的 JSON")
+    return data
+
+
+def _ocr_text(path: Path) -> str:
+    """Return the complete OCR text from V-Lens' generic document endpoint."""
+    data = _v_lens_post(path, [("outputs", "text"), ("model", _model())])
+    text = data.get("text")
+    if not isinstance(text, str) or not text.strip():
+        raise WorkflowError(
+            "v-lens-empty-text",
+            f"{path.name}：本地 OCR 没有返回文字，请确认文件清晰或改用云端识别",
+        )
+    return text.strip()
 
 
 MANDATORY_FIELDS: tuple[str, ...] = ("invoice_number", "issue_date", "total_with_tax")
@@ -331,27 +359,6 @@ MANDATORY_FIELDS: tuple[str, ...] = ("invoice_number", "issue_date", "total_with
 def _missing_mandatory(fields: dict) -> list[str]:
     """Required fields this read did not produce."""
     return [name for name in MANDATORY_FIELDS if not str(fields.get(name) or "").strip()]
-
-
-def _recognise_with_retry(path: Path) -> dict:
-    """Recognise one invoice, retrying once when the header is unreadable.
-
-    A local read sometimes drops the invoice number and date.  Writing the row
-    anyway would fill the form with today's date, which is a wrong document
-    rather than a failed one, so one retry is spent before reporting it.
-    """
-    fields = _recognise(path)
-    missing = _missing_mandatory(fields)
-    if not missing:
-        return fields
-    fields = _recognise(path)
-    missing = _missing_mandatory(fields)
-    if missing:
-        raise WorkflowError(
-            "v-lens-unrecognized",
-            f"{path.name}：本地识别未取到 {'、'.join(missing)}，请确认票面清晰或改用云端识别",
-        )
-    return fields
 
 
 def _pages(path: Path) -> int:
@@ -482,6 +489,15 @@ def cmd_text(args) -> dict:
     return {"ok": True, "file": source.name, "chars": len(text), "text": text[:4000]}
 
 
+def cmd_ocr(args) -> dict:
+    """Return the full local OCR text; the Session model extracts the fields."""
+    source = Path(args.file).expanduser()
+    if not source.is_file():
+        raise WorkflowError("file-not-found", f"找不到文件：{source}")
+    text = _ocr_text(source)
+    return {"ok": True, "file": source.name, "chars": len(text), "text": text}
+
+
 def cmd_add(args) -> dict:
     source = Path(args.file).expanduser()
     if not source.is_file():
@@ -520,13 +536,15 @@ def cmd_add(args) -> dict:
             fields = json.loads(args.fields)
         elif _recognition() == "local":
             # Railway e-tickets carry their own XBRL: exact fields in one
-            # pdfdetach pass, before spending a V-Lens call that would miss
-            # the header anyway.
+            # pdfdetach pass, before spending an OCR call on the PDF.
             embedded = _extract_embedded_fields(source)
             if embedded and not _missing_mandatory(embedded):
                 fields = embedded
             else:
-                fields = _recognise_with_retry(source)
+                raise WorkflowError(
+                    "local-fields-required",
+                    "当前是本地识别：先执行 ocr <文件> 获取全文，再由你解析字段并用 --fields '<json>' 或 --fields-file <文件> 传入",
+                )
         else:
             raise WorkflowError("cloud-fields-required", "当前是云端识别：先读图/取字段，把字段 JSON 用 --fields '<json>' 或 --fields-file <文件> 传入")
         material_id = f"m{len(manifest['materials']) + 1}"
@@ -845,6 +863,10 @@ def main(argv: list[str] | None = None) -> int:
     text = sub.add_parser("text", help="只探测 PDF 文本层；读不到时由调用方按 SKILL.md 走内嵌 XML 或渲染")
     text.add_argument("file")
     text.set_defaults(handler=cmd_text)
+
+    ocr = sub.add_parser("ocr", help="本地 OCR：经 V-Lens 通用接口返回全文，由模型解析字段")
+    ocr.add_argument("file")
+    ocr.set_defaults(handler=cmd_ocr)
 
     extract = sub.add_parser("extract", help="解包内嵌官方 XML（铁路电子客票）直接出字段")
     extract.add_argument("file")
