@@ -231,6 +231,135 @@ class FlowTests(unittest.TestCase):
             "继续发，发完回复「好了」；有特殊要求（项目、某张票的科目等）一起说。",
         )
 
+    def test_local_mode_ignores_fields_before_local_ocr_runs(self):
+        reimbursement.CONFIG_PATH.write_text(json.dumps({"recognition": "local"}), encoding="utf-8")
+        self.step(entry=True)
+        self.add_header()
+        image = self.file("forced-local.jpg", b"local-image-bytes")
+        fields = json.dumps(
+            invoice_fields("26442000000123456789", "萨莉亚", "*餐饮服务*餐饮费", "80.00"),
+            ensure_ascii=False,
+        )
+        original_extract = reimbursement._extract_embedded_fields
+        original_ocr = reimbursement._ocr_text
+        self.addCleanup(setattr, reimbursement, "_extract_embedded_fields", original_extract)
+        self.addCleanup(setattr, reimbursement, "_ocr_text", original_ocr)
+        reimbursement._extract_embedded_fields = lambda _path: {}
+        calls: list[str] = []
+
+        def fake_ocr(path: Path) -> str:
+            calls.append(str(path))
+            return "发票号码：26442000000123456789\n价税合计 ¥80.00"
+
+        reimbursement._ocr_text = fake_ocr
+        asked = self.step(files=[image], fields=[fields])
+        self.assertEqual(asked["reply"], "")
+        self.assertEqual(calls, [image])
+        self.assertEqual(asked["needs_fields"], [{
+            "file": image,
+            "name": "forced-local.jpg",
+            "ocr_text": "发票号码：26442000000123456789\n价税合计 ¥80.00",
+        }])
+        # A retry without fields reuses the stored OCR text without a second call.
+        replay = self.step(files=[image])
+        self.assertEqual(replay["needs_fields"][0]["ocr_text"], "发票号码：26442000000123456789\n价税合计 ¥80.00")
+        self.assertEqual(calls, [image])
+        added = self.step(files=[image], fields=[fields])
+        self.assertIn("已收第 1 张：萨莉亚 ¥80.00。", added["reply"])
+        # A new /报销 restarts the flow and discards cached OCR text.
+        self.step(entry=True)
+        self.add_header()
+        restarted = self.step(files=[image], fields=[fields])
+        self.assertEqual(calls, [image, image])
+        self.assertEqual(restarted["needs_fields"][0]["file"], image)
+
+    def test_local_mode_ignores_multiple_and_at_file_fields_before_ocr(self):
+        reimbursement.CONFIG_PATH.write_text(json.dumps({"recognition": "local"}), encoding="utf-8")
+        self.step(entry=True)
+        self.add_header()
+        first = self.file("multi-1.jpg", b"multi-1")
+        second = self.file("multi-2.png", b"multi-2")
+        fields_a = invoice_fields("26442000000123456789", "萨莉亚", "*餐饮服务*餐饮费", "80.00")
+        fields_b = invoice_fields("26442000000123456780", "滴滴出行", "*运输服务*客运服务费", "35.00")
+        at_file = self.folder / "fields.json"
+        at_file.write_text(json.dumps(fields_a, ensure_ascii=False), encoding="utf-8")
+        original_extract = reimbursement._extract_embedded_fields
+        original_ocr = reimbursement._ocr_text
+        self.addCleanup(setattr, reimbursement, "_extract_embedded_fields", original_extract)
+        self.addCleanup(setattr, reimbursement, "_ocr_text", original_ocr)
+        reimbursement._extract_embedded_fields = lambda _path: {}
+        calls: list[str] = []
+
+        def fake_ocr(path: Path) -> str:
+            calls.append(str(path))
+            return f"OCR {path.name}"
+
+        reimbursement._ocr_text = fake_ocr
+        asked = self.step(
+            files=[first, second],
+            fields=[f"@{at_file}", json.dumps(fields_b, ensure_ascii=False)],
+        )
+        self.assertEqual(calls, [first, second])
+        self.assertEqual(
+            [item["ocr_text"] for item in asked["needs_fields"]],
+            ["OCR multi-1.jpg", "OCR multi-2.png"],
+        )
+        result = self.step(
+            files=[first, second],
+            fields=[json.dumps(fields_a, ensure_ascii=False), json.dumps(fields_b, ensure_ascii=False)],
+        )
+        self.assertEqual(calls, [first, second])
+        self.assertIn("已收第 2 张：滴滴出行 ¥35.00。", result["reply"])
+
+    def test_local_ocr_failure_is_reported_without_adding_row(self):
+        reimbursement.CONFIG_PATH.write_text(json.dumps({"recognition": "local"}), encoding="utf-8")
+        self.step(entry=True)
+        self.add_header()
+        image = self.file("broken.jpg", b"broken-bytes")
+        fields = json.dumps(
+            invoice_fields("26442000000123456789", "萨莉亚", "*餐饮服务*餐饮费", "80.00"),
+            ensure_ascii=False,
+        )
+        original_extract = reimbursement._extract_embedded_fields
+        original_ocr = reimbursement._ocr_text
+        self.addCleanup(setattr, reimbursement, "_extract_embedded_fields", original_extract)
+        self.addCleanup(setattr, reimbursement, "_ocr_text", original_ocr)
+        reimbursement._extract_embedded_fields = lambda _path: {}
+
+        def fail_ocr(path: Path) -> str:
+            raise reimbursement.WorkflowError("v-lens-empty-text", f"{path.name}：本地 OCR 没有返回文字")
+
+        reimbursement._ocr_text = fail_ocr
+        result = self.step(files=[image], fields=[fields])
+        self.assertIn("本地 OCR 没有返回文字", result["reply"])
+        manifests = list(reimbursement.ROOT.glob("*/manifest.json"))
+        self.assertEqual(len(manifests), 1)
+        manifest = json.loads(manifests[0].read_text(encoding="utf-8"))
+        self.assertEqual(manifest["materials"], [])
+        self.assertEqual(manifest["form"]["rows"], [])
+
+    def test_local_mode_ignores_malformed_fields_before_ocr(self):
+        reimbursement.CONFIG_PATH.write_text(json.dumps({"recognition": "local"}), encoding="utf-8")
+        self.step(entry=True)
+        self.add_header()
+        image = self.file("malformed-fields.jpg", b"malformed-fields")
+        original_extract = reimbursement._extract_embedded_fields
+        original_ocr = reimbursement._ocr_text
+        self.addCleanup(setattr, reimbursement, "_extract_embedded_fields", original_extract)
+        self.addCleanup(setattr, reimbursement, "_ocr_text", original_ocr)
+        reimbursement._extract_embedded_fields = lambda _path: {}
+        calls: list[str] = []
+
+        def fake_ocr(path: Path) -> str:
+            calls.append(str(path))
+            return "OCR text"
+
+        reimbursement._ocr_text = fake_ocr
+        asked = self.step(files=[image], fields=["not-json"])
+        self.assertEqual(calls, [image])
+        self.assertEqual(asked["needs_fields"][0]["ocr_text"], "OCR text")
+        self.assertEqual(asked["reply"], "")
+
     def test_mixed_turn_carries_acks_into_subject_prompt(self):
         self.step(entry=True)
         image = self.file("mixed.jpg", b"mixed-bytes")
@@ -298,16 +427,22 @@ class FlowTests(unittest.TestCase):
         with self.assertRaises(reimbursement.WorkflowError) as caught:
             self.step(subjects=["1=餐费"])
         self.assertEqual(caught.exception.code, "no-app")
-        with self.assertRaises(reimbursement.WorkflowError) as caught:
-            self.step(headers=["category=不存在"])
-        self.assertEqual(caught.exception.code, "invalid-category")
+        invalid_category = self.step(headers=["category=不存在"])
+        self.assertTrue(invalid_category["needs_user"])
+        self.assertIn("类别只能是", invalid_category["reply"])
         self.add_header()
         image = self.file("third.jpg", b"third-bytes")
         fields = json.dumps(invoice_fields("26442000000123456789", "萨莉亚", "*餐饮服务*餐饮费", "80.00"), ensure_ascii=False)
         self.step(files=[image], fields=[fields])
-        with self.assertRaises(reimbursement.WorkflowError) as caught:
-            self.step(subjects=["1=餐费"])
-        self.assertEqual(caught.exception.code, "invalid-subject")
+        invalid_subject = self.step(subjects=["1=餐费"])
+        self.assertTrue(invalid_subject["needs_user"])
+        self.assertIn("没有「餐费」这个科目", invalid_subject["reply"])
+        self.assertEqual(self.app_manifest()["form"]["rows"][0]["subject"], "")
+        self.assertTrue(invalid_subject["reply"].endswith("请从中选一个，或说取消。"))
+        # The rejection is cached for the same message id and does not loop state.
+        replay = self.step(subjects=["1=餐费"], message_id="same-message")
+        repeat = self.step(subjects=["1=餐费"], message_id="same-message")
+        self.assertEqual(replay, repeat)
 
         cancelled = self.step(cancel=True)
         self.assertEqual(cancelled["reply"], "已取消本次报销，未生成报销单。")
@@ -315,20 +450,64 @@ class FlowTests(unittest.TestCase):
         idle = self.step()
         self.assertFalse(idle["active"])
 
+    def test_invalid_subject_reply_does_not_partially_update_other_rows(self):
+        self.step(entry=True)
+        self.add_header()
+        first = self.file("first-atomic.jpg", b"first-atomic")
+        second = self.file("second-atomic.jpg", b"second-atomic")
+        fields_a = json.dumps(
+            invoice_fields("26442000000123456789", "萨莉亚", "*餐饮服务*餐饮费", "80.00"),
+            ensure_ascii=False,
+        )
+        fields_b = json.dumps(
+            invoice_fields("26442000000123456780", "滴滴出行", "*运输服务*客运服务费", "35.00"),
+            ensure_ascii=False,
+        )
+        self.step(files=[first], fields=[fields_a])
+        self.step(files=[second], fields=[fields_b])
+        self.step(done=True)
+        invalid = self.step(subjects=["1=员工福利费", "2=回家报销"])
+        self.assertTrue(invalid["needs_user"])
+        self.assertIn("没有「回家报销」这个科目", invalid["reply"])
+        rows = self.app_manifest()["form"]["rows"]
+        self.assertEqual([row["subject"] for row in rows], ["", ""])
+        valid = self.step(subjects=["1=员工福利费", "2=员工福利费"])
+        self.assertTrue(valid["done"])
+        rows = self.app_manifest()["form"]["rows"]
+        self.assertEqual([row["subject"] for row in rows], ["员工福利费", "员工福利费"])
+
     def test_entry_restarts_current_flow(self):
         started = self.step(entry=True)
         self.assertEqual(started["phase"], "header")
         first = self.add_header()
         self.assertEqual(first["phase"], "collect")
+        image = self.file("restart.jpg", b"restart")
+        fields = json.dumps(
+            invoice_fields("26442000000123456789", "萨莉亚", "*餐饮服务*餐饮费", "80.00"),
+            ensure_ascii=False,
+        )
+        self.step(files=[image], fields=[fields])
         restarted = self.step(entry=True)
         self.assertEqual(restarted["phase"], "header")
         self.assertEqual(restarted["reply"], flow.OPENING_PROMPT)
+        first_manifest = json.loads(
+            (reimbursement.ROOT / first["app"] / "manifest.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(first_manifest["lifecycle"], "canceled")
+        self.assertEqual(self.step(files=[image], fields=[fields])["phase"], "header")
         second = self.step(headers=[
             "applicant=李四", "department=销售部", "project=", "category=销售",
         ])
         self.assertEqual(second["phase"], "collect")
         self.assertNotEqual(second["app"], first["app"])
         self.assertEqual(len(list(reimbursement.ROOT.glob("*/manifest.json"))), 2)
+        # The invoice queued before the new header was flushed into the new
+        # app, and the canceled draft's copy no longer blocks it.
+        second_manifest = json.loads(
+            (reimbursement.ROOT / second["app"] / "manifest.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(len(second_manifest["materials"]), 1)
+        self.assertEqual(second_manifest["form"]["rows"][0]["summary"], "餐饮费")
 
     def test_cancel_marks_canceled_and_keeps_files(self):
         self.step(entry=True)

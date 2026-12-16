@@ -51,6 +51,7 @@ def _fresh_state(chat: str, seen: dict | None = None, template: dict | None = No
         "set": [],
         "opening_sent": False,
         "pending_lines": [],
+        "local_ocr": {},
         "collect_done": False,
         "choices": {},
         "queued": [],
@@ -213,7 +214,10 @@ def _parse_header_args(items: list[str], state: dict | None = None) -> dict[str,
             raise rh.WorkflowError("invalid-header", f"表头参数应为 applicant=张三 这类形式，收到：{item!r}")
         updates[key] = value.strip()
     if "category" in updates and updates["category"] not in _allowed_categories(state):
-        raise rh.WorkflowError("invalid-category", f"类别只能是：{' / '.join(_allowed_categories(state))}")
+        raise rh.WorkflowError(
+            "invalid-category",
+            f"类别只能是：{'、'.join(_allowed_categories(state))}。请从中选一个，或说取消。",
+        )
     return updates
 
 
@@ -224,7 +228,11 @@ def _apply_header(state: dict, updates: dict[str, str]) -> bool:
         if key in {"applicant", "department"} and not value:
             raise rh.WorkflowError("invalid-header", f"{key} 不能为空")
         if key == "category" and value not in allowed:
-            raise rh.WorkflowError("invalid-category", f"类别只能是：{' / '.join(allowed)}")
+            raise rh.WorkflowError(
+                "invalid-category",
+                f"类别只能是：{'、'.join(allowed)}。请从中选一个，或说取消。",
+            )
+    for key, value in updates.items():
         state["set"] = sorted(set(state["set"]) | {key})
         if state["header"].get(key) != value:
             state["header"][key] = value
@@ -398,6 +406,7 @@ def _rows_total(rows: list[dict]) -> str:
 def _apply_subjects(state: dict, manifest: dict, items: list[str]) -> None:
     allowed = _allowed_subjects(state)
     views = {view["index"]: view for view in _row_views(manifest)}
+    validated: list[tuple[int, str]] = []
     for item in items:
         row_raw, sep, subject = item.partition("=")
         if not sep:
@@ -412,8 +421,10 @@ def _apply_subjects(state: dict, manifest: dict, items: list[str]) -> None:
         if subject not in allowed:
             raise rh.WorkflowError(
                 "invalid-subject",
-                f"第 {row_index} 张科目不在模板里：{subject!r}；可选：{'、'.join(allowed)}",
+                f"第 {row_index} 张没有「{subject}」这个科目；可选：{'、'.join(allowed)}。请从中选一个，或说取消。",
             )
+        validated.append((row_index, subject))
+    for row_index, subject in validated:
         rh.cmd_update(SimpleNamespace(
             app=state["app"],
             header=None,
@@ -426,6 +437,7 @@ def _apply_subjects(state: dict, manifest: dict, items: list[str]) -> None:
 def _apply_choices(state: dict, items: list[str]) -> None:
     allowed = _allowed_subjects(state)
     choices = state.setdefault("choices", {})
+    validated: list[tuple[str, dict]] = []
     for item in items:
         row_raw, sep, body = item.partition("=")
         if not sep:
@@ -442,8 +454,13 @@ def _apply_choices(state: dict, items: list[str]) -> None:
             raise rh.WorkflowError("invalid-choice", f"第 {row_index} 张没有给出候选科目")
         for subject in subjects:
             if subject not in allowed:
-                raise rh.WorkflowError("invalid-choice", f"第 {row_index} 张候选科目不在模板里：{subject!r}")
-        choices[str(row_index)] = {"label": label.strip() or "费用", "subjects": subjects}
+                raise rh.WorkflowError(
+                    "invalid-choice",
+                    f"第 {row_index} 张候选科目不在模板里：{subject}；可选：{'、'.join(allowed)}",
+                )
+        validated.append((str(row_index), {"label": label.strip() or "费用", "subjects": subjects}))
+    for row_index, choice in validated:
+        choices[row_index] = choice
 
 
 def _parse_fields_arg(raw: str | None) -> dict | None:
@@ -460,9 +477,15 @@ def _parse_fields_arg(raw: str | None) -> dict | None:
     return value
 
 
-def _prepare_files(files: list[str], fields_args: list[str], message_id: str | None) -> tuple[list[dict], list[dict]]:
+def _prepare_files(
+    files: list[str],
+    fields_args: list[str],
+    message_id: str | None,
+    state: dict,
+) -> tuple[list[dict], list[dict]]:
     prepared: list[dict] = []
     needs: list[dict] = []
+    local_ocr: dict = state.setdefault("local_ocr", {})
     for index, raw_path in enumerate(files):
         path = Path(raw_path).expanduser()
         name = path.name or f"file-{index + 1}"
@@ -481,25 +504,35 @@ def _prepare_files(files: list[str], fields_args: list[str], message_id: str | N
         }
         if kind == "invoice":
             raw_fields = fields_args[index] if index < len(fields_args) else None
-            try:
-                supplied = _parse_fields_arg(raw_fields)
-            except (ValueError, json.JSONDecodeError, OSError) as error:
-                prepared.append({"error": f"字段 JSON 无效：{error}", "name": name})
-                continue
-            if supplied is not None:
-                try:
-                    rh._check_invoice_fields(supplied)
-                except rh.WorkflowError as error:
-                    prepared.append({"error": f"这张没识别出来：{error.message}", "name": name})
+            if rh._recognition() == "local":
+                sha = entry["sha256"]
+                if sha in local_ocr:
+                    try:
+                        supplied = _parse_fields_arg(raw_fields)
+                    except (ValueError, json.JSONDecodeError, OSError) as error:
+                        prepared.append({"error": f"字段 JSON 无效：{error}", "name": name})
+                        continue
+                    if supplied is None:
+                        needs.append({"file": str(path), "name": name, "ocr_text": local_ocr[sha]})
+                        continue
+                    try:
+                        rh._check_invoice_fields(supplied)
+                    except rh.WorkflowError as error:
+                        prepared.append({"error": f"这张没识别出来：{error.message}", "name": name})
+                        continue
+                    entry["fields"] = supplied
+                    local_ocr.pop(sha, None)
+                    prepared.append(entry)
                     continue
-                entry["fields"] = supplied
-            elif rh._recognition() == "local":
+                # Local mode owns recognition: fields offered before local OCR
+                # are ignored unparsed so the invoice still goes through V-Lens.
                 try:
                     embedded = rh._extract_embedded_fields(path)
                     if embedded and not rh._missing_mandatory(embedded):
                         fields = embedded
                     else:
                         text = rh._ocr_text(path)
+                        local_ocr[sha] = text
                         needs.append({"file": str(path), "name": name, "ocr_text": text})
                         continue
                     rh._check_invoice_fields(fields)
@@ -507,12 +540,25 @@ def _prepare_files(files: list[str], fields_args: list[str], message_id: str | N
                     prepared.append({"error": f"这张没认出来：{error.message}", "name": name})
                     continue
                 entry["fields"] = fields
+                local_ocr.pop(sha, None)
             else:
-                needs.append({"file": str(path), "name": name})
-                continue
+                try:
+                    supplied = _parse_fields_arg(raw_fields)
+                except (ValueError, json.JSONDecodeError, OSError) as error:
+                    prepared.append({"error": f"字段 JSON 无效：{error}", "name": name})
+                    continue
+                if supplied is not None:
+                    try:
+                        rh._check_invoice_fields(supplied)
+                    except rh.WorkflowError as error:
+                        prepared.append({"error": f"这张没识别出来：{error.message}", "name": name})
+                        continue
+                    entry["fields"] = supplied
+                else:
+                    needs.append({"file": str(path), "name": name})
+                    continue
         prepared.append(entry)
     return prepared, needs
-
 
 def _cacheable(result: dict) -> bool:
     return not (result.get("needs_fields") or result.get("needs_category") or result.get("needs_choices"))
@@ -520,6 +566,37 @@ def _cacheable(result: dict) -> bool:
 
 def _join_lines(lines: list[str]) -> str:
     return "\n".join(line for line in lines if line)
+
+
+INVALID_INPUT_CODES = frozenset({
+    "invalid-header",
+    "invalid-category",
+    "invalid-choice",
+    "invalid-subject",
+    "row-out-of-range",
+})
+
+
+def _invalid_input_result(
+    state: dict,
+    error: rh.WorkflowError,
+    message_id: str | None,
+    pending_lines: list[str],
+) -> dict:
+    """Return the validation failure as a user-facing reply instead of a retry loop."""
+    phase = "header" if not _header_complete(state) else ("collect" if not state.get("collect_done") else "subject")
+    result = {
+        "ok": True,
+        "active": True,
+        "phase": phase,
+        "app": state.get("app"),
+        "reply": _join_lines([*pending_lines, error.message]),
+        "done": False,
+        "needs_user": True,
+        "allowed_subjects": _allowed_subjects(state),
+        "allowed_categories": _allowed_categories(state),
+    }
+    return _save(state, result, message_id, cache=True)
 
 
 def _remember_pending(state: dict, lines: list[str]) -> None:
@@ -547,8 +624,13 @@ def _handle_step(
     header_before = _header_complete(state)
     before_header = dict(state["header"])
     before_set = set(state.get("set", []))
-    updates = _parse_header_args(header_items, state)
-    header_changed = _apply_header(state, updates) if updates else False
+    try:
+        updates = _parse_header_args(header_items, state)
+        header_changed = _apply_header(state, updates) if updates else False
+    except rh.WorkflowError as error:
+        if error.code not in INVALID_INPUT_CODES:
+            raise
+        return _invalid_input_result(state, error, message_id, pending_lines)
     changed_keys = [
         key for key in updates
         if key in HEADER_LABELS
@@ -577,7 +659,7 @@ def _handle_step(
                 "header": dict(state["header"]),
             }, message_id, cache=False)
 
-    prepared, needs = _prepare_files(files, fields_args, message_id)
+    prepared, needs = _prepare_files(files, fields_args, message_id, state)
     if needs:
         _remember_pending(state, [*pending_lines, *header_lines, *acks, *notes])
         phase = "header" if not _header_complete(state) else ("collect" if not state.get("collect_done") else "subject")
@@ -615,25 +697,29 @@ def _handle_step(
                 "header": dict(state["header"]),
             }, message_id, cache=False)
 
-    if choice_items:
-        _apply_choices(state, choice_items)
-
     manifest = rh._load(rh._resolve_app(state["app"])) if state.get("app") else None
     subject_acks: list[str] = []
-    if subject_items:
-        if manifest is None:
-            raise rh.WorkflowError("no-app", "还没有报销单，不能填科目")
-        before_subjects = {
-            view["index"]: str(view["row"].get("subject") or "")
-            for view in _row_views(manifest)
-        }
-        _apply_subjects(state, manifest, subject_items)
-        manifest = rh._load(rh._resolve_app(state["app"]))
-        after_views = {view["index"]: view for view in _row_views(manifest)}
-        for row_index in sorted(before_subjects):
-            value = str((after_views.get(row_index) or {}).get("row", {}).get("subject") or "")
-            if value and value != before_subjects[row_index]:
-                subject_acks.append(f"已记下第 {row_index} 张：{value}。")
+    try:
+        if choice_items:
+            _apply_choices(state, choice_items)
+        if subject_items:
+            if manifest is None:
+                raise rh.WorkflowError("no-app", "还没有报销单，不能填科目")
+            before_subjects = {
+                view["index"]: str(view["row"].get("subject") or "")
+                for view in _row_views(manifest)
+            }
+            _apply_subjects(state, manifest, subject_items)
+            manifest = rh._load(rh._resolve_app(state["app"]))
+            after_views = {view["index"]: view for view in _row_views(manifest)}
+            for row_index in sorted(before_subjects):
+                value = str((after_views.get(row_index) or {}).get("row", {}).get("subject") or "")
+                if value and value != before_subjects[row_index]:
+                    subject_acks.append(f"已记下第 {row_index} 张：{value}。")
+    except rh.WorkflowError as error:
+        if error.code not in INVALID_INPUT_CODES:
+            raise
+        return _invalid_input_result(state, error, message_id, pending_lines)
 
     invoice_count = 0
     if manifest is not None:
@@ -673,7 +759,7 @@ def _handle_step(
                 return _save(state, result, message_id, cache=True)
             result.update({"active": False, "phase": "done", "reply": "", "xlsx": filled["path"], "done": True})
             _cleanup_inbox(state)
-            state.update({"active": False, "collect_done": False, "choices": {}, "queued": []})
+            state.update({"active": False, "collect_done": False, "choices": {}, "queued": [], "local_ocr": {}})
             return _save(state, result, message_id, cache=True)
 
     if done and done_ignored:
@@ -812,7 +898,7 @@ def handle(
             if state.get("app") and (rh.ROOT / state["app"] / "manifest.json").exists():
                 rh.cmd_discard(SimpleNamespace(app=state["app"]))
             _cleanup_inbox(state)
-            state.update({"active": False, "collect_done": False, "choices": {}, "queued": []})
+            state.update({"active": False, "collect_done": False, "choices": {}, "queued": [], "local_ocr": {}})
             return _save(state, {
                 "ok": True,
                 "active": False,
@@ -825,6 +911,11 @@ def handle(
         if entry:
             seen = (existing or {}).get("seen") or {}
             previous = (existing or {}).get("template") if _state_template_path(existing) else None
+            if existing and existing.get("active"):
+                old_app = existing.get("app")
+                if old_app and (rh.ROOT / old_app / "manifest.json").exists():
+                    rh.cmd_discard(SimpleNamespace(app=old_app))
+                _cleanup_inbox(existing)
             state = _fresh_state(chat_key, seen, template=previous)
         elif existing is None or not existing.get("active"):
             if template:
