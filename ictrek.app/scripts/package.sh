@@ -338,6 +338,8 @@ verify_package() {
     || die "compose must mount VOS_APP_STORAGE_PATH/data at /data"
 
   routers_text="$(tar xOf "$app_tarball" routers.yml)"
+  grep -Fxq "router-type: structured" <<< "$routers_text" \
+    || die "routers.yml must declare router-type: structured (platform uses the app icon only for structured apps)"
   grep -Fq "  - id: ${ROUTER_PAGE_ID}" <<< "$routers_text" \
     || die "routers.yml must declare page id ${ROUTER_PAGE_ID}"
   grep -Fq "    iframe-src: ${ROUTER_IFRAME_SRC/__APP_VERSION__/${APP_VERSION}}" <<< "$routers_text" \
