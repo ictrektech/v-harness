@@ -22,12 +22,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-15, platform: mac, arch: arm64, target: mac-arm64, script: package:mac:arm64:unsigned }
-          - { runner: macos-15-intel, platform: mac, arch: x64, target: mac-x64, script: package:mac:x64:unsigned }
-          - { runner: windows-2022, platform: win, arch: x64, target: win-x64, script: package:win:x64:unsigned }
+          - { runner: macos-15, platform: mac, arch: arm64, target: mac-arm64, script: 'package:mac:arm64:unsigned' }
+          - { runner: macos-15-intel, platform: mac, arch: x64, target: mac-x64, script: 'package:mac:x64:unsigned' }
+          - { runner: windows-2022, platform: win, arch: x64, target: win-x64, script: 'package:win:x64:unsigned' }
     env:
       DSH_DESKTOP_FLAVOR: vos
-      DSH_DESKTOP_PACKAGE_CACHE_DIR: ${{ runner.tool_cache }}/dsh-desktop-package-cache
     steps:
       - uses: actions/checkout@v6
 
@@ -86,6 +85,8 @@ jobs:
 
       - name: Build unsigned installer
         shell: bash
+        env:
+          DSH_DESKTOP_PACKAGE_CACHE_DIR: ${{ runner.tool_cache }}/dsh-desktop-package-cache
         run: pnpm --filter @deepseek-ai/dsh-desktop run ${{ matrix.script }} -- --build-version "${{ steps.version.outputs.version }}"
 
       - name: Upload installer
