@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-client-ui-vos-container",
   "description": "VOS container picker: the composer's @ source for VOS application containers",
-  "version": "0.2.2-rc.3",
+  "version": "0.3.0-rc.1",
   "publishConfig": {
     "access": "public"
   },

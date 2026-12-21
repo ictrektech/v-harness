@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-client-ui-services",
   "description": "Tenant-run web services tab for the right Sidebar: list, open, stop and restart the services registered through the gateway's vh-services capability",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-rc.1",
   "publishConfig": {
     "access": "public"
   },
