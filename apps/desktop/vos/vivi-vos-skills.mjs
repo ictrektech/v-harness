@@ -1,7 +1,7 @@
 import { sshOperation } from './vivi-vos-ports.mjs';
 import { createServer } from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdir, readFile, readdir, rename, writeFile, unlink } from 'node:fs/promises';
+import { cp, mkdir, readFile, readdir, rename, rm, writeFile, unlink } from 'node:fs/promises';
 import { join, sep as pathSeparator } from 'node:path';
 import { vosAppStatus, vosLifecycleRequest } from './vivi-vos-apps.mjs';
 
@@ -41,21 +41,54 @@ async function diagnostics(api) {
   return { system, usage, apps, p2p };
 }
 
-export async function startAgentSkills({root, reimbursement, hosts, call, approve, ssh, approveSsh, approveRepair = async () => false}) {
-  const dir = join(root, 'skills');
+const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/**
+ * Copy every shipped skill directory into the merged catalog root. Test and
+ * runtime residue stays behind; a previously copied directory is replaced as a
+ * whole so an updated skill set never leaves stale files behind.
+ */
+async function mergeShippedSkills(dir, staticDir, reimbursement) {
+  await mkdir(dir, {recursive:true, mode:0o700});
+  const sourceRoot = reimbursement ?? staticDir;
+  if (!sourceRoot) return;
+  const skillsRoot = staticDir ?? join(reimbursement, '..');
+  for (const entry of await readdir(skillsRoot, {withFileTypes:true}).catch(() => [])) {
+    if (!entry.isDirectory() || entry.name === '.' || entry.name === '..' || !SKILL_NAME.test(entry.name)) continue;
+    const target = join(dir, entry.name);
+    await rm(target, {recursive:true, force:true}).catch(() => {});
+    await cp(join(skillsRoot, entry.name), target, {
+      recursive: true, dereference: true,
+      filter: source => {
+        const base = source.split(/[\\/]/u).at(-1);
+        return base !== '__pycache__' && base !== '.DS_Store' && base !== 'node_modules';
+      },
+    }).catch(error => console.warn('Could not copy local VOS skill', entry.name, error));
+  }
   const local = join(dir, 'reimbursement');
-  await mkdir(local, {recursive:true, mode:0o700});
-  const skill = await readFile(join(reimbursement,'SKILL.md'), 'utf8');
-  const script = join(reimbursement,'scripts','reimbursement.py');
-  const scriptPath = script.split(pathSeparator).join('/');
-  const localGuide = skill
-    .replaceAll('/usr/local/lib/zcode/vos-skills/reimbursement/scripts/reimbursement.py', scriptPath)
-    .replaceAll('/opt/v-harness/skills/reimbursement/scripts/reimbursement.py', scriptPath)
-    .split('\n')
-    .map(line => line.includes('/opt/v-harness/skills/voffice')
-      ? '   （桌面端由已生成的 V-Office 技能处理上传；没有 V-Office 时直接交付本地 `path`。）' : line)
-    .join('\n');
-  await writeFile(join(local,'SKILL.md'), localGuide);
+  try {
+    const skill = await readFile(join(sourceRoot, 'SKILL.md'), 'utf8');
+    const script = join(dir, 'reimbursement', 'scripts', 'reimbursement.py');
+    const scriptPath = script.split(pathSeparator).join('/');
+    const localGuide = skill
+      .replaceAll('/usr/local/lib/zcode/vos-skills/reimbursement/scripts/reimbursement.py', scriptPath)
+      .replaceAll('/opt/v-harness/skills/reimbursement/scripts/reimbursement.py', scriptPath)
+      .split('\n')
+      .map(line => line.includes('/opt/v-harness/skills/voffice')
+        ? '   （桌面端由已生成的 V-Office 技能处理上传；没有 V-Office 时直接交付本地 `path`。）' : line)
+      .join('\n').split('\n')
+      .map(line => line.replaceAll('/opt/v-harness/skills/', dir.replaceAll('\\', '/') + '/'))
+      .join('\n');
+    await mkdir(local, {recursive:true, mode:0o700});
+    await writeFile(join(local, 'SKILL.md'), localGuide);
+  } catch (error) {
+    console.warn('Could not localize the reimbursement skill', error);
+  }
+}
+
+export async function startAgentSkills({root, reimbursement, staticSkillsDir, hosts, call, approve, ssh, approveSsh, approveRepair = async () => false}) {
+  const dir = join(root, 'skills');
+  await mergeShippedSkills(dir, staticSkillsDir, reimbursement);
   const index = new Map();
   const server = createServer(async (req,res) => {
     const send = (status,data) => {

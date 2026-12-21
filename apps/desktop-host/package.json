@@ -14,12 +14,17 @@
     "./vos-voice": {
       "types": "./lib/types/vos-voice.d.ts",
       "default": "./lib/vos-voice.js"
+    },
+    "./vos-sections": {
+      "types": "./lib/types/vos-sections.d.ts",
+      "default": "./lib/vos-sections.js"
     }
   },
   "files": [
     "lib/index.js",
     "lib/cli.js",
     "lib/vos-voice.js",
+    "lib/vos-sections.js",
     "cordis.patch.yml"
   ],
   "dependencies": {
@@ -45,6 +50,7 @@
     "@deepseek-ai/dsh-api-gateway": "workspace:*",
     "@deepseek-ai/dsh-api-remote-access": "workspace:*",
     "@deepseek-ai/dsh-typert-registry": "workspace:*",
+    "@deepseek-ai/dsh-typert-protocol": "workspace:*",
     "@deepseek-ai/dsh-fs": "workspace:*",
     "@deepseek-ai/dsh-fs-local": "workspace:*",
     "@deepseek-ai/dsh-session": "workspace:*",

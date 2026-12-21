@@ -185,11 +185,9 @@ export function createElectronBuilderConfig(
       ...(packagesWindows ? [{ from: fileURLToPath(new URL('../resources/tray-windows.ico', import.meta.url)), to: 'tray.ico' }] : []),
       ...(vosFlavor ? [
         { from: fileURLToPath(new URL('../vos', import.meta.url)), to: 'vos', filter: ['vivi-vos-*'] },
-        {
-          from: fileURLToPath(new URL('../../../skills/reimbursement', import.meta.url)),
-          to: 'vos/reimbursement',
-          filter: ['SKILL.md', 'scripts/**/*', 'assets/**/*'],
-        },
+        { from: join(buildPaths.vosResources, 'skills'), to: 'vos/skills', filter: ['**/*'] },
+        { from: join(buildPaths.vosResources, 'agent-plugins'), to: 'vos/agent-plugins', filter: ['**/*'] },
+        { from: join(buildPaths.vosResources, 'api-docs'), to: 'vos/api-docs', filter: ['**/*'] },
         { from: fileURLToPath(new URL('../../../scripts/miniskydive', import.meta.url)), to: 'miniskydive' },
       ] : []),
     ],

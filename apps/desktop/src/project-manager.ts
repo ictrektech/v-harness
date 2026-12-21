@@ -23,17 +23,32 @@ import type { DesktopPaths } from './paths.ts'
 import type { DesktopRelease } from './release.ts'
 import { resolveDesktopFlavor } from './flavor.ts'
 import { readDesktopRuntime } from './runtime-tree.ts'
-import { initProfile, readProfileManifest, writeProfileBundles, removeLinkProjections, sanitizeProfile } from '@deepseek-ai/dsh-app-boot'
+import {
+  initProfile,
+  readProfileManifest,
+  removeLinkProjections,
+  sanitizeProfile,
+  writeProfileBundles,
+} from '@deepseek-ai/dsh-app-boot'
 import { PROFILE_TEMPLATES, type ProfileTemplate } from '@deepseek-ai/dsh-official-bundles'
+import { orderVosBundles, stageVosPlugins, vosPayloadBundles } from './vos-plugins.ts'
 
 const PROJECT_NAME = '@deepseek-ai/dsh-desktop-runtime'
 const DSH_PACKAGE = '@deepseek-ai/dsh'
 const CORE_BUILD_PACKAGE = '@deepseek-ai/dsh-subprocess-local'
 const WEB_PROFILE = PROFILE_TEMPLATES.web as ProfileTemplate
-const VOICE_INPUT_BUNDLE = '@deepseek-ai/dsh-experimental-voice-input-bundle'
-const DESKTOP_BUNDLES = [...WEB_PROFILE.bundles, DESKTOP_HOST_PACKAGE]
-function desktopBundles(vosFlavor: boolean): readonly string[] {
-  return vosFlavor ? [...WEB_PROFILE.bundles, VOICE_INPUT_BUNDLE, DESKTOP_HOST_PACKAGE] : DESKTOP_BUNDLES
+/**
+ * Profile bundles for one flavor. A VOS profile lists the payload bundles from
+ * the staged payload when one is present; the build-time metadata and recovery
+ * keep the Web template plus the Desktop Host so a profile created before the
+ * payload exists still boots.
+ * @param vosFlavor - whether the VOS flavor is selected.
+ * @param vosAgentPluginsDir - staged VOS payload directory, when the build carries one.
+ * @returns the bundle list in profile order.
+ */
+function desktopBundles(vosFlavor: boolean, vosAgentPluginsDir?: string): readonly string[] {
+  const payloadBundles = vosFlavor ? vosPayloadBundles(vosAgentPluginsDir) : []
+  return [...orderVosBundles([...WEB_PROFILE.bundles, DESKTOP_HOST_PACKAGE], payloadBundles, WEB_PROFILE.bundles)]
 }
 function defaultVosFlavor(): boolean {
   return resolveDesktopFlavor(process.env) === 'v-harness'
@@ -70,11 +85,14 @@ export class DesktopProjectManager {
   /**
    * @param paths - Electron-owned package state and reserved desktop profile paths.
    * @param runtime - location of the bundled application runtime.
+   * @param vosFlavor - whether the VOS flavor is selected.
+   * @param vosAgentPluginsDir - staged VOS plugin payload directory; absent when the build carries none.
    */
   constructor(
     readonly paths: DesktopPaths,
     readonly runtime: { readonly dsh: string },
     readonly vosFlavor = defaultVosFlavor(),
+    readonly vosAgentPluginsDir?: string,
   ) {}
 
   /**
@@ -83,7 +101,10 @@ export class DesktopProjectManager {
    * @returns Backup path after the locked profile write, or undefined if the patch was absent.
    */
   async disableAllPlugins(): Promise<string | undefined> {
-    return this.withLock(() => sanitizeProfile('dsh', this.paths.profile, desktopBundles(this.vosFlavor)))
+    const payloadBundles = this.vosFlavor ? vosPayloadBundles(this.vosAgentPluginsDir) : []
+    return this.withLock(() => sanitizeProfile('dsh', this.paths.profile, [
+      ...orderVosBundles([...WEB_PROFILE.bundles, DESKTOP_HOST_PACKAGE], payloadBundles, WEB_PROFILE.bundles),
+    ]))
   }
 
   /**
@@ -94,7 +115,10 @@ export class DesktopProjectManager {
       // Validation only: an unreadable or mismatched runtime descriptor stops preparation before the Host starts.
       readDesktopRuntime(this.runtime.dsh)
       migrateProfileSettings(this.paths.profile)
-      createPluginProfile(this.paths.profile, this.vosFlavor)
+      createPluginProfile(this.paths.profile, this.vosFlavor, this.vosFlavor ? vosPayloadBundles(this.vosAgentPluginsDir) : [])
+      if (this.vosFlavor && this.vosAgentPluginsDir !== undefined) {
+        stageVosPlugins(this.paths.profile, this.vosAgentPluginsDir)
+      }
       removeLinkProjections(this.paths.profile)
     })
   }
@@ -179,19 +203,29 @@ export function createDevelopmentProjectMetadata(projectDir: string, release: De
   writeFileSync(join(projectDir, 'pnpm-workspace.yaml'), workspaceFile(), { mode: 0o600 })
 }
 
-/** Initialize the desktop profile and retain its private bundle in existing compositions. */
-export function createPluginProfile(projectDir: string, vosFlavor = defaultVosFlavor()): void {
-  initProfile(projectDir, desktopBundles(vosFlavor))
+/**
+ * Initialize the desktop profile and retain its private bundle in existing
+ * compositions. A VOS profile also carries the voice-input bundle and, when a
+ * payload is staged, the payload bundles before the Desktop Host bundle.
+ * @param projectDir - the desktop profile directory.
+ * @param vosFlavor - whether the VOS flavor is selected.
+ * @param payloadBundles - bundle names the staged VOS payload requires.
+ */
+export function createPluginProfile(
+  projectDir: string,
+  vosFlavor = defaultVosFlavor(),
+  payloadBundles: readonly string[] = [],
+): void {
+  initProfile(projectDir, [...WEB_PROFILE.bundles, DESKTOP_HOST_PACKAGE])
   const manifest = readProfileManifest('dsh', projectDir)
   const bundles = manifest.dsh?.profile?.bundles ?? []
-  const next = [...bundles]
-  if (vosFlavor && !next.includes(VOICE_INPUT_BUNDLE)) {
-    const hostIndex = next.findLastIndex(name => WEB_PROFILE.bundles.includes(name)) + 1
-    next.splice(hostIndex, 0, VOICE_INPUT_BUNDLE)
-  }
+  const next = orderVosBundles(bundles, [
+    ...(vosFlavor ? payloadBundles : []),
+    ...(vosFlavor ? ['@deepseek-ai/dsh-experimental-voice-input-bundle'] : []),
+  ], WEB_PROFILE.bundles)
   if (!next.includes(DESKTOP_HOST_PACKAGE)) {
-    const hostIndex = next.findLastIndex(name => WEB_PROFILE.bundles.includes(name)) + 1
-    next.splice(hostIndex, 0, DESKTOP_HOST_PACKAGE)
+    const hostIndex = next.findLastIndex(name => WEB_PROFILE.bundles.includes(name))
+    next.splice(hostIndex + 1, 0, DESKTOP_HOST_PACKAGE)
   }
   if (next.length === bundles.length) return
   writeProfileBundles(projectDir, manifest, next)

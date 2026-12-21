@@ -1,0 +1,92 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+import {
+  PAYLOAD_ONLY_PLUGINS,
+  UNPUBLISHED_CLIENT_PACKAGES,
+  VOS_EXTRA_HEAD,
+  registryStaging,
+  vosExtraBundles,
+} from '../scripts/vos-resources-policy.mjs'
+
+const repositoryRoot = fileURLToPath(new URL('../../..', import.meta.url))
+const agentPlugins = join(repositoryRoot, 'gateway', 'agent-plugins')
+const registry = JSON.parse(readFileSync(join(agentPlugins, 'registry-plugins.json'), 'utf8')) as Record<string, string>
+const optional = JSON.parse(readFileSync(join(agentPlugins, 'optional-bundles.json'), 'utf8')) as string[]
+
+describe('VOS Desktop payload policy', () => {
+  it('matches the Web tenant profile bundle order for the v-harness image', () => {
+    // Web profile order: Web app template, then carrier, voice input, the
+    // registry bundles, then every non-optional registry plugin.
+    const webGateway = readFileSync(join(repositoryRoot, 'gateway', 'plugins.mjs'), 'utf8')
+    for (const bundle of VOS_EXTRA_HEAD) expect(webGateway).toContain(`'${bundle}'`)
+    expect(registry).toMatchObject({
+      'dshmarket': '1.88.2',
+      '@xmanrui/dsh-im': '5.14.1',
+      'dsh-mcp-connector': '0.2.129',
+      'dsh-media-desk': '2.7.2',
+      'dsh-context': '0.95.0',
+      'dsh-image-gen': '0.13.0',
+      'dsh-mnemon': '0.5.68',
+      '@michengai/dsh-skills-manager': '1.5.13',
+      '@nanmicoder/dsh-agent-teams': '0.1.34',
+      'billion-context': '0.1.219',
+      'openmotion-dsh': '0.2.1',
+    })
+    expect(optional).toEqual(['@liustack/modsearch'])
+    expect(vosExtraBundles(registry, optional)).toEqual([
+      'vh-agent-plugins',
+      '@deepseek-ai/dsh-experimental-voice-input-bundle',
+      '@deepseek-ai/dsh-experimental-plugin-market-bundle',
+      '@deepseek-ai/dsh-experimental-auto-review',
+      '@deepseek-ai/dsh-experimental-forge-bundle',
+      'dshmarket',
+      '@xmanrui/dsh-im',
+      'dsh-mcp-connector',
+      'dsh-media-desk',
+      'dsh-context',
+      'dsh-image-gen',
+      'dsh-mnemon',
+      '@michengai/dsh-skills-manager',
+      '@nanmicoder/dsh-agent-teams',
+      'billion-context',
+    ])
+  })
+
+  it('keeps payload-only plugins out of the declared dependency list', () => {
+    expect(PAYLOAD_ONLY_PLUGINS.has('openmotion-dsh')).toBe(true)
+    const staging = registryStaging(registry)
+    const names = staging.declared.map(([name]) => name)
+    expect(names).not.toContain('openmotion-dsh')
+    expect(names).toContain('@liustack/modsearch')
+    expect(staging.install.length).toBe(Object.keys(registry).length - 1)
+
+    const root = mkdtempSync(join(tmpdir(), 'dsh-vos-registry-'))
+    try {
+      const modules = join(root, 'node_modules')
+      const write = (name: string, version: string): void => {
+        mkdirSync(join(modules, ...name.split('/')), { recursive: true })
+        writeFileSync(join(modules, ...name.split('/'), 'package.json'), JSON.stringify({ name, version }))
+      }
+      write('dshmarket', '1.88.2')
+      write('@liustack/modsearch', '5.10.17')
+      expect(staging.versions(modules)).toEqual({ dshmarket: '1.88.2', '@liustack/modsearch': '5.10.17' })
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('stages every unpublished client panel with its built files', () => {
+    expect(UNPUBLISHED_CLIENT_PACKAGES).toEqual(['ui-voffice', 'ui-vos-container', 'ui-services', 'ui-mcphub'])
+    for (const name of UNPUBLISHED_CLIENT_PACKAGES) {
+      const manifest = JSON.parse(readFileSync(join(repositoryRoot, 'packages', 'client', name, 'package.json'), 'utf8')) as {
+        dsh?: { client?: unknown }
+        exports?: Record<string, unknown>
+      }
+      expect(manifest.dsh?.client).toBeDefined()
+      expect(manifest.exports?.['./client']).toBeDefined()
+    }
+  })
+})

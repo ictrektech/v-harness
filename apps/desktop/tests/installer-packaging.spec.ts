@@ -156,6 +156,13 @@ describe('installer preparation preserves application dependencies', () => {
     expect(config.extraMetadata.version).toBe('0.3.0-rc.1.vos.3')
     expect(config.extraMetadata).not.toHaveProperty('dshMandatoryUpdatePolicy')
     expect(config.productName).toBe('v-harness')
+    const resourceTargets = (config.extraResources as { to: string; from: string }[]).map(entry => entry.to)
+    expect(resourceTargets).toEqual(expect.arrayContaining(['vos', 'vos/skills', 'vos/agent-plugins', 'vos/api-docs', 'miniskydive']))
+    expect(resourceTargets).not.toContain('vos/reimbursement')
+    for (const target of ['vos/skills', 'vos/agent-plugins', 'vos/api-docs']) {
+      const entry = (config.extraResources as { to: string; from: string }[]).find(item => item.to === target)
+      expect(entry?.from).toContain('vos-resources')
+    }
   })
 
   it('packages every preload entry point the shell loads', async () => {

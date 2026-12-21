@@ -89,6 +89,7 @@ describe('desktop package-set selection', () => {
       'package/lib/index.js',
       'package/lib/cli.js',
       'package/lib/vos-voice.js',
+      'package/lib/vos-sections.js',
       'package/cordis.patch.yml',
     ]
     expect(() => {

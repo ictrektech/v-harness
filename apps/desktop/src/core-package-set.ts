@@ -18,6 +18,7 @@ export const DESKTOP_HOST_RUNTIME_FILES = [
   'lib/index.js',
   'lib/cli.js',
   'lib/vos-voice.js',
+  'lib/vos-sections.js',
   'cordis.patch.yml',
 ] as const
 

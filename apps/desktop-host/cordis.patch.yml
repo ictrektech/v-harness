@@ -5,14 +5,33 @@
 - id: ui-settings-account
   config:
     hideSignIn: !!js "process.env.DSH_DESKTOP_FLAVOR === 'vos'"
-    vosGatewaySections: !!js "process.env.DSH_DESKTOP_FLAVOR !== 'vos'"
+    vosGatewaySections: !!js "process.env.DSH_DESKTOP_FLAVOR === 'vos'"
 - id: ui-settings-models
   config:
     credentialOnboarding: !!js "process.env.DSH_DESKTOP_FLAVOR !== 'vos'"
     schedulerManaged: !!js "process.env.DSH_DESKTOP_FLAVOR === 'vos'"
+- id: permission
+  config:
+    presets:
+      read-only:
+        sandbox: read-only
+        approval: ask
+      workspace-write:
+        sandbox: workspace-write
+        approval: ask
+- id: system-prompt
+  config:
+    personaPrefix: 'You are a coding agent powered by the {{model}} model.'
+    # The answer language follows the tenant's VOS interface language. A patch
+    # replaces the whole config, so the prefix the web-app bundle sets is
+    # restated here instead of being dropped.
+    personaSuffix: !!js "process.env.VH_USER_LOCALE === 'en' ? 'Always answer in English unless the user writes in another language.' : process.env.VH_USER_LOCALE === 'zh' ? '始终用简体中文回答，除非用户明确使用其他语言。' : ''"
 - insert:
     - id: remote-config
       name: '@deepseek-ai/dsh-remote-config'
+      disabled: !!js "process.env.DSH_DESKTOP_FLAVOR !== 'vos'"
+    - id: vos-sections
+      name: '@deepseek-ai/dsh-desktop-host/vos-sections'
       disabled: !!js "process.env.DSH_DESKTOP_FLAVOR !== 'vos'"
     - id: speech-to-text-v-scheduler
       name: '@deepseek-ai/dsh-desktop-host/vos-voice'

@@ -63,6 +63,7 @@ export function desktopTargetBuildPaths(target, environment = process.env) {
     packedDsh: join(packed, 'dsh'),
     packedVendor: join(packed, 'vendor'),
     packedLandlock: join(packed, 'landlock'),
+    vosResources: join(root, 'vos-resources'),
     downloads: join(cacheRoot, 'downloads'),
     pnpmStore: join(cacheRoot, 'pnpm-store'),
   }

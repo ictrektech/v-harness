@@ -79,10 +79,11 @@ async function skillCall(host, route, options) {
 
 async function setupSkills() {
   const root = path.join(app.getPath('userData'), 'agent');
-  const reimbursement = app.isPackaged ? path.join(moduleDir, 'reimbursement')
-    : path.resolve(moduleDir, '../../../skills/reimbursement');
+  const staticSkillsDir = app.isPackaged ? path.join(moduleDir, 'skills')
+    : path.resolve(moduleDir, '../../../skills');
+  const reimbursement = path.join(staticSkillsDir, 'reimbursement');
   agentSkills = await startAgentSkills({
-    root, reimbursement, hosts: loadHosts, ssh, approveSsh,
+    root, reimbursement, staticSkillsDir, hosts: loadHosts, ssh, approveSsh,
     call: skillCall,
     approve: approveSkill,
     approveRepair: approveSkill,

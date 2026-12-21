@@ -29,6 +29,7 @@ import {
 } from 'electron'
 import { resolveDesktopPaths } from './paths.ts'
 import { loadVosDesktopRuntime, type VosDesktopRuntime } from './vos-desktop.ts'
+import { resolveVosAgentPluginsDir } from './vos-plugins.ts'
 import { DesktopProjectManager } from './project-manager.ts'
 import { createDesktopSharedTextures } from './shared-texture/main.ts'
 import { DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError } from './host-process.ts'
@@ -124,7 +125,8 @@ const recovery = new DesktopFatalRecovery({
   show: options => dialog.showMessageBox(options),
   stop: () => { shuttingDown = true; return stopForRecovery() },
   disablePlugins: async () => {
-    const manager = new DesktopProjectManager(resolveDesktopPaths(), runtimeResources(), vosFlavor)
+    const manager = new DesktopProjectManager(resolveDesktopPaths(), runtimeResources(), vosFlavor,
+      vosFlavor ? resolveVosAgentPluginsDir({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appPath: app.getAppPath() }) : undefined)
     const backupPath = await manager.disableAllPlugins()
     console.info('Desktop profile recovery completed:', { profilePatchBackup: backupPath ?? null, homePatch: 'unchanged' })
   },
@@ -431,7 +433,8 @@ async function main(): Promise<void> {
     ? developmentPrimaryRuntime()
     : join(process.resourcesPath, 'runtime', 'primary-runtime')
   const activeProject = paths.profile
-  const manager = new DesktopProjectManager(paths, resources, vosFlavor)
+  const manager = new DesktopProjectManager(paths, resources, vosFlavor,
+    vosFlavor ? resolveVosAgentPluginsDir({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appPath: app.getAppPath() }) : undefined)
   // Dock and Finder launches inherit only launchd's environment; every Host shares one login-shell read.
   const loginShellRead = new AbortController()
   // The probe runs in its own process group, which outlives Desktop unless the read is aborted.
@@ -593,6 +596,14 @@ async function main(): Promise<void> {
           environment.DSH_DESKTOP_NODE = runtimeTools.node
           environment.DSH_DESKTOP_PYTHON = runtimeTools.python
           environment.PATH = hostEnvironment.PATH === undefined ? runtimeTools.path : `${runtimeTools.path}${delimiter}${hostEnvironment.PATH}`
+          environment.VH_USER_LOCALE = locale.id.startsWith('zh') ? 'zh' : 'en'
+          // The settings skill toggles write their list to the file the Host
+          // process reads: skill-filesystem drops the named skills from the
+          // catalog on its next read without a restart.
+          environment.DSH_SKILL_EXCLUDE_FILE = join(app.getPath('userData'), 'agent', 'skill-toggles.json')
+          environment.DSH_DESKTOP_API_DOCS_DIR = app.isPackaged
+            ? join(process.resourcesPath, 'vos', 'api-docs')
+            : join(app.getAppPath(), '..', '..', 'gateway', 'pages')
           if (vosEnvironment !== undefined) {
             environment.VH_SCHEDULER_URL = vosEnvironment.origin
             environment.VH_SCHEDULER_KEY = vosEnvironment.key

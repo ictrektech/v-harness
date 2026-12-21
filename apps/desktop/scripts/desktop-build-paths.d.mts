@@ -17,6 +17,7 @@ export interface DesktopTargetBuildPaths {
   readonly packedDsh: string
   readonly packedVendor: string
   readonly packedLandlock: string
+  readonly vosResources: string
   readonly downloads: string
   readonly pnpmStore: string
 }
