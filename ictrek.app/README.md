@@ -126,3 +126,9 @@ Steps:
 Ready to copy: `Make a 10-second, 16:9 product intro animation with OpenMotion, start with text and geometric shapes, give me a storyboard and an openable preview; export MP4 only after I confirm, and save the project and video in the workspace.`
 
 The v-harness manifest declares only V-Scheduler, not V-Voice, Image Studio, or other application dependencies. Calling those applications' APIs is an on-demand integration: if they are not installed, only the corresponding feature is unavailable and v-harness installation, upgrade, or personal model use is not blocked. This change only adjusts installation constraints and does not change feature API requests or responses.
+
+## Store publication via Console
+
+After the GitHub release, the separate `appstore` job uses V-Scheduler's pinned publisher. Restrict the `vos-appstore` environment to the trusted release branch and this app's trigger tags. Set the direct asset manager origin `VOS_APPSTORE_URL` (scheme, host and port only) and the Console login `VOS_CONSOLE_USERNAME` and `VOS_CONSOLE_PASSWORD` in that environment.
+
+The job verifies the GitHub digest and manifest ID `com.ictrek.v-harness`, publishes to `apps-prod` on `stable` via OIDC, then checks the version and downloaded bytes. If publication fails, check the store before retrying only the failed job. Existing versions are never overwritten.

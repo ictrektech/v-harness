@@ -11,6 +11,8 @@ permissions:
 
 jobs:
   release:
+    outputs:
+      store_version: ${{ steps.store_version.outputs.version }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -59,28 +61,13 @@ jobs:
           }
           EOF
 
-      # The VOS dependency lives in a private repository the runner cannot
-      # read, so its published version is resolved through the same App Store
-      # tunnel this workflow already uses to publish.
-      - name: Connect dependency catalog tunnel
-        env:
-          APPSTORE_IP: ${{ secrets.APPSTORE_IP }}
-          APPSTORE_TOKEN: ${{ secrets.APPSTORE_TOKEN }}
-        run: bash ictrek.app/scripts/appstore_tunnel.sh open
-
       - name: Build pull-mode package
         env:
-          FEISHU_SPREADSHEET_TOKEN: ${{ secrets.FEISHU_SPREADSHEET_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           PACKAGE_VERSION="$VERSION" ./ictrek.app/scripts/package.sh
           test -f "ictrek.app/dist/v-harness_${VERSION}_pull.tar"
-
-      - name: Close dependency catalog tunnel
-        if: always()
-        env:
-          APPSTORE_IP: ${{ secrets.APPSTORE_IP }}
-        run: bash ictrek.app/scripts/appstore_tunnel.sh close
 
       - name: Create release notes
         env:
@@ -121,78 +108,25 @@ jobs:
             gh release create "$PUBLIC_TAG" "ictrek.app/dist/v-harness_${VERSION}_pull.tar" \
               --verify-tag --latest --title "v${VERSION}" --notes-file release-notes.md
           fi
-
-      - name: Publish package to VOS App Store
-        env:
-          APPSTORE_IP: ${{ secrets.APPSTORE_IP }}
-          APPSTORE_TOKEN: ${{ secrets.APPSTORE_TOKEN }}
+      - name: Pass the release version to the store
+        id: store_version
         run: |
-          set -euo pipefail
-          if [[ -z "${APPSTORE_IP:-}" || -z "${APPSTORE_TOKEN:-}" ]]; then
-            echo "::error::App Store credentials are not configured."
-            echo "Set APPSTORE_IP and APPSTORE_TOKEN to publish automatically."
-            exit 1
-          fi
+          version="$VERSION"
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
 
-          PACKAGE="ictrek.app/dist/v-harness_${VERSION}_pull.tar"
-          mkdir -p "$HOME/.ssh"
-          chmod 700 "$HOME/.ssh"
-          ssh-keyscan -H -p 32222 "$APPSTORE_IP" >> "$HOME/.ssh/known_hosts"
-
-          askpass="$RUNNER_TEMP/vos-appstore-askpass.sh"
-          cat > "$askpass" <<'EOF'
-          #!/bin/sh
-          printf '%s\n' "$APPSTORE_TOKEN"
-          EOF
-          chmod 700 "$askpass"
-          export SSH_ASKPASS="$askpass"
-          export SSH_ASKPASS_REQUIRE=force
-          export DISPLAY=:0
-
-          control_socket="$RUNNER_TEMP/vos-appstore-ssh.sock"
-          trap 'ssh -S "$control_socket" -O exit -p 32222 tunneluser@"$APPSTORE_IP" >/dev/null 2>&1 || true' EXIT
-
-          ssh \
-            -M \
-            -S "$control_socket" \
-            -f \
-            -N \
-            -L 18899:127.0.0.1:18090 \
-            -p 32222 \
-            -o BatchMode=no \
-            -o ExitOnForwardFailure=yes \
-            -o PreferredAuthentications=password \
-            -o PubkeyAuthentication=no \
-            -o ServerAliveInterval=30 \
-            -o ServerAliveCountMax=3 \
-            tunneluser@"$APPSTORE_IP" </dev/null
-
-          ready=false
-          for _ in $(seq 1 30); do
-            if curl -fsS "http://127.0.0.1:18899/api/health" >/dev/null; then
-              ready=true
-              break
-            fi
-            if ! ssh -S "$control_socket" -O check -p 32222 tunneluser@"$APPSTORE_IP" >/dev/null 2>&1; then
-              echo "VOS App Store SSH tunnel exited before becoming ready." >&2
-              exit 1
-            fi
-            sleep 1
-          done
-          [[ "$ready" == true ]] || { echo "VOS App Store SSH tunnel did not become ready." >&2; exit 1; }
-
-          publish_response="$(curl -kfsS -F "package=@${PACKAGE}" -F "force=true" -F "channel=stable" "http://127.0.0.1:18899/api/appstore/apps")"
-          RESPONSE="$publish_response" python3 - <<'PY'
-          import json
-          import os
-          import sys
-
-          payload = json.loads(os.environ["RESPONSE"])
-          if payload.get("code") != 0:
-              print(payload, file=sys.stderr)
-              raise SystemExit("App Store publish failed")
-          data = payload.get("data") or {}
-          if data.get("channel") != "stable":
-              raise SystemExit("App Store did not publish to the stable channel")
-          print(f"Published {data.get('app_id')}@{data.get('version')} to VOS App Store")
-          PY
+  appstore:
+    needs: release
+    environment: vos-appstore
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Verify and publish the GitHub package to apps-prod
+        uses: ictrektech/V-Scheduler/.github/actions/publish-vos@46f05dea5388406be604d2262d23546bf79807d1
+        with:
+          app-id: com.ictrek.v-harness
+          version: ${{ needs.release.outputs.store_version }}
+          store-url: ${{ secrets.VOS_APPSTORE_URL }}
+          username: ${{ secrets.VOS_CONSOLE_USERNAME }}
+          password: ${{ secrets.VOS_CONSOLE_PASSWORD }}
