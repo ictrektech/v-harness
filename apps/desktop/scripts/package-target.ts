@@ -567,7 +567,7 @@ export async function packageTarget(
   await execute(['run', 'prepare:packages'], targetEnv)
   await execute(['run', 'prepare:dsh', ...(signPrimaryRuntime ? ['--defer-runtime-smoke'] : [])], downloadEnv)
   if (isVosDesktopFlavor(environment)) {
-    await execute(['exec', 'tsx', 'apps/desktop/scripts/prepare-vos-resources.ts', '--out', buildPaths.vosResources], buildEnv, REPOSITORY_ROOT)
+    await execute(['exec', 'tsx', 'apps/desktop/scripts/prepare-vos-resources.ts', '--out', buildPaths.vosResources], targetEnv, REPOSITORY_ROOT)
   }
   if (signPrimaryRuntime) await execute(['run', 'sign:primary-runtime', '--dsh'], electronBuilderEnv)
   if (invocation.prepareOnly) return

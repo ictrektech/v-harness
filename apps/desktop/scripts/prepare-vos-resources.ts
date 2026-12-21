@@ -77,6 +77,39 @@ function npmCliEntry(): string {
   return join(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js')
 }
 
+/** Target operating system of the Desktop being packaged, defaulting to the build host. */
+function targetPlatform(): string {
+  return process.env.DSH_DESKTOP_TARGET_PLATFORM ?? process.platform
+}
+
+/** Target CPU of the Desktop being packaged, defaulting to the build host. */
+function targetArch(): string {
+  return process.env.DSH_DESKTOP_TARGET_ARCH ?? process.arch
+}
+
+/**
+ * Build the npm install arguments that stage the registry plugins for one Desktop target.
+ * npm's optional-dependency resolution follows the build host unless the target platform is
+ * named explicitly, so the arguments always carry `--os` and `--cpu`.
+ * @param registryDir - temporary install prefix.
+ * @param specs - exact `name@version` specs to install.
+ * @param registry - registry URL to install from.
+ * @param platform - target Node.js platform (`win32`, `darwin`, `linux`).
+ * @param arch - target Node.js architecture (`x64`, `arm64`).
+ * @returns The `npm install` argument vector.
+ */
+export function registryInstallArgs(
+  registryDir: string,
+  specs: readonly string[],
+  registry: string,
+  platform: string,
+  arch: string,
+): string[] {
+  return ['install', '--prefix', registryDir, '--no-save', '--ignore-scripts', '--legacy-peer-deps',
+    '--os', platform, '--cpu', arch,
+    '--registry', registry, ...specs]
+}
+
 /** Absolute path of a node_modules bin entry, run through Node so no shell shim is needed. */
 function nodeBinEntry(packageName: string, ...entry: string[]): string {
   return join(REPOSITORY_ROOT, 'node_modules', packageName, ...entry)
@@ -120,8 +153,13 @@ function stageAgentPlugins(out: string): void {
   const registryDir = mkdtempSync(join(tmpdir(), 'vos-registry-plugins-'))
   try {
     const specs = registryStaging(REGISTRY_PLUGINS).install.map(([name, version]) => `${name}@${version}`)
-    const installArgs = ['install', '--prefix', registryDir, '--no-save', '--ignore-scripts', '--legacy-peer-deps',
-      '--registry', process.env.VOS_NPM_REGISTRY ?? 'https://registry.npmjs.org', ...specs]
+    const installArgs = registryInstallArgs(
+      registryDir,
+      specs,
+      process.env.VOS_NPM_REGISTRY ?? 'https://registry.npmjs.org',
+      targetPlatform(),
+      targetArch(),
+    )
     // Node 24 refuses to spawn `.cmd` shims without a shell (EINVAL), so Windows
     // runs the npm CLI through the same Node.js installation instead.
     if (process.platform === 'win32') {

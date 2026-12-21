@@ -89,4 +89,13 @@ describe('VOS Desktop payload policy', () => {
       expect(manifest.exports?.['./client']).toBeDefined()
     }
   })
+
+  it('pins the registry install to the Desktop target platform rather than the build host', async () => {
+    const { registryInstallArgs } = await import('../scripts/prepare-vos-resources.ts')
+    const args = registryInstallArgs('/tmp/prefix', ['dshmarket@1.88.2'], 'https://registry.npmjs.org', 'win32', 'x64')
+    expect(args).toEqual(expect.arrayContaining(['--os', 'win32', '--cpu', 'x64']))
+    expect(args.at(-1)).toBe('dshmarket@1.88.2')
+    expect(args.indexOf('--os')).toBeLessThan(args.indexOf('dshmarket@1.88.2'))
+    expect(args.indexOf('--cpu')).toBeLessThan(args.indexOf('dshmarket@1.88.2'))
+  })
 })

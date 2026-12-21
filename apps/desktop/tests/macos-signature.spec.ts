@@ -81,7 +81,8 @@ describe('desktop macOS release signature', () => {
         identity: RELEASE_ENVIRONMENT.DSH_DESKTOP_MACOS_SIGNING_IDENTITY,
         forceCodeSigning: true,
         notarize: true,
-        signIgnore: ['/Contents/Resources/app\\.asar\\.unpacked/dsh(?:/|$)', '/Contents/Resources/runtime/primary-runtime(?:/|$)', '\\.pak$'],
+        signIgnore: ['/Contents/Resources/app\\.asar\\.unpacked/dsh(?:/|$)', '/Contents/Resources/runtime/primary-runtime(?:/|$)', '\\.pak$',
+          '/Contents/Resources/vos/skills/.*\\.app(?:/|$)'],
       },
       dmg: {
         format: 'ULMO',
@@ -121,6 +122,8 @@ describe('desktop macOS release signature', () => {
     expect(ignored('/App.app/Contents/Frameworks/Electron.framework/Versions/A/Resources/en.lproj/locale.pak')).toBe(true)
     expect(ignored('/App.app/Contents/Frameworks/Electron.framework/Versions/A/Resources/resources.pak')).toBe(true)
     expect(ignored('/App.app/Contents/Resources/runtime/primary-runtime/dependencies/pnpm/addon.node')).toBe(true)
+    expect(ignored('/App.app/Contents/Resources/vos/skills/vos-local-app-dev/assets/repo-template/ictrek.app')).toBe(true)
+    expect(ignored('/App.app/Contents/Resources/vos/skills/vos-local-app-dev/assets/repo-template/ictrek.app/README.md')).toBe(true)
     for (const path of [
       '/App.app/Contents/Resources/runtime/node/node',
       '/App.app/Contents/Frameworks/Electron.framework/Versions/A/library.dylib',
