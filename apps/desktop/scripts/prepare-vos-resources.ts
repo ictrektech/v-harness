@@ -17,7 +17,7 @@
 import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { registryStaging, UNPUBLISHED_CLIENT_PACKAGES } from './vos-resources-policy.mjs'
 
@@ -65,7 +65,16 @@ function patchRegistryPlugins(modules: string): void {
  * @param cwd - working directory.
  */
 function run(command: string, args: readonly string[], cwd: string = REPOSITORY_ROOT): void {
+  if (process.platform === 'win32' && /\.[cm]?js$/iu.test(command)) {
+    execFileSync(process.execPath, [command, ...args], { cwd, stdio: 'inherit' })
+    return
+  }
   execFileSync(command, args, { cwd, stdio: 'inherit' })
+}
+
+/** Absolute path of the npm CLI entrypoint bundled with the running Node.js installation. */
+function npmCliEntry(): string {
+  return join(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js')
 }
 
 /** Absolute path of a node_modules bin entry, run through Node so no shell shim is needed. */
@@ -113,7 +122,13 @@ function stageAgentPlugins(out: string): void {
     const specs = registryStaging(REGISTRY_PLUGINS).install.map(([name, version]) => `${name}@${version}`)
     const installArgs = ['install', '--prefix', registryDir, '--no-save', '--ignore-scripts', '--legacy-peer-deps',
       '--registry', process.env.VOS_NPM_REGISTRY ?? 'https://registry.npmjs.org', ...specs]
-    run(process.platform === 'win32' ? 'npm.cmd' : 'npm', installArgs)
+    // Node 24 refuses to spawn `.cmd` shims without a shell (EINVAL), so Windows
+    // runs the npm CLI through the same Node.js installation instead.
+    if (process.platform === 'win32') {
+      run(npmCliEntry(), installArgs)
+    } else {
+      run('npm', installArgs)
+    }
     // npm's `.bin` entries are symlinks into the temporary prefix removed below;
     // the payload carries no executables, so they are dropped before the copy.
     rmSync(join(registryDir, 'node_modules', '.bin'), { recursive: true, force: true })
