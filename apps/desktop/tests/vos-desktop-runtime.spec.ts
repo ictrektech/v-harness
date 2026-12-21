@@ -32,7 +32,7 @@ const hostA = {
 
 it('serves DSH scheduler and V-Voice routes from the desktop loopback bridge', async () => {
   const start = await loadBridge()
-  const calls: { host: string; route: string; model?: string; session?: string }[] = []
+  const calls: { host: string; route: string; model?: string; session?: string | undefined }[] = []
   const bridge = await start({
     hosts: async () => [hostA],
     request: async (host, route, init) => {

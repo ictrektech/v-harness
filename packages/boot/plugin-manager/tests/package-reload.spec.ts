@@ -336,7 +336,7 @@ it.each(['disable', 'remove'] as const)('retains a shared dependency after %s of
 
 it('reports a restart instead of bundle-in-use when removing a bundle moves a retained dependency', async () => {
   const { ctx, dir, trace, manager, entry } = await fixture({ installed: true, moved: true })
-  expect(ctx.pluginPackages.resolution.entries.find(item => item.name === 'addon-plugin')?.packageDir)
+  expect(ctx.pluginPackages.resolution?.entries.find(item => item.name === 'addon-plugin')?.packageDir)
     .toBe(join(dir, 'node_modules', 'addon', 'node_modules', 'addon-plugin'))
   mockPnpm(dir, trace, () => { removeFiles(dir) })
 
