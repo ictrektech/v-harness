@@ -24,6 +24,8 @@ import { ApiDocsSection, apiDocsEn, apiDocsZh, apiDocsJa, apiDocsEs, apiDocsFr, 
 import { VosOpsConfirmation, VosOpsSection, vosOpsEn, vosOpsZh, vosOpsJa, vosOpsEs, vosOpsFr, vosOpsDe, vosOpsRu, vosOpsPt, type VosOpsKey } from './VosOpsSection.tsx'
 import { SkillTogglesSection } from './SkillTogglesSection.tsx'
 import { SpecsSection } from './SpecsSection.tsx'
+import { DesktopVosSection } from './VosHostsSection.tsx'
+import { vosHostsEn, vosHostsZh, vosHostsJa, vosHostsEs, vosHostsFr, vosHostsDe, vosHostsRu, vosHostsPt, type VosHostsKey } from './locales/vos-hosts.ts'
 import { specsEn, specsZh, specsJa, specsEs, specsFr, specsDe, specsRu, specsPt, type SpecsKey } from './locales/specs.ts'
 import { skillTogglesEn, skillTogglesZh, skillTogglesJa, skillTogglesEs, skillTogglesFr, skillTogglesDe, skillTogglesRu, skillTogglesPt, type SkillTogglesKey } from './locales/skill-toggles.ts'
 import { AccountMenu } from './AccountMenu.tsx'
@@ -46,7 +48,7 @@ export type { AccountKey } from './locales.ts'
 export type { AccountUi, AccountUiState, AccountNotificationsOwnerProps } from './account-ui.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
-  interface LocaleNamespaceMap { 'settings.account': AccountKey; 'settings.vh-api': ApiDocsKey; 'settings.vh-ops': VosOpsKey; 'settings.vh-skills': SkillTogglesKey; 'settings.vh-specs': SpecsKey }
+  interface LocaleNamespaceMap { 'settings.account': AccountKey; 'settings.vh-api': ApiDocsKey; 'settings.vh-ops': VosOpsKey; 'settings.vh-skills': SkillTogglesKey; 'settings.vh-specs': SpecsKey; 'settings.vh-hosts': VosHostsKey }
 }
 
 declare module '@deepseek-ai/cordis' {
@@ -70,7 +72,18 @@ export function apply(ctx: Context): void {
   const t = ctx.locale.bind('settings.account')
   const page = globalThis as Partial<Record<typeof CONTACT_CONFIG_GLOBAL, unknown>>
   const config = ContactConfig(page[CONTACT_CONFIG_GLOBAL] ?? {})
-  if (config.hideSignIn) {
+  const desktopCarrier = page as typeof page & { dshDesktop?: { desktopVos?: unknown } }
+  if (desktopCarrier.dshDesktop?.desktopVos !== undefined) {
+    ctx.effect(() => ctx.locale.register('settings.vh-hosts', {
+      en: vosHostsEn, zh: vosHostsZh, ja: vosHostsJa, es: vosHostsEs, fr: vosHostsFr, de: vosHostsDe, ru: vosHostsRu, pt: vosHostsPt,
+    }), 'VOS hosts')
+    const vosHosts = ctx.locale.bind('settings.vh-hosts')
+    ctx.slots.inject('settings.section', () => ctx.slots.register({
+      name: 'settings.section', id: 'vh-hosts', order: 89, label: () => vosHosts('title'),
+      locale: 'settings.vh-hosts',
+    }, DesktopVosSection))
+  }
+  if (config.hideSignIn && config.vosGatewaySections) {
     ctx.effect(() => ctx.locale.register('settings.vh-api', { en: apiDocsEn, zh: apiDocsZh, ja: apiDocsJa, es: apiDocsEs, fr: apiDocsFr, de: apiDocsDe, ru: apiDocsRu, pt: apiDocsPt }), 'VOS API documentation')
     const apiDocs = ctx.locale.bind('settings.vh-api')
     ctx.slots.inject('settings.section', () => ctx.slots.register({

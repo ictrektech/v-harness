@@ -214,6 +214,13 @@ describe('AppFrame', () => {
     expect(document.title).toBe('v-harness')
   })
 
+  it('prefers the Desktop product name over the build title', () => {
+    vi.stubEnv('DSH_CLIENT_TITLE', 'DeepSeek Harness')
+    vi.stubGlobal('dshDesktop', { productName: 'v-harness' })
+    mountFrame()
+    expect(document.title).toBe('v-harness')
+  })
+
   it('follows the selected durable Session title', () => {
     vi.stubEnv('DSH_CLIENT_TITLE', 'Product')
     selectedSessionTitle = 'First'

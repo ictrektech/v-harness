@@ -10,11 +10,16 @@
     ".": "./lib/index.js",
     "./types": {
       "types": "./lib/types/types.d.ts"
+    },
+    "./vos-voice": {
+      "types": "./lib/types/vos-voice.d.ts",
+      "default": "./lib/vos-voice.js"
     }
   },
   "files": [
     "lib/index.js",
     "lib/cli.js",
+    "lib/vos-voice.js",
     "cordis.patch.yml"
   ],
   "dependencies": {

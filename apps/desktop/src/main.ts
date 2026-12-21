@@ -8,7 +8,7 @@ import { isDesktopUpdateChannel } from './settings-file.ts'
 import type { ProductEventMap, ProductEvent } from '@deepseek-ai/dsh-client-product-analytics/types'
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
 import { access, readFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   app,
@@ -28,6 +28,7 @@ import {
   type MenuItemConstructorOptions,
 } from 'electron'
 import { resolveDesktopPaths } from './paths.ts'
+import { loadVosDesktopRuntime, type VosDesktopRuntime } from './vos-desktop.ts'
 import { DesktopProjectManager } from './project-manager.ts'
 import { createDesktopSharedTextures } from './shared-texture/main.ts'
 import { DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError } from './host-process.ts'
@@ -38,7 +39,7 @@ import { installMicrophonePermissions } from './microphone-permissions.ts'
 import { DesktopBackendController } from './backend-controller.ts'
 import { DESKTOP_IPC, SCHEME, assertDesktopSender, type DesktopUpdateState } from './ipc.ts'
 import { readDeviceInfo } from './device-info.ts'
-import { desktopUpdateReadyConfirmation, formatDesktopMessage, resolveDesktopLocale, resolveDesktopStartupLocale } from './locale.ts'
+import { brandDesktopLocale, desktopUpdateReadyConfirmation, formatDesktopMessage, resolveDesktopLocale, resolveDesktopStartupLocale } from './locale.ts'
 import type { DesktopMessages } from './locale.ts'
 import { claimDesktopSingleInstance } from './single-instance.ts'
 import { DesktopUpdateCoordinator } from './update-coordinator.ts'
@@ -72,6 +73,7 @@ import { DesktopUpdateOverlays } from './update-overlay.ts'
 import { DesktopQuitConfirmation } from './quit-confirmation.ts'
 import { DesktopTray } from './tray.ts'
 import { DesktopBackgroundNotice } from './background-notice.ts'
+import { DESKTOP_PRODUCT_NAMES, resolveDesktopFlavor } from './flavor.ts'
 
 let focusPrimaryWindow = (): void => {}
 let stopForRecovery = async (): Promise<void> => { await stopOperationReports() }
@@ -82,6 +84,9 @@ let shuttingDown = false
  */
 let skipQuitConfirmation = false
 let windowsLanguage: string | undefined = readDesktopLocaleCache(app.getPath('userData'))
+const desktopFlavor = resolveDesktopFlavor(process.env, app.getAppPath())
+const desktopProductName = DESKTOP_PRODUCT_NAMES[desktopFlavor]
+const vosFlavor = desktopFlavor === 'v-harness'
 /**
  * Whether the backend has reached ready: false until the first ready, back to
  * false when a restart returns it to starting, frozen during shutdown so a
@@ -96,7 +101,18 @@ const rendererConsole = new RendererConsoleTail()
 app.setAppLogsPath()
 
 function currentDesktopLocale(): ReturnType<typeof resolveDesktopLocale> {
-  return resolveDesktopLocale(windowsLanguage ?? app.getLocale())
+  return brandDesktopLocale(resolveDesktopLocale(windowsLanguage ?? app.getLocale()), desktopProductName)
+}
+
+function runtimeToolPaths(primaryRuntime: string, nodeBin: string): { node: string; python: string; path: string } {
+  const dependencies = join(primaryRuntime, 'dependencies')
+  const nodeDir = join(dependencies, 'node', 'bin')
+  const pythonDir = process.platform === 'win32' ? join(dependencies, 'python') : join(dependencies, 'python', 'bin')
+  return {
+    node: join(nodeDir, process.platform === 'win32' ? 'node.exe' : 'node'),
+    python: process.platform === 'win32' ? join(dependencies, 'python', 'python.exe') : join(pythonDir, 'python3'),
+    path: `${nodeDir}${delimiter}${pythonDir}${delimiter}${nodeBin}`,
+  }
 }
 /** Quit without the task confirmation; the caller has already decided the application must stop. */
 function quitWithoutConfirmation(): void {
@@ -108,7 +124,7 @@ const recovery = new DesktopFatalRecovery({
   show: options => dialog.showMessageBox(options),
   stop: () => { shuttingDown = true; return stopForRecovery() },
   disablePlugins: async () => {
-    const manager = new DesktopProjectManager(resolveDesktopPaths(), runtimeResources())
+    const manager = new DesktopProjectManager(resolveDesktopPaths(), runtimeResources(), vosFlavor)
     const backupPath = await manager.disableAllPlugins()
     console.info('Desktop profile recovery completed:', { profilePatchBackup: backupPath ?? null, homePatch: 'unchanged' })
   },
@@ -300,6 +316,12 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
       webSecurity: true,
       webviewTag: primary,
       devTools: true,
+      ...(primary ? {
+        additionalArguments: [
+          `--dsh-desktop-flavor=${vosFlavor ? 'vos' : 'deepseek'}`,
+          `--dsh-desktop-product-name=${desktopProductName}`,
+        ],
+      } : {}),
     },
   })
   window.webContents.setWindowOpenHandler(({ url }) => {
@@ -393,11 +415,23 @@ async function main(): Promise<void> {
   const resources = runtimeResources()
   const paths = resolveDesktopPaths()
   const development = !app.isPackaged
+  let vosRuntime: VosDesktopRuntime | undefined
+  let vosEnvironment: { origin: string; key: string; skillsDir?: string } | undefined
+  if (vosFlavor) {
+    try {
+      vosRuntime = await loadVosDesktopRuntime({
+        packaged: app.isPackaged, resourcesPath: process.resourcesPath, appPath: app.getAppPath(),
+      })
+      vosEnvironment = await vosRuntime.configureVosAsr()
+    } catch (error) {
+      console.warn('desktop VOS runtime unavailable:', error)
+    }
+  }
   const primaryRuntime = development
     ? developmentPrimaryRuntime()
     : join(process.resourcesPath, 'runtime', 'primary-runtime')
   const activeProject = paths.profile
-  const manager = new DesktopProjectManager(paths, resources)
+  const manager = new DesktopProjectManager(paths, resources, vosFlavor)
   // Dock and Finder launches inherit only launchd's environment; every Host shares one login-shell read.
   const loginShellRead = new AbortController()
   // The probe runs in its own process group, which outlives Desktop unless the read is aborted.
@@ -446,8 +480,8 @@ async function main(): Promise<void> {
   const updatePresentation = (state: DesktopUpdateState) => ({ ...presentDesktopUpdate(state),
     ...(channelState?.error === undefined ? {} : { configurationError: channelState.error }) })
   const systemLanguages = app.getPreferredSystemLanguages()
-  let locale = windowsLanguage === undefined
-    ? resolveDesktopStartupLocale(null, systemLanguages) : resolveDesktopLocale(windowsLanguage)
+  let locale = brandDesktopLocale(windowsLanguage === undefined
+    ? resolveDesktopStartupLocale(null, systemLanguages) : resolveDesktopLocale(windowsLanguage), desktopProductName)
   windowsLanguage = locale.id
   let mandatoryPolicy: DesktopMandatoryUpdatePolicy | undefined
   let mandatoryUI: DesktopMandatoryUpdateWindow | undefined
@@ -548,7 +582,28 @@ async function main(): Promise<void> {
   const backend = new DesktopBackendController((onFailure) => {
     const host = new DesktopHostProcess(resources.node, resources.dsh, activeProject, {
       inspectPort: developmentHostInspectPort(development),
-      environment: { ...hostEnvironment, DSH_CLIENT_VERSION: desktopClientVersion() },
+      environment: (() => {
+        const environment: NodeJS.ProcessEnv = {
+          ...hostEnvironment,
+          DSH_CLIENT_VERSION: desktopClientVersion(),
+          DSH_DESKTOP_FLAVOR: vosFlavor ? 'vos' : 'deepseek',
+        }
+        if (vosFlavor) {
+          const runtimeTools = runtimeToolPaths(primaryRuntime, resources.nodeBin)
+          environment.DSH_DESKTOP_NODE = runtimeTools.node
+          environment.DSH_DESKTOP_PYTHON = runtimeTools.python
+          environment.PATH = hostEnvironment.PATH === undefined ? runtimeTools.path : `${runtimeTools.path}${delimiter}${hostEnvironment.PATH}`
+          if (vosEnvironment !== undefined) {
+            environment.VH_SCHEDULER_URL = vosEnvironment.origin
+            environment.VH_SCHEDULER_KEY = vosEnvironment.key
+            if (vosEnvironment.skillsDir !== undefined) {
+              environment.VH_SKILLS_DIR = vosEnvironment.skillsDir
+              environment.DSH_BUNDLED_SKILL_DIR = vosEnvironment.skillsDir
+            }
+          }
+        }
+        return environment
+      })(),
       primaryRuntime,
       packageManager: resources,
       frameReceiverPath: resources.frameReceiverPath,
@@ -580,7 +635,7 @@ async function main(): Promise<void> {
         if (!reportedLaunch) { reportedLaunch = true; void track('desktop_app_launch', {}) }
         stopAccount?.()
         const accountBackend = welcomeBackend.account
-        stopAccount = accountBackend.watch((state) => {
+        if (!vosFlavor) stopAccount = accountBackend.watch((state) => {
           if (quitting) return
           if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) welcomeWindow.webContents.send(WELCOME_IPC.state, state)
           const attempt = state.attempt
@@ -939,7 +994,7 @@ async function main(): Promise<void> {
     const window = mainWindow
     if (window === undefined || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame
       || typeof next !== 'string') return
-    const current = resolveDesktopStartupLocale(next, systemLanguages)
+    const current = brandDesktopLocale(resolveDesktopStartupLocale(next, systemLanguages), desktopProductName)
     writeDesktopLocaleCache(app.getPath('userData'), current.id)
     if (current.id === locale.id) return
     locale = current
@@ -1041,7 +1096,16 @@ async function main(): Promise<void> {
     assertProductSender(event)
     await openUpdatePrompt()
   })
-
+  if (vosFlavor) ipcMain.handle(DESKTOP_IPC.desktopVos, async (event, action: unknown) => {
+    assertProductSender(event)
+    if (vosRuntime === undefined) throw new Error('Desktop VOS runtime is unavailable.')
+    if (action === 'open-hosts') { vosRuntime.showVosHosts(); return }
+    if (action === 'open-miniskydive') {
+      await vosRuntime.showMiniSkydive(join(app.getPath('userData'), 'MiniSkydive'), locale.id)
+      return
+    }
+    throw new Error('Unknown desktop VOS operation.')
+  })
   let configurationPrompt: Promise<void> | undefined
   const showConfigurationError = (): Promise<void> => {
     configurationPrompt ??= Promise.resolve().then(async () => {
@@ -1244,7 +1308,7 @@ async function main(): Promise<void> {
   const applicationIconPath = development ? join(app.getAppPath(), 'resources', 'icon-windows.png')
     : join(process.resourcesPath, 'icon.png')
   app.setAboutPanelOptions({
-    applicationName: 'DeepSeek Harness',
+    applicationName: desktopProductName,
     applicationVersion: app.getVersion(),
     // The release has no separate build number; omit Electron's bundle version.
     version: '',
@@ -1558,11 +1622,11 @@ async function main(): Promise<void> {
     const state = await readWelcomeState()
     if (isQuitting() || backend.state.phase !== 'ready') return
     nativeTheme.themeSource = state.themePreference
-    locale = resolveDesktopStartupLocale(state.localePreference, systemLanguages)
+    locale = brandDesktopLocale(resolveDesktopStartupLocale(state.localePreference, systemLanguages), desktopProductName)
     writeDesktopLocaleCache(app.getPath('userData'), locale.id)
     windowsLanguage = locale.id
     refreshApplicationMenu()
-    if (!enteredWorkspace && needsWelcome({ loggedIn: state.loggedIn, hasApiKey: state.hasApiKey })) {
+    if (!vosFlavor && !enteredWorkspace && needsWelcome({ loggedIn: state.loggedIn, hasApiKey: state.hasApiKey })) {
       // A later login must retain its own activation policy instead of replaying startup focus.
       raiseAfterUpdate = false
       await showWelcome()
@@ -1586,7 +1650,10 @@ async function main(): Promise<void> {
     window.focus()
   }
 
-  if (app.isPackaged || process.env.DSH_DESKTOP_DEV_APP === '1') app.setAsDefaultProtocolClient('dsh')
+  if (app.isPackaged || process.env.DSH_DESKTOP_DEV_APP === '1') {
+    app.setAsDefaultProtocolClient('dsh')
+    if (vosFlavor) app.setAsDefaultProtocolClient('viviharness')
+  }
   app.on('open-url', (event, url) => {
     event.preventDefault()
     if (url === 'dsh://open' || url === 'dsh://open/') focusPrimaryWindow()
@@ -1619,6 +1686,7 @@ async function main(): Promise<void> {
       }),
       platformView.dispose(),
       disposeFileDrag(),
+      Promise.resolve(vosRuntime?.closeVosRuntime()),
     ].map(cleanup => cleanup.catch((error: unknown) => { console.error(error) })))
       .then(() => { app.quit() })
   }
@@ -1633,6 +1701,7 @@ async function main(): Promise<void> {
       mandatoryUI?.dispose()
       // Installation preparation already awaited Platform storage cleanup.
       void platformView.dispose().catch((error: unknown) => { console.error(error) })
+      try { vosRuntime?.closeVosRuntime() } catch (error: unknown) { console.error(error) }
       return
     }
     if (quitting) return

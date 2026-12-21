@@ -189,6 +189,8 @@ Desktop 的致命故障通过原生恢复对话框提供退出、重启、禁用
 
 macOS 和 Linux 从图形界面启动的程序只继承会话管理器提供的环境，不包含 shell 启动文件导出的变量。第一个 Host 启动之前，Desktop 以 `<shell> -ilc` 运行一次账户的登录 shell（取自用户数据库，不看 `$SHELL`），读取定界符之间的 `env -0` 输出，使 `~/.zprofile` 和 `~/.zshrc`（或该 shell 的对应文件）对 Host、agent shell、终端和 profile 配置生效。读取与 profile 准备并行进行。读取进程没有终端输入，并设置 `DISABLE_AUTO_UPDATE=true`、`ZSH_TMUX_AUTOSTARTED=true` 和 `ZSH_TMUX_AUTOSTART=false`，避免 oh-my-zsh 和 tmux 插件阻塞。shell 的值覆盖继承的值，但 `PWD`、`OLDPWD`、`SHLVL`、`_`、上述读取变量以及启动方自有的 `DSH_*` 和 `ELECTRON_*` 除外；Desktop 在读取之前已按 `DSH_HOME` 等变量解析路径，因此 Host 保持相同的值。读取在结束定界符出现时完成，因此启动文件启动的后台进程可以继续运行，其输出被丢弃。候选 shell 无法启动、以非零状态退出、没有输出定界内容或超过 `DSH_DESKTOP_LOGIN_SHELL_TIMEOUT_MS`（1000 到 2147483647 的整数毫秒，默认 `10000`；超时会结束其进程组）时，Desktop 记录一条警告，并依次尝试 `/bin/zsh`、`/bin/bash` 和 `/bin/sh`；全部失败时 Host 使用继承的环境。读取命令使用 POSIX 语法，因此 csh、tcsh 或 nushell 等账户 shell 会失败，Host 改为获得第一个系统 shell 的启动文件所设置的环境。读取期间退出 Desktop 会结束正在运行的读取进程组。每个应用进程只读取一次，因此修改 shell 启动文件后需要退出并重新打开 Desktop。Windows 从图形界面启动的程序已经从注册表继承用户和系统环境变量，因此 Windows 跳过这一步。
 
+Desktop 按 `DSH_DESKTOP_FLAVOR`、`DSH_DESKTOP_APP_ID` 或打包清单解析产品 flavor（`deepseek` 或 `v-harness`）。默认 `deepseek` flavor 保留 DeepSeek 登录流程与上游插件，不暴露桌面 VOS 运行时；preload 仅在 `v-harness` flavor 暴露 `dshDesktop.desktopVos` 与“设置 → VOS”分区。`v-harness` flavor 从 `resources/vos`（源码 `apps/desktop/vos`）加载移植自 ViviCode/ViviChamber 桌面的 VOS 运行时，并在 `127.0.0.1` 临时端口启动一个带随机密钥的仅限本机 VOS 桥。其 Host 收到 `DSH_DESKTOP_FLAVOR=vos`、`VH_SCHEDULER_URL`、`VH_SCHEDULER_KEY`、`DSH_BUNDLED_SKILL_DIR` 与 `VH_SKILLS_DIR`；Host patch 关闭 DeepSeek 登录与登录入口，隐藏仅依赖网关的 VOS 设置分区，将模型标记为调度器管理，并挂载 V-Voice 听写。主机管理窗口把账号保存在 `userData/vivi-vos-hosts.json`，用 Electron `safeStorage` 加密密码，在确认 SHA-256 指纹后固定证书，管理 VOS 应用与 SSH 会话，并把生成的主机与应用技能写入 `userData/agent/skills`。桥提供 V-Scheduler 目录以及 chat、responses、messages、text-completion 路由和 V-Voice 模型、运算节点、转写路由，并为生成的技能与 MiniSkydive 提供按主机的路由。MiniSkydive 使用参考实现的 `scripts/miniskydive` 设置窗口与控制台，由打包流程按固定的 MiG-NJU/MiniSkydive 修订构建并放在 `resources/miniskydive`，共用同一套 VOS 视觉模型与语音桥。设置 → VOS 分区通过 `dshDesktop.desktopVos` 打开主机管理窗口与 MiniSkydive。
+
 <a id="develop"></a>
 
 ## 开发
@@ -330,7 +332,7 @@ UI 切换期间，选择器显示待应用选项和加载指示；失败时恢�
 
 ### 强制更新策略
 
-打包读取 `.env.windows` 或 `.env.macos`：`DSH_DESKTOP_AUTO_UPDATE_ENV=test`（默认值）选择 `DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN`；`production` 选择 `DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN`。模板将两个源站留空；在 Git 忽略的目标 dotenv 文件中填写所选部署的源站。本地 macOS 未签名构建省略此策略，不读取这两个文件。其他模式在准备产物或签名前必须配置所选源站，包括 Windows 未签名和仅准备构建；未选环境的源站可不填。这些配置不会回退到父进程环境或另一部署环境。打包将选定策略与应用 ID 写入元数据；打包应用忽略运行时覆盖。
+打包读取 `.env.windows` 或 `.env.macos`：`DSH_DESKTOP_AUTO_UPDATE_ENV=test`（默认值）选择 `DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN`；`production` 选择 `DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN`。模板将两个源站留空；在 Git 忽略的目标 dotenv 文件中填写所选部署的源站。本地 macOS 未签名构建省略此策略，不读取这两个文件。其他模式在准备产物或签名前必须配置所选源站，包括 Windows 未签名和仅准备构建；未选环境的源站可不填。v-harness flavor 在所有模式下都省略此策略。这些配置不会回退到父进程环境或另一部署环境。打包将选定策略与应用 ID 写入元数据；打包应用忽略运行时覆盖。
 
 `DSH_DESKTOP_MANDATORY_UPDATE_CONFIG` JSON 提供测试登录源站，以及可选的轮询和下载页面选项；打包拒绝其中的 `origin` 和 `authentication`。页面白名单默认只包含所选服务源站；需要其他已批准下载页面源站时应显式配置。测试包选择 `feishu-test`，且必须在 `DSH_DESKTOP_MANDATORY_UPDATE_CONFIG` 中配置 `allowedAuthOrigins`；正式包选择 `anonymous`，并拒绝该字段。每个登录源站必须是没有凭据、路径、查询或片段的 HTTPS origin。登录窗口仅允许文档导航到所选策略源站和这些已配置源站。策略请求拒绝重定向；仅测试鉴权携带网关 Cookie。未打包开发模式则从此变量读取完整策略 JSON，并要求 `DSH_DESKTOP_APP_ID`；缺少 JSON 会禁用开发模式策略查询，仅匿名开发允许 HTTP `127.0.0.1`。用户发起常规检查时会并发触发策略检查，但不会等待或展示策略失败。只有已确认的强更决定可以关闭常规弹窗。测试环境鉴权会等待当前常规弹窗结束，取消或失败不会丢弃 updater 结果。
 

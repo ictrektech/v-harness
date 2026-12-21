@@ -1,0 +1,107 @@
+name: VOS Desktop
+
+on:
+  # Desktop test builds use their own tag and never trigger vos-release.yml (web).
+  push:
+    tags: ["vos-desktop-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vos-desktop-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  desktop:
+    name: ${{ matrix.platform }} ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, platform: mac, arch: arm64, target: mac-arm64, script: package:mac:arm64:unsigned }
+          - { runner: macos-15-intel, platform: mac, arch: x64, target: mac-x64, script: package:mac:x64:unsigned }
+          - { runner: windows-2022, platform: win, arch: x64, target: win-x64, script: package:win:x64:unsigned }
+    env:
+      DSH_DESKTOP_FLAVOR: vos
+      DSH_DESKTOP_PACKAGE_CACHE_DIR: ${{ runner.tool_cache }}/dsh-desktop-package-cache
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.22.3'
+
+      - name: Install pnpm
+        shell: bash
+        run: npm install --global pnpm@11.28.5
+
+      - name: Install dependencies
+        shell: bash
+        run: pnpm install --frozen-lockfile --child-concurrency=1 --network-concurrency=8 --package-import-method=copy
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(tr -d '[:space:]' < ictrek.app/VERSION)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?\.vos\.[0-9]{2,}$ ]] || { echo "::error::invalid VOS version $version"; exit 1; }
+          upstream="$(node -p "require('./package.json').version")"
+          [[ "${version%.vos.*}" == "$upstream" ]] || { echo "::error::VOS version $version must follow upstream $upstream"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Building version $version"
+
+      - name: Write Windows packaging settings
+        if: matrix.platform == 'win'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > apps/desktop/.env.windows <<EOF
+          DSH_DESKTOP_APP_ID=com.ictrek.viviharness
+          EOF
+
+      - name: Resolve MiniSkydive revision
+        shell: bash
+        run: echo "MINI_REV=$(cat scripts/miniskydive/revision)" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v6
+        with:
+          repository: MiG-NJU/MiniSkydive
+          ref: ${{ env.MINI_REV }}
+          path: mini-source
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          architecture: ${{ matrix.arch }}
+
+      - name: Freeze MiniSkydive for the target desktop
+        shell: bash
+        run: python scripts/miniskydive/build.py mini-source
+
+      - name: Build unsigned installer
+        shell: bash
+        run: pnpm --filter @deepseek-ai/dsh-desktop run ${{ matrix.script }} -- --build-version "${{ steps.version.outputs.version }}"
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v6
+        with:
+          name: v-harness-${{ matrix.platform }}-${{ matrix.arch }}-${{ github.run_number }}
+          path: apps/desktop/.desktop-build/targets/${{ matrix.target }}/unsigned-artifacts/*
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Retain packaging diagnostics
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: v-harness-${{ matrix.platform }}-${{ matrix.arch }}-logs-${{ github.run_number }}
+          include-hidden-files: true
+          path: apps/desktop/.desktop-build/packaging-runs/
+          if-no-files-found: warn
+          retention-days: 14

@@ -279,7 +279,10 @@ export function AppFrame({
   const onRightbarDrag = useCallback((dx: number) => {
     actions.setRightbar(rightbarBase.current - dx)
   }, [actions])
-  const productTitle = process.env.DSH_CLIENT_TITLE ?? t('brand.localBuild')
+  const desktopProductName = (globalThis as typeof globalThis & { dshDesktop?: { productName?: unknown } }).dshDesktop?.productName
+  const productTitle = typeof desktopProductName === 'string' && desktopProductName !== ''
+    ? desktopProductName
+    : process.env.DSH_CLIENT_TITLE ?? t('brand.localBuild')
   // The rendered template lets the grid solve the squeeze natively: the centre
   // declares its protected minimum and the right column bids up to the clamped
   // preference, so a window resize lands in the same layout pass as the frame

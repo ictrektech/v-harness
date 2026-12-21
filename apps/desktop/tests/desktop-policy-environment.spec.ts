@@ -58,3 +58,11 @@ it.each([{ unsigned: true }, { prepareOnly: true }, {}])('requires policy outsid
       .toThrow('DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN')
   }
 })
+
+it('does not require the DeepSeek policy for the v-harness flavor', () => {
+  for (const platform of ['win32', 'darwin'] as const) {
+    expect(() => {
+      validateDesktopPackageEnvironment({ DSH_DESKTOP_APP_ID: 'com.ictrek.viviharness' }, { platform, arch: 'x64' }, { unsigned: true })
+    }).not.toThrow()
+  }
+})

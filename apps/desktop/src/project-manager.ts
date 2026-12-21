@@ -21,6 +21,7 @@ import {
 } from './core-package-set.ts'
 import type { DesktopPaths } from './paths.ts'
 import type { DesktopRelease } from './release.ts'
+import { resolveDesktopFlavor } from './flavor.ts'
 import { readDesktopRuntime } from './runtime-tree.ts'
 import { initProfile, readProfileManifest, writeProfileBundles, removeLinkProjections, sanitizeProfile } from '@deepseek-ai/dsh-app-boot'
 import { PROFILE_TEMPLATES, type ProfileTemplate } from '@deepseek-ai/dsh-official-bundles'
@@ -29,7 +30,14 @@ const PROJECT_NAME = '@deepseek-ai/dsh-desktop-runtime'
 const DSH_PACKAGE = '@deepseek-ai/dsh'
 const CORE_BUILD_PACKAGE = '@deepseek-ai/dsh-subprocess-local'
 const WEB_PROFILE = PROFILE_TEMPLATES.web as ProfileTemplate
+const VOICE_INPUT_BUNDLE = '@deepseek-ai/dsh-experimental-voice-input-bundle'
 const DESKTOP_BUNDLES = [...WEB_PROFILE.bundles, DESKTOP_HOST_PACKAGE]
+function desktopBundles(vosFlavor: boolean): readonly string[] {
+  return vosFlavor ? [...WEB_PROFILE.bundles, VOICE_INPUT_BUNDLE, DESKTOP_HOST_PACKAGE] : DESKTOP_BUNDLES
+}
+function defaultVosFlavor(): boolean {
+  return resolveDesktopFlavor(process.env) === 'v-harness'
+}
 const WORKSPACE_SETTINGS = 'nodeLinker: hoisted\nautoInstallPeers: false\n'
 function writeJson(path: string, value: unknown): void {
   writeFileSync(path, `${JSON.stringify(value, undefined, 2)}\n`, { mode: 0o600 })
@@ -66,6 +74,7 @@ export class DesktopProjectManager {
   constructor(
     readonly paths: DesktopPaths,
     readonly runtime: { readonly dsh: string },
+    readonly vosFlavor = defaultVosFlavor(),
   ) {}
 
   /**
@@ -74,7 +83,7 @@ export class DesktopProjectManager {
    * @returns Backup path after the locked profile write, or undefined if the patch was absent.
    */
   async disableAllPlugins(): Promise<string | undefined> {
-    return this.withLock(() => sanitizeProfile('dsh', this.paths.profile, DESKTOP_BUNDLES))
+    return this.withLock(() => sanitizeProfile('dsh', this.paths.profile, desktopBundles(this.vosFlavor)))
   }
 
   /**
@@ -85,7 +94,7 @@ export class DesktopProjectManager {
       // Validation only: an unreadable or mismatched runtime descriptor stops preparation before the Host starts.
       readDesktopRuntime(this.runtime.dsh)
       migrateProfileSettings(this.paths.profile)
-      createPluginProfile(this.paths.profile)
+      createPluginProfile(this.paths.profile, this.vosFlavor)
       removeLinkProjections(this.paths.profile)
     })
   }
@@ -131,7 +140,7 @@ export class DesktopProjectManager {
 }
 
 /** Create build-only project metadata for materializing the signed runtime. */
-export function createRuntimeProjectMetadata(projectDir: string, release: DesktopRelease): void {
+export function createRuntimeProjectMetadata(projectDir: string, release: DesktopRelease, vosFlavor = defaultVosFlavor()): void {
   mkdirSync(projectDir, { recursive: true, mode: 0o700 })
   const packageSet = verifyDesktopCorePackageSet(projectDir, release.version)
   const manifest = {
@@ -139,7 +148,7 @@ export function createRuntimeProjectMetadata(projectDir: string, release: Deskto
     private: true,
     version: '0.0.0',
     dependencies: desktopCorePackageOverrides(packageSet),
-    dsh: { profile: { bundles: [...DESKTOP_BUNDLES] } },
+    dsh: { profile: { bundles: [...desktopBundles(vosFlavor)] } },
   }
   writeJson(join(projectDir, 'package.json'), manifest)
   writeFileSync(
@@ -154,7 +163,7 @@ export function createRuntimeProjectMetadata(projectDir: string, release: Deskto
  * @param projectDir - Disposable development profile directory.
  * @param release - Release identity shared by the linked CLI package and Electron shell.
  */
-export function createDevelopmentProjectMetadata(projectDir: string, release: DesktopRelease): void {
+export function createDevelopmentProjectMetadata(projectDir: string, release: DesktopRelease, vosFlavor = defaultVosFlavor()): void {
   mkdirSync(projectDir, { recursive: true, mode: 0o700 })
   const manifest = {
     name: PROJECT_NAME,
@@ -164,20 +173,26 @@ export function createDevelopmentProjectMetadata(projectDir: string, release: De
       [DSH_PACKAGE]: release.version,
       [DESKTOP_HOST_PACKAGE]: release.version,
     },
-    dsh: { profile: { bundles: [...DESKTOP_BUNDLES] } },
+    dsh: { profile: { bundles: [...desktopBundles(vosFlavor)] } },
   }
   writeJson(join(projectDir, 'package.json'), manifest)
   writeFileSync(join(projectDir, 'pnpm-workspace.yaml'), workspaceFile(), { mode: 0o600 })
 }
 
 /** Initialize the desktop profile and retain its private bundle in existing compositions. */
-export function createPluginProfile(projectDir: string): void {
-  initProfile(projectDir, DESKTOP_BUNDLES)
+export function createPluginProfile(projectDir: string, vosFlavor = defaultVosFlavor()): void {
+  initProfile(projectDir, desktopBundles(vosFlavor))
   const manifest = readProfileManifest('dsh', projectDir)
   const bundles = manifest.dsh?.profile?.bundles ?? []
-  if (bundles.includes(DESKTOP_HOST_PACKAGE)) return
-  const hostIndex = bundles.findLastIndex(name => WEB_PROFILE.bundles.includes(name)) + 1
-  writeProfileBundles(projectDir, manifest, [
-    ...bundles.slice(0, hostIndex), DESKTOP_HOST_PACKAGE, ...bundles.slice(hostIndex),
-  ])
+  const next = [...bundles]
+  if (vosFlavor && !next.includes(VOICE_INPUT_BUNDLE)) {
+    const hostIndex = next.findLastIndex(name => WEB_PROFILE.bundles.includes(name)) + 1
+    next.splice(hostIndex, 0, VOICE_INPUT_BUNDLE)
+  }
+  if (!next.includes(DESKTOP_HOST_PACKAGE)) {
+    const hostIndex = next.findLastIndex(name => WEB_PROFILE.bundles.includes(name)) + 1
+    next.splice(hostIndex, 0, DESKTOP_HOST_PACKAGE)
+  }
+  if (next.length === bundles.length) return
+  writeProfileBundles(projectDir, manifest, next)
 }

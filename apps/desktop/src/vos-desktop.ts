@@ -1,0 +1,29 @@
+/** Loads the desktop-owned VOS host manager and MiniSkydive runtime. */
+
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+/** Local VOS runtime returned by the Electron-owned host manager modules. */
+export interface VosDesktopRuntime {
+  configureVosAsr(): Promise<{ origin: string; key: string; skillsDir?: string }>
+  showVosHosts(): void
+  showMiniSkydive(directory: string, locale: string): Promise<void>
+  closeVosRuntime(): void
+  isVosWindow(window: unknown): boolean
+}
+
+/**
+ * Import the desktop VOS runtime from the packaged resources or the source tree.
+ * @param options - packaged flag, resources root, and development application root.
+ * @returns the loaded desktop VOS runtime.
+ */
+export async function loadVosDesktopRuntime(options: {
+  readonly packaged: boolean
+  readonly resourcesPath: string
+  readonly appPath: string
+}): Promise<VosDesktopRuntime> {
+  const entry = options.packaged
+    ? join(options.resourcesPath, 'vos', 'vivi-vos-hosts.mjs')
+    : join(options.appPath, 'vos', 'vivi-vos-hosts.mjs')
+  return await import(pathToFileURL(entry).href) as VosDesktopRuntime
+}

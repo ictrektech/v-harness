@@ -79,6 +79,25 @@ withoutAccountAccess('opens no account stream and registers no account surface w
   expect(c.ctx.get('accountSignIn')).toBeUndefined()
 }, 60_000)
 
+it('registers the desktop VOS section only when the Desktop bridge exposes VOS windows', async ({ start }) => {
+  vi.stubGlobal('dshDesktop', { desktopVos: { openHosts: vi.fn(), openMiniSkydive: vi.fn() } })
+  const c = await start()
+  const entry = c.ctx.slots.entries('settings.section').find(entry => entry.options.id === 'vh-hosts')
+  expect(entry).toBeDefined()
+  expect(resolveSlotLabel(entry!.options.label)).toBe('VOS')
+  await c.unload(SELF)
+  expect(c.ctx.slots.entries('settings.section').some(entry => entry.options.id === 'vh-hosts')).toBe(false)
+}, 60_000)
+
+it('omits gateway-only VOS settings sections when the deployment turns them off', async ({ start }) => {
+  vi.stubGlobal(CONTACT_CONFIG_GLOBAL, { hideSignIn: true, vosGatewaySections: false })
+  const c = await start()
+  for (const id of ['vh-api', 'vh-ops', 'vh-skills', 'vh-specs']) {
+    expect(c.ctx.slots.entries('settings.section').some(entry => entry.options.id === id)).toBe(false)
+  }
+  expect(operations(c).hideSignIn).toBe(true)
+}, 60_000)
+
 it('lets other plugins open sign-in from a click and withdraws the entry on unload', async ({ start, mock }) => {
   const open = vi.spyOn(window, 'open').mockReturnValue(null)
   const c = await start()

@@ -14,9 +14,14 @@ import { createDesktopBrowserBridge } from './preload-browser.ts'
 import type { FileDragHandle } from '@deepseek-ai/dsh-util-file-drag'
 import { createSharedTextureClientExport } from './shared-texture/preload.ts'
 
+const flavorArgument = process.argv.find(argument => argument.startsWith('--dsh-desktop-flavor='))?.slice('--dsh-desktop-flavor='.length)
+const productNameArgument = process.argv.find(argument => argument.startsWith('--dsh-desktop-product-name='))?.slice('--dsh-desktop-product-name='.length)
+const vosHostsFlavor = flavorArgument === 'vos'
+
 function createProductApi(): DshDesktopProductApi {
   return {
     protocolVersion: 1,
+    ...(productNameArgument === undefined || productNameArgument === '' ? {} : { productName: productNameArgument }),
     fileActions: {
       save: request => ipcRenderer.invoke(DESKTOP_IPC.fileSave, request) as Promise<FileSaveResult>,
       readClipboardImage: url => ipcRenderer.invoke(DESKTOP_IPC.clipboardImageRead, url) as
@@ -35,6 +40,12 @@ function createProductApi(): DshDesktopProductApi {
       }) },
     },
     deviceInfo: () => ipcRenderer.invoke(DESKTOP_IPC.deviceInfo) as Promise<string>,
+    ...(vosHostsFlavor ? {
+      desktopVos: {
+        openHosts: () => ipcRenderer.invoke(DESKTOP_IPC.desktopVos, 'open-hosts') as Promise<void>,
+        openMiniSkydive: () => ipcRenderer.invoke(DESKTOP_IPC.desktopVos, 'open-miniskydive') as Promise<void>,
+      },
+    } : {}),
     keyboard: {
       closeWindow: revision => ipcRenderer.invoke(DESKTOP_IPC.shortcutsCloseWindow, revision) as Promise<void>,
       subscribe: (listener) => {

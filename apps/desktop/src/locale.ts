@@ -1553,6 +1553,13 @@ export const pt = {
   mandatoryNotification: 'Retorne ao aplicativo para confirmar a instalação e reinicie.',
 } satisfies DesktopMessages
 
+/** Replace the upstream product name with the selected Desktop brand. */
+export function brandDesktopLocale(locale: DesktopLocale, brand: string): DesktopLocale {
+  if (brand === 'DeepSeek Harness') return locale
+  const messages = Object.fromEntries(Object.entries(locale.messages).map(([key, value]) => [key, value.replaceAll('DeepSeek Harness', brand)])) as DesktopMessages
+  return { id: locale.id, messages }
+}
+
 const dictionaries = { en, zh, ja, es, fr, de, ru, pt }
 
 /** Locale payload exposed to the Desktop-owned renderer. */

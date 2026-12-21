@@ -54,6 +54,9 @@
     },
     {
       "path": "../../packages/util/brand"
+    },
+    {
+      "path": "../../packages/experimental/speech-to-text"
     }
   ]
 }

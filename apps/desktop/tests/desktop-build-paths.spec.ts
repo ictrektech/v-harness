@@ -86,6 +86,23 @@ describe('desktop build paths', () => {
     })
   })
 
+  it('locates v-harness assembled executables under the VOS product name', () => {
+    const env = { DSH_DESKTOP_FLAVOR: 'vos' }
+    const artifacts = desktopTargetBuildPaths('mac-arm64').unsignedArtifacts
+    const mac = join(artifacts, 'mac-arm64', 'v-harness.app', 'Contents')
+    expect(unpackedDesktopPaths(artifacts, 'mac-arm64', env)).toEqual({
+      executable: join(mac, 'MacOS', 'v-harness'), resources: join(mac, 'Resources'),
+    })
+    const win = join(artifacts, 'win-unpacked')
+    expect(unpackedDesktopPaths(artifacts, 'win-x64', env)).toEqual({
+      executable: join(win, 'v-harness.exe'), resources: join(win, 'resources'),
+    })
+    const linux = join(artifacts, 'linux-unpacked')
+    expect(unpackedDesktopPaths(artifacts, 'linux-x64', env)).toEqual({
+      executable: join(linux, 'v-harness'), resources: join(linux, 'resources'),
+    })
+  })
+
   it('maps every target to the platform and architecture of the payload it prepares', () => {
     expect(desktopTargetPlatform('mac-arm64')).toEqual({ platform: 'darwin', arch: 'arm64' })
     expect(desktopTargetPlatform('mac-x64')).toEqual({ platform: 'darwin', arch: 'x64' })

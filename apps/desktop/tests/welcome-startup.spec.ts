@@ -89,6 +89,11 @@ vi.mock('electron', () => ({
     async loadURL(url: string) { state.contents = this.webContents; await state.loadWorkspace(url); this.ready?.() }
   },
   nativeTheme: state.nativeTheme,
+  safeStorage: {
+    isEncryptionAvailable: () => false,
+    encryptString: (value: string) => Buffer.from(value),
+    decryptString: (value: Buffer) => value.toString(),
+  },
   session: { defaultSession: {
     on: vi.fn(), cookies: {},
     setPermissionCheckHandler: vi.fn(), setPermissionRequestHandler: vi.fn(), webRequest: { onBeforeSendHeaders: vi.fn() },
@@ -105,6 +110,15 @@ vi.mock('electron', () => ({
 // The Windows tray relabels through Menu as well; keep the menu call counts below platform-neutral.
 vi.mock('../src/tray.ts', () => ({ DesktopTray: class { relabel() {} dispose() {} } }))
 
+vi.mock('../src/vos-desktop.ts', () => ({
+  loadVosDesktopRuntime: async () => ({
+    configureVosAsr: async () => ({ origin: 'http://127.0.0.1:1', key: 'desktop-test-bridge-key' }),
+    showVosHosts() {},
+    showMiniSkydive: async () => {},
+    closeVosRuntime() {},
+    isVosWindow: () => false,
+  }),
+}))
 vi.mock('../src/paths.ts', () => ({ resolveDesktopPaths: () => ({ profile: '/profile' }) }))
 vi.mock('../src/settings.ts', () => ({ readDesktopSettings: () => ({ updates: { allowTestAuthPopupWindow: false } }) }))
 vi.mock('../src/login-shell-environment.ts', async importOriginal => ({

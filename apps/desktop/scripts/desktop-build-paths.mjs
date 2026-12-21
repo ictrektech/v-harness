@@ -1,6 +1,7 @@
 /** Resolve target-owned Desktop outputs and shared package caches. */
 
 import { isAbsolute, join, resolve } from 'node:path'
+import { isVosDesktopFlavor, VOS_PRODUCT_NAME } from './desktop-flavor.mjs'
 
 const APP_ROOT = resolve(import.meta.dirname, '..')
 const BUILD_ROOT = join(APP_ROOT, '.desktop-build')
@@ -102,17 +103,20 @@ export function preparedElectronExecutable(directory, platform) {
  * Locate the executable and resources installed by electron-builder's directory target.
  * @param {string} artifacts Target artifact output directory.
  * @param {import('./desktop-build-paths.mjs').DesktopBuildTarget} target Desktop build target.
+ * @param {NodeJS.ProcessEnv} env Packaging environment selecting the brand flavor.
  * @returns {{ executable: string, resources: string }} Paths used to smoke the assembled application.
  */
-export function unpackedDesktopPaths(artifacts, target) {
+export function unpackedDesktopPaths(artifacts, target, env = process.env) {
   assertSupportedTarget(target)
+  const vosFlavor = isVosDesktopFlavor(env)
+  const productName = vosFlavor ? VOS_PRODUCT_NAME : 'DeepSeek Harness'
   if (target === 'win-x64' || target === 'linux-x64') {
     const windows = target === 'win-x64'
     const root = join(artifacts, windows ? 'win-unpacked' : 'linux-unpacked')
-    return { executable: join(root, windows ? 'DeepSeek Harness.exe' : 'deepseek-harness'), resources: join(root, 'resources') }
+    return { executable: join(root, windows ? `${productName}.exe` : vosFlavor ? VOS_PRODUCT_NAME : 'deepseek-harness'), resources: join(root, 'resources') }
   }
-  const root = join(artifacts, target === 'mac-arm64' ? 'mac-arm64' : 'mac', 'DeepSeek Harness.app', 'Contents')
-  return { executable: join(root, 'MacOS', 'DeepSeek Harness'), resources: join(root, 'Resources') }
+  const root = join(artifacts, target === 'mac-arm64' ? 'mac-arm64' : 'mac', `${productName}.app`, 'Contents')
+  return { executable: join(root, 'MacOS', productName), resources: join(root, 'Resources') }
 }
 
 /**

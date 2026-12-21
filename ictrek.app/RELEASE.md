@@ -133,6 +133,23 @@ gh release view vx.y.z --json assets     # 应包含 v-harness_x.y.z_pull.tar
 
 之后在 VOS 应用商店确认版本号已更新。
 
+### 2.1 单独测试桌面端
+
+桌面端测试构建与 web 发布完全独立，不会触发 `vos-release.yml`，也不需要改 `VERSION`：
+
+```bash
+./ictrek.app/scripts/release_desktop.sh --dry-run
+./ictrek.app/scripts/release_desktop.sh
+```
+
+脚本会打一个只匹配 `vos-desktop-v*` 的 tag 并推送，触发 `.github/workflows/vos-desktop.yml`，在 macOS arm64、macOS x64、Windows x64 上构建未签名安装包并上传为 Actions artifact。Windows 测试包下载：
+
+```bash
+gh run list --workflow vos-desktop.yml --limit 3
+gh run watch <run-id>
+gh run download <run-id> -n v-harness-win-x64-<run-number> -D win-x64
+```
+
 ## 3. 包结构校验
 
 发布任务以 GitHub Actions 的 `package.sh` 和发布结果为准。不要另行在本地 Mac 构建应用包。

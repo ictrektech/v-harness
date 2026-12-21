@@ -68,6 +68,7 @@ async function launchElectron(): Promise<void> {
   const { home, userData } = prepareDevelopmentState(APP_ROOT)
   const environment: NodeJS.ProcessEnv = {
     ...process.env,
+    DSH_DESKTOP_FLAVOR: process.env.DSH_DESKTOP_FLAVOR ?? 'vos',
     DSH_HOME: home,
     DSH_DESKTOP_PRIMARY_RUNTIME_DIR: process.env.DSH_DESKTOP_PRIMARY_RUNTIME_DIR ?? developmentRuntimeDirectory(),
     DSH_DESKTOP_HOST_INSPECT_PORT: String(hostPort),

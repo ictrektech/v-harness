@@ -142,6 +142,22 @@ describe('installer preparation preserves application dependencies', () => {
     expect(config.artifactName).toBe('deepseek-harness-${version}-${os}-${arch}-unsigned.${ext}')
   })
 
+  it('keeps the VOS revision label in v-harness installer names', async () => {
+    const { createElectronBuilderConfig } = await import('../scripts/electron-builder-config.mjs')
+    const config = createElectronBuilderConfig({
+      DSH_DESKTOP_FLAVOR: 'vos',
+      DSH_DESKTOP_APP_ID: 'com.ictrek.viviharness',
+      DSH_DESKTOP_TARGET_PLATFORM: 'darwin',
+      DSH_DESKTOP_TARGET_ARCH: 'arm64',
+      DSH_DESKTOP_UNSIGNED: '1',
+      DSH_DESKTOP_BUILD_VERSION: '0.3.0-rc.1.vos.03',
+    }, 'darwin', 'arm64')
+    expect(config.artifactName).toBe('v-harness-0.3.0-rc.1.vos.03-${os}-${arch}-unsigned.${ext}')
+    expect(config.extraMetadata.version).toBe('0.3.0-rc.1.vos.3')
+    expect(config.extraMetadata).not.toHaveProperty('dshMandatoryUpdatePolicy')
+    expect(config.productName).toBe('v-harness')
+  })
+
   it('packages every preload entry point the shell loads', async () => {
     const { readdirSync, readFileSync } = await import('node:fs')
     const sourceDirectory = new URL('../src/', import.meta.url)

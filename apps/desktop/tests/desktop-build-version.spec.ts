@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  DESKTOP_ARTIFACT_VERSION_ENV,
   DESKTOP_BUILD_VERSION_ENV,
   desktopBuildVersionPrefix,
+  resolveDesktopArtifactVersion,
   resolveDesktopBuildVersion,
   validateDesktopBuildVersion,
 } from '../scripts/desktop-build-version.mjs'
@@ -62,4 +64,19 @@ describe('desktop build version', () => {
     'opens %s build versions with %s', (productVersion, prefix) => {
       expect(desktopBuildVersionPrefix(productVersion)).toBe(prefix)
     })
+
+  it('accepts a VOS revision and keeps its display form in artifact names', () => {
+    const product = '0.3.0-rc.1'
+    const version = '0.3.0-rc.1.vos.03'
+    expect(validateDesktopBuildVersion(version, product)).toBe('0.3.0-rc.1.vos.3')
+    expect(resolveDesktopBuildVersion({ [DESKTOP_BUILD_VERSION_ENV]: version }, product)).toBe('0.3.0-rc.1.vos.3')
+    expect(resolveDesktopArtifactVersion({ [DESKTOP_BUILD_VERSION_ENV]: version }, product)).toBe(version)
+    expect(resolveDesktopArtifactVersion({
+      [DESKTOP_BUILD_VERSION_ENV]: '0.3.0-rc.1.vos.3',
+      [DESKTOP_ARTIFACT_VERSION_ENV]: version,
+    }, product)).toBe(version)
+    expect(resolveDesktopArtifactVersion({}, product)).toBe(product)
+    expect(() => validateDesktopBuildVersion('0.3.0-rc.1.vos.03', '0.3.0-rc.2')).toThrow(/must extend product version/u)
+    expect(() => validateDesktopBuildVersion('0.3.0-rc.1.vos.3', product)).toThrow(/is not a version/u)
+  })
 })

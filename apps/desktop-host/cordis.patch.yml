@@ -1,4 +1,19 @@
+- id: llm-deepseek
+  disabled: !!js "process.env.DSH_DESKTOP_FLAVOR !== 'vos'"
+- id: llm-deepseek-account
+  disabled: !!js "process.env.DSH_DESKTOP_FLAVOR !== 'vos'"
+- id: ui-settings-account
+  config:
+    hideSignIn: !!js "process.env.DSH_DESKTOP_FLAVOR === 'vos'"
+    vosGatewaySections: !!js "process.env.DSH_DESKTOP_FLAVOR !== 'vos'"
+- id: ui-settings-models
+  config:
+    credentialOnboarding: !!js "process.env.DSH_DESKTOP_FLAVOR !== 'vos'"
+    schedulerManaged: !!js "process.env.DSH_DESKTOP_FLAVOR === 'vos'"
 - insert:
     - id: remote-config
       name: '@deepseek-ai/dsh-remote-config'
-      disabled: false
+      disabled: !!js "process.env.DSH_DESKTOP_FLAVOR !== 'vos'"
+    - id: speech-to-text-v-scheduler
+      name: '@deepseek-ai/dsh-desktop-host/vos-voice'
+      disabled: !!js "process.env.DSH_DESKTOP_FLAVOR !== 'vos'"

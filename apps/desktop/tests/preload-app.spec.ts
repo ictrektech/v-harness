@@ -97,6 +97,31 @@ it('reads the local machine description only from the application main frame', a
   expect(electron.contextBridge.exposeInMainWorld).toHaveBeenCalledWith('dshDesktop', { protocolVersion: 1 })
 })
 
+it('routes desktop VOS windows through the trusted application bridge', async () => {
+  vi.stubGlobal('location', new URL('dsh-app://app/'))
+  vi.stubGlobal('process', { ...process, isMainFrame: true, argv: [...process.argv, '--dsh-desktop-flavor=vos'] })
+  electron.ipcRenderer.invoke.mockResolvedValue(undefined)
+  await import('../src/preload-app.ts')
+  const api = electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === 'dshDesktop')?.[1] as DshDesktopProductApi
+  await api.desktopVos!.openHosts()
+  await api.desktopVos!.openMiniSkydive()
+  expect(electron.ipcRenderer.invoke.mock.calls).toEqual([
+    [DESKTOP_IPC.desktopVos, 'open-hosts'],
+    [DESKTOP_IPC.desktopVos, 'open-miniskydive'],
+  ])
+})
+
+it('exposes the product name and hides desktop VOS windows outside the v-harness flavor', async () => {
+  vi.stubGlobal('location', new URL('dsh-app://app/'))
+  vi.stubGlobal('process', {
+    ...process, isMainFrame: true, argv: [...process.argv, '--dsh-desktop-flavor=deepseek', '--dsh-desktop-product-name=DeepSeek Harness'],
+  })
+  await import('../src/preload-app.ts')
+  const api = electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === 'dshDesktop')?.[1] as DshDesktopProductApi
+  expect(api.productName).toBe('DeepSeek Harness')
+  expect(api).not.toHaveProperty('desktopVos')
+})
+
 it('exposes asynchronous boot only to the local application document', async () => {
   vi.stubGlobal('location', new URL('dsh-app://app/'))
   await import('../src/preload-app.ts')

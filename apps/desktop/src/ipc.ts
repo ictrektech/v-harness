@@ -49,6 +49,7 @@ export const DESKTOP_IPC = {
   sharedTexture: 'dsh-desktop:shared-texture',
   sharedTextureImported: 'dsh-desktop:shared-texture-imported',
   sharedTextureReleased: 'dsh-desktop:shared-texture-released',
+  desktopVos: 'dsh-desktop:desktop-vos',
 } as const
 
 /** Desktop release update state rendered by desktop-owned UI. */
@@ -94,6 +95,14 @@ export interface DesktopUpdatePresentation {
   readonly configurationError?: DesktopChannelState['error']
 }
 
+/** Desktop VOS windows and tools opened by the settings renderer. */
+export interface DesktopVosBridge {
+  /** Open or focus the desktop-owned VOS host manager window. */
+  openHosts(): Promise<void>
+  /** Open or focus the MiniSkydive settings window. */
+  openMiniSkydive(): Promise<void>
+}
+
 /** Product documents cannot supply update versions, package URLs, or installation authorization. */
 export interface DshDesktopProductApi {
   readonly fileActions: DesktopFileActions
@@ -112,6 +121,10 @@ export interface DshDesktopProductApi {
    * forwarding consumes it for the document's whole life, so plugins use frame forwarding instead.
    */
   readonly textures: SharedTextureClientExport
+  /** Display name of the running Desktop flavor; absent in older preloads. */
+  readonly productName?: string
+  /** Desktop VOS windows; present only in the v-harness Desktop flavor. */
+  readonly desktopVos?: DesktopVosBridge
   readonly updates: {
     readonly channels: DesktopChannelBridge
     status(): Promise<DesktopUpdatePresentation>

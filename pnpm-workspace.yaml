@@ -75,6 +75,9 @@ allowBuilds:
   # The Tencent Meeting plugin's CLI ships executable binaries; its install script only
   # restores their mode and stops tmeet's event daemon, so repository installs skip it.
   '@tencentcloud/tmeet@1.1.3': false
+  # Desktop VOS SSH needs ssh2's JavaScript implementation; cpu-features is an optional native accelerator.
+  ssh2: false
+  cpu-features: false
 
 minimumReleaseAgeExclude:
   # Native Codex and Claude tests qualify this exact release with its local patches.

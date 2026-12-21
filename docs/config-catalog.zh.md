@@ -878,6 +878,8 @@ export interface ContactConfig {
   /** Ceiling for the acknowledgement retry backoff. */
   /** Hide the DeepSeek sign-in entry; deployments that authenticate elsewhere set it. */
   hideSignIn: boolean
+  /** Register the gateway-only VOS settings sections that read `/__vh` routes. */
+  vosGatewaySections: boolean
 }
 
 /** Persisted steps; a native top-up page leaves the durable step at credit. */

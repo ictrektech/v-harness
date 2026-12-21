@@ -135,6 +135,13 @@ export function applyScheduler(ctx: Context): readonly string[] {
     ),
   })
   const providers = ROUTES.map(([provider]) => provider)
+  ctx.on('llm-pi-ai/request-headers', (request, headers, next) => {
+    // The desktop VOS loopback bridge pins auto-model tool continuations to one V-Scheduler backend.
+    if (process.env.DSH_DESKTOP_FLAVOR === 'vos' && request.sessionId !== undefined && request.provider.startsWith('v-scheduler')) {
+      headers.set('x-session-id', String(request.sessionId))
+    }
+    return next()
+  })
   ctx.llm.registerAdapter(providers, adapter)
   return providers
 }

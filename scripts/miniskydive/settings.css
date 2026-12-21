@@ -1,0 +1,12 @@
+:root {color-scheme:light dark;font:14px/1.5 system-ui}
+:root.dark {color-scheme:dark}
+body {max-width:760px;margin:auto;padding:14px 22px}
+p {opacity:.8}
+details {border-block-start:1px solid color-mix(in srgb,CanvasText 15%,transparent);padding-block:12px}
+summary {font-weight:600;cursor:pointer}
+label {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-block:10px;overflow-wrap:anywhere}
+input,select,button {font:inherit;color:inherit;background:Canvas;border:1px solid color-mix(in srgb,CanvasText 22%,transparent);border-radius:6px;padding:5px 9px}
+input:not([type=checkbox]),select {box-sizing:border-box;width:min(100%,340px)}
+button {cursor:pointer;margin-inline-end:6px;margin-block:4px}
+button:first-child {background:Highlight;color:HighlightText}
+footer {position:sticky;bottom:0;background:Canvas;padding-block:10px}
