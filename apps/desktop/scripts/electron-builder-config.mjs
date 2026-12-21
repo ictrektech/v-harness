@@ -157,9 +157,6 @@ export function createElectronBuilderConfig(
       // A falsy result tells electron-builder to omit its production node_modules collection.
       return true
     },
-    // Runtime native modules are prepared before packaging; rebuilding root dependencies here
-    // would recompile optional ssh2 acceleration (cpu-features) without its vendored sources.
-    npmRebuild: false,
     files: [
       'lib/main.js',
       'lib/operation-report-worker.js',
@@ -176,11 +173,6 @@ export function createElectronBuilderConfig(
       'package.json',
       '!node_modules/**/*.{js,cjs,mjs,ts,cts,mts,css}.map',
       '!node_modules/**/*.tsbuildinfo',
-      // ssh2 的可选原生加速 cpu-features 发布包缺少 deps/cpu_features，缺失时 ssh2 自动降级。
-      '!node_modules/cpu-features/**',
-      '!node_modules/nan/**',
-      '!node_modules/node-gyp/**',
-      '!node_modules/node-addon-api/**',
       { from: buildPaths.dsh, to: 'dsh', filter: ['**/*'] },
       // electron-builder excludes a source directory's root node_modules.
       { from: join(buildPaths.dsh, 'node_modules'), to: 'dsh/node_modules', filter: ['**/*'] },
