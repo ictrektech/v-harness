@@ -564,5 +564,220 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(manifest["template"]["source"], "user")
         self.assertTrue((reimbursement.ROOT / app / manifest["template"]["file"]).is_file())
 
+    def add_invoice(self, name: str, data: bytes, number: str, seller: str, item: str, amount: str) -> dict:
+        path = self.file(name, data)
+        fields = json.dumps(invoice_fields(number, seller, item, amount), ensure_ascii=False)
+        return self.step(files=[path], fields=[fields])
+
+    def test_remove_single_invoice_recalculates_and_drops_material(self):
+        self.step(entry=True)
+        self.add_header()
+        self.add_invoice("one.jpg", b"one", "26442000000123456789", "萨莉亚", "*餐饮服务*餐饮费", "80.00")
+        self.add_invoice("two.jpg", b"two", "26442000000123456780", "滴滴出行", "*运输服务*客运服务费", "35.00")
+        manifest = self.app_manifest()
+        removed_file = reimbursement.ROOT / manifest["id"] / manifest["materials"][1]["file"]
+        self.assertTrue(removed_file.is_file())
+
+        removed = self.step(removes=[2])
+        self.assertEqual(
+            removed["reply"],
+            "已撤回第 2 张（滴滴出行 ¥35.00）。\n"
+            "现有 1 张，合计 ¥80.00：\n"
+            "1）萨莉亚 ¥80.00\n"
+            "继续发，发完回复「好了」；有特殊要求（项目、某张票的科目等）一起说。",
+        )
+        manifest = self.app_manifest()
+        self.assertEqual(len(manifest["form"]["rows"]), 1)
+        self.assertEqual([m["kind"] for m in manifest["materials"]], ["invoice"])
+        self.assertEqual(manifest["form"]["rows"][0]["summary"], "餐饮费")
+        self.assertFalse(removed_file.exists())
+
+        self.step(done=True)
+        prompt = self.step(choices=["1=餐饮费:业务招待费|员工福利费"])
+        self.assertIn("1 张发票已收齐，合计 ¥80.00。", prompt["reply"])
+        done = self.step(subjects=["1=员工福利费"])
+        self.assertTrue(done["done"])
+        sheet = openpyxl.load_workbook(Path(done["xlsx"]))["报销单模板一 (3)"]
+        self.assertEqual(sheet["I5"].value, 80)
+        self.assertEqual(sheet["K5"].value, "员工福利费")
+
+    def test_replace_invoice_clears_subject_updates_total_and_rejects_duplicate(self):
+        self.step(entry=True)
+        self.add_header()
+        first = self.file("replace-first.jpg", b"replace-first")
+        fields_a = json.dumps(
+            invoice_fields("26442000000123456789", "萨莉亚", "*餐饮服务*餐饮费", "80.00"),
+            ensure_ascii=False,
+        )
+        self.step(files=[first], fields=[fields_a])
+        self.add_invoice("replace-second.jpg", b"replace-second", "26442000000123456780", "滴滴出行", "*运输服务*客运服务费", "35.00")
+        old_manifest = self.app_manifest()
+        old_file = reimbursement.ROOT / old_manifest["id"] / old_manifest["materials"][1]["file"]
+
+        replacement = self.file("replacement.jpg", b"replacement")
+        new_fields = json.dumps(
+            invoice_fields("26442000000123456781", "麦当劳", "*餐饮服务*餐饮费", "55.00"),
+            ensure_ascii=False,
+        )
+        replaced = self.step(files=[replacement], replaces=["2"], fields=[new_fields])
+        self.assertEqual(
+            replaced["reply"],
+            "已用 麦当劳 ¥55.00 替换第 2 张（原 滴滴出行 ¥35.00）。\n"
+            "现有 2 张，合计 ¥135.00：\n"
+            "1）萨莉亚 ¥80.00\n"
+            "2）麦当劳 ¥55.00\n"
+            "继续发，发完回复「好了」；有特殊要求（项目、某张票的科目等）一起说。",
+        )
+        manifest = self.app_manifest()
+        self.assertEqual(len(manifest["materials"]), 2)
+        self.assertEqual(manifest["form"]["rows"][1]["summary"], "餐饮费")
+        self.assertEqual(manifest["form"]["rows"][1]["amount"], "55.00")
+        self.assertEqual(manifest["form"]["rows"][1]["subject"], "")
+        self.assertEqual(manifest["materials"][1]["sha256"], reimbursement._sha256(Path(replacement)))
+        self.assertFalse(old_file.exists())
+
+        duplicate = self.step(files=[first], replaces=["2"], fields=[fields_a])
+        self.assertIn("第 2 张没换成：这张票已在本单第 1 张", duplicate["reply"])
+        self.assertEqual(self.app_manifest()["form"]["rows"][1]["amount"], "55.00")
+
+        self.step(done=True)
+        self.step(choices=["1=餐饮费:业务招待费|员工福利费", "2=餐饮费:业务招待费|员工福利费"])
+        done = self.step(subjects=["1=员工福利费", "2=业务招待费"])
+        self.assertTrue(done["done"])
+        sheet = openpyxl.load_workbook(Path(done["xlsx"]))["报销单模板一 (3)"]
+        self.assertEqual(sheet["I25"].value, 135)
+        self.assertEqual(sheet["K5"].value, "员工福利费")
+        self.assertEqual(sheet["K6"].value, "业务招待费")
+
+    def test_reocr_local_reopens_and_preserves_valid_subject(self):
+        self.step(entry=True)
+        self.add_header()
+        self.add_invoice("reocr.jpg", b"reocr-image", "26442000000123456789", "萨莉亚", "*餐饮服务*餐饮费", "80.00")
+        self.step(done=True)
+        self.step(choices=["1=餐饮费:业务招待费|员工福利费"])
+        first = self.step(subjects=["1=员工福利费"])
+        self.assertTrue(first["done"])
+        first_output = Path(first["xlsx"])
+        app_id = self.app_manifest()["id"]
+
+        reimbursement.CONFIG_PATH.write_text(json.dumps({"recognition": "local"}), encoding="utf-8")
+        original_extract = reimbursement._extract_embedded_fields
+        original_ocr = reimbursement._ocr_text
+        self.addCleanup(setattr, reimbursement, "_extract_embedded_fields", original_extract)
+        self.addCleanup(setattr, reimbursement, "_ocr_text", original_ocr)
+        reimbursement._extract_embedded_fields = lambda _path: {}
+        reimbursement._ocr_text = lambda _path: "重新识别 OCR 文本"
+        asked = self.step(reocrs=[1])
+        self.assertEqual(asked["reply"], "")
+        manifest = self.app_manifest()
+        stored = (reimbursement.ROOT / app_id / manifest["materials"][0]["file"]).resolve()
+        self.assertEqual(asked["needs_fields"], [{
+            "file": str(stored),
+            "name": stored.name,
+            "ocr_text": "重新识别 OCR 文本",
+            "action": "reocr",
+            "row": 1,
+        }])
+        self.assertEqual(manifest["lifecycle"], "draft")
+
+        updated_fields = json.dumps(
+            invoice_fields("26442000000123456789", "萨莉亚", "*餐饮服务*餐饮费", "120.00"),
+            ensure_ascii=False,
+        )
+        updated = self.step(reocrs=[1], fields=[updated_fields])
+        self.assertEqual(
+            updated["reply"],
+            "已重新打开上一笔报销单，可继续修改。\n"
+            "已重新识别第 1 张：萨莉亚 ¥120.00（原 萨莉亚 ¥80.00）。\n"
+            "现有 1 张，合计 ¥120.00：\n"
+            "1）萨莉亚 ¥120.00｜员工福利费\n"
+            "继续发，发完回复「好了」；有特殊要求（项目、某张票的科目等）一起说。",
+        )
+        manifest = self.app_manifest()
+        self.assertEqual(manifest["form"]["rows"][0]["amount"], "120.00")
+        self.assertEqual(manifest["form"]["rows"][0]["subject"], "员工福利费")
+        self.assertEqual(manifest["materials"][0]["fields"]["total_with_tax"], "120.00")
+
+        regenerated = self.step(done=True)
+        self.assertTrue(regenerated["done"])
+        second_output = Path(regenerated["xlsx"])
+        self.assertNotEqual(second_output, first_output)
+        self.assertTrue(first_output.is_file())
+        sheet = openpyxl.load_workbook(second_output)["报销单模板一 (3)"]
+        self.assertEqual(sheet["I5"].value, 120)
+        self.assertEqual(sheet["I25"].value, 120)
+        self.assertEqual(sheet["K5"].value, "员工福利费")
+        self.assertEqual(len(self.app_manifest()["exports"]), 2)
+
+    def test_reopen_completed_order_replaces_row_and_regenerates(self):
+        self.step(entry=True)
+        self.add_header()
+        self.add_invoice("reopen-one.jpg", b"reopen-one", "26442000000123456789", "萨莉亚", "*餐饮服务*餐饮费", "80.00")
+        self.add_invoice("reopen-two.jpg", b"reopen-two", "26442000000123456780", "滴滴出行", "*运输服务*客运服务费", "35.00")
+        self.step(done=True)
+        self.step(choices=["1=餐饮费:业务招待费|员工福利费", "2=交通费:交通费|差旅费"])
+        first = self.step(subjects=["1=员工福利费", "2=交通费"])
+        self.assertTrue(first["done"])
+        first_output = Path(first["xlsx"])
+
+        reopened = self.step(reopen=True)
+        self.assertEqual(
+            reopened["reply"],
+            "已重新打开上一笔报销单。\n"
+            "现有 2 张，合计 ¥115.00：\n"
+            "1）萨莉亚 ¥80.00｜员工福利费\n"
+            "2）滴滴出行 ¥35.00｜交通费\n"
+            "可撤回/替换/重新识别某张，或回复「好了」重新生成。",
+        )
+        self.assertTrue(reopened["active"])
+        self.assertEqual(self.app_manifest()["lifecycle"], "draft")
+
+        replacement = self.file("reopen-new.jpg", b"reopen-new")
+        new_fields = json.dumps(
+            invoice_fields("26442000000123456781", "麦当劳", "*餐饮服务*餐饮费", "50.00"),
+            ensure_ascii=False,
+        )
+        replaced = self.step(files=[replacement], replaces=["2"], fields=[new_fields])
+        self.assertIn("已用 麦当劳 ¥50.00 替换第 2 张（原 滴滴出行 ¥35.00）。", replaced["reply"])
+        self.assertIn("现有 2 张，合计 ¥130.00：", replaced["reply"])
+        self.assertIn("1）萨莉亚 ¥80.00｜员工福利费", replaced["reply"])
+        self.assertIn("2）麦当劳 ¥50.00", replaced["reply"])
+
+        self.step(done=True)
+        choices = self.step(choices=["2=餐饮费:业务招待费|员工福利费"])
+        self.assertIn("还差 1 张：", choices["reply"])
+        done = self.step(subjects=["2=业务招待费"])
+        self.assertTrue(done["done"])
+        output = Path(done["xlsx"])
+        self.assertNotEqual(output, first_output)
+        self.assertTrue(first_output.is_file())
+        sheet = openpyxl.load_workbook(output)["报销单模板一 (3)"]
+        self.assertEqual(sheet["I25"].value, 130)
+        self.assertEqual(sheet["K5"].value, "员工福利费")
+        self.assertEqual(sheet["K6"].value, "业务招待费")
+
+    def test_remove_queued_invoice_before_app_and_invalid_rows_report_user_errors(self):
+        self.step(entry=True)
+        self.add_invoice("queued-one.jpg", b"queued-one", "26442000000123456789", "萨莉亚", "*餐饮服务*餐饮费", "80.00")
+        self.add_invoice("queued-two.jpg", b"queued-two", "26442000000123456780", "滴滴出行", "*运输服务*客运服务费", "35.00")
+        removed = self.step(removes=[1])
+        self.assertIn("已撤回第 1 张（萨莉亚 ¥80.00）。", removed["reply"])
+        self.assertIn("现有 1 张，合计 ¥35.00：", removed["reply"])
+        self.assertIn("1）滴滴出行 ¥35.00", removed["reply"])
+        self.assertIn("还差基本信息", removed["reply"])
+
+        missing = self.step(removes=[5])
+        self.assertTrue(missing["needs_user"])
+        self.assertEqual(missing["reply"], "没有第 5 张")
+        conflict = self.step(removes=[1], files=[self.file("conflict.jpg", b"conflict")], replaces=["1"])
+        self.assertTrue(conflict["needs_user"])
+        self.assertIn("重复处理", conflict["reply"])
+
+        created = self.add_header()
+        self.assertEqual(created["phase"], "collect")
+        manifest = self.app_manifest()
+        self.assertEqual(len(manifest["form"]["rows"]), 1)
+        self.assertEqual(manifest["form"]["rows"][0]["summary"], "客运服务费")
+
 if __name__ == "__main__":
     unittest.main()

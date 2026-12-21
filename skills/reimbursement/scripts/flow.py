@@ -55,6 +55,8 @@ def _fresh_state(chat: str, seen: dict | None = None, template: dict | None = No
         "collect_done": False,
         "choices": {},
         "queued": [],
+        "local_ocr": {},
+        "reocr_active": [],
         "seen": seen or {},
     }
 
@@ -316,6 +318,132 @@ def _flush_queued(state: dict) -> list[str]:
     return notes
 
 
+def _replace_queued(state: dict, view: dict, entry: dict) -> str | None:
+    old = view.get("queued")
+    queued = state.get("queued") or []
+    if old is None or not any(item is old for item in queued):
+        return "要替换的票已不在当前草稿里。"
+    stored = _inbox_path(state, Path(entry["path"]))
+    replacement = {
+        "path": entry["path"],
+        "name": entry["name"],
+        "kind": "invoice",
+        "sha256": entry["sha256"],
+        "message_id": entry["message_id"],
+        "fields": entry["fields"],
+        "inbox": str(stored),
+    }
+    for position, item in enumerate(queued):
+        if item is old:
+            queued[position] = replacement
+            break
+    inbox = old.get("inbox")
+    if inbox:
+        try:
+            Path(inbox).unlink(missing_ok=True)
+        except OSError:
+            pass
+    return None
+
+
+def _apply_mutation(state: dict, entry: dict, views: list[dict], changed: dict) -> str:
+    if entry.get("error"):
+        return str(entry["error"])
+    action = entry.get("action", "add")
+    if action == "add":
+        return _add_prepared(state, entry)
+    fields = entry.get("fields") or {}
+    if action == "replace":
+        row = entry["replace_row"]
+        view = views[row - 1]
+        old_display = _display_invoice(view["fields"])
+        new_display = _display_invoice(fields)
+        if state.get("app"):
+            try:
+                rh.cmd_replace(SimpleNamespace(
+                    app=state["app"],
+                    row=row,
+                    file=entry["path"],
+                    fields=json.dumps(fields, ensure_ascii=False),
+                    message_id=entry.get("message_id"),
+                ))
+            except rh.WorkflowError as error:
+                if error.code == "duplicate-in-other-app":
+                    return "这张票据已收进另一笔报销单，未替换。"
+                return f"第 {row} 张没换成：{error.message}"
+        else:
+            if view.get("sha256") == entry["sha256"]:
+                return f"第 {row} 张没换成：这张就是当前的票，要重新识别请说重新识别。"
+            for index, other in enumerate(views, start=1):
+                if index != row and other.get("sha256") == entry["sha256"]:
+                    return f"第 {row} 张没换成：这张票已在第 {index} 张，不重复入账。"
+            failure = _replace_queued(state, view, entry)
+            if failure:
+                return failure
+        changed["value"] = True
+        return f"已用 {new_display} 替换第 {row} 张（原 {old_display}）。"
+    if action == "reocr":
+        row = entry["reocr_row"]
+        view = views[row - 1]
+        old_display = _display_invoice(view["fields"])
+        new_display = _display_invoice(fields)
+        if state.get("app"):
+            try:
+                rh.cmd_reocr(SimpleNamespace(
+                    app=state["app"],
+                    row=row,
+                    fields=json.dumps(fields, ensure_ascii=False),
+                ))
+            except rh.WorkflowError as error:
+                return f"第 {row} 张重新识别失败：{error.message}"
+        else:
+            old = view.get("queued")
+            updated = False
+            for item in state.get("queued") or []:
+                if item is old:
+                    item["fields"] = fields
+                    updated = True
+                    break
+            if not updated:
+                return f"第 {row} 张已不在当前草稿里。"
+        changed["value"] = True
+        return f"已重新识别第 {row} 张：{new_display}（原 {old_display}）。"
+    return ""
+
+
+def _apply_removals(state: dict, rows: list[int], views: list[dict], changed: dict) -> list[str]:
+    if not rows:
+        return []
+    ordered = sorted(rows)
+    acks = [f"已撤回第 {row} 张（{_display_invoice(views[row - 1]['fields'])}）。" for row in ordered]
+    if state.get("app"):
+        try:
+            rh.cmd_remove(SimpleNamespace(app=state["app"], row=ordered))
+        except rh.WorkflowError as error:
+            return [f"撤回失败：{error.message}"]
+        changed["value"] = True
+        return acks
+    targets = {
+        id(views[row - 1]["queued"])
+        for row in ordered
+        if views[row - 1].get("queued") is not None
+    }
+    kept = []
+    for item in state.get("queued") or []:
+        if id(item) in targets:
+            inbox = item.get("inbox")
+            if inbox:
+                try:
+                    Path(inbox).unlink(missing_ok=True)
+                except OSError:
+                    pass
+            continue
+        kept.append(item)
+    state["queued"] = kept
+    changed["value"] = True
+    return acks
+
+
 def _ensure_app(state: dict) -> tuple[list[str], bool]:
     """Create the application once header and category are known."""
     if state.get("app") or not _header_complete(state):
@@ -370,6 +498,97 @@ def _row_info(view: dict) -> dict:
         "item_name": str(fields.get("item_name") or ""),
         "amount": str(row.get("amount") or ""),
     }
+
+
+def _invoice_views(state: dict) -> list[dict]:
+    """Current invoice rows with their stored source file and fields."""
+    app = state.get("app")
+    if app:
+        app_dir = rh.ROOT / app
+        if (app_dir / "manifest.json").exists():
+            manifest = rh._load(app_dir)
+            invoice_materials = [
+                material for material in manifest.get("materials") or []
+                if material.get("kind") == "invoice"
+            ]
+            views = []
+            for index, row in enumerate(manifest["form"]["rows"], start=1):
+                material = invoice_materials[index - 1] if index - 1 < len(invoice_materials) else {}
+                relative = str(material.get("file") or "")
+                views.append({
+                    "index": index,
+                    "row": row,
+                    "fields": material.get("fields") or {},
+                    "path": str(app_dir / relative) if relative else "",
+                    "name": Path(relative).name if relative else "",
+                    "sha256": material.get("sha256") or "",
+                    "material_id": material.get("id"),
+                })
+            return views
+    views = []
+    applicant = state.get("header", {}).get("applicant") or "申请人"
+    for entry in state.get("queued") or []:
+        if entry.get("kind") != "invoice":
+            continue
+        fields = entry.get("fields") or {}
+        views.append({
+            "index": len(views) + 1,
+            "row": rh._row(fields, applicant),
+            "fields": fields,
+            "path": str(entry.get("inbox") or entry.get("path") or ""),
+            "name": entry.get("name") or "",
+            "sha256": entry.get("sha256") or "",
+            "queued": entry,
+        })
+    return views
+
+
+def _draft_list_lines(views: list[dict]) -> list[str]:
+    if not views:
+        return ["当前没有发票了。"]
+    total = _rows_total([view["row"] for view in views])
+    lines = [f"现有 {len(views)} 张，合计 ¥{total}："]
+    for view in views:
+        info = _row_info(view)
+        title = info["seller_name"] or info["summary"] or "发票"
+        subject = str(view["row"].get("subject") or "")
+        suffix = f"｜{subject}" if subject else ""
+        lines.append(f"{view['index']}）{title} ¥{info['amount']}{suffix}")
+    return lines
+
+
+def _parse_target_rows(items: list | None, count: int, label: str) -> list[int]:
+    rows: list[int] = []
+    for raw in items or []:
+        text = str(raw).strip()
+        if not text:
+            continue
+        try:
+            value = int(text)
+        except ValueError as error:
+            raise rh.WorkflowError("invalid-row", f"{label}行号无效：{raw!r}") from error
+        if value < 1 or value > count:
+            raise rh.WorkflowError("row-out-of-range", f"没有第 {value} 张")
+        if value in rows:
+            raise rh.WorkflowError("invalid-intent", f"第 {value} 张重复出现")
+        rows.append(value)
+    return rows
+
+
+def _parse_replace_targets(items: list | None, file_count: int, row_count: int) -> list[int | None]:
+    if not items:
+        return [None] * file_count
+    if len(items) != file_count:
+        raise rh.WorkflowError("invalid-replace", "replace 必须与 file 一一对齐：替换行号或空字符串")
+    targets: list[int | None] = []
+    for raw in items:
+        text = str(raw).strip()
+        if not text:
+            targets.append(None)
+            continue
+        parsed = _parse_target_rows([text], row_count, "替换")
+        targets.append(parsed[0])
+    return targets
 
 
 def _choice_rows(state: dict, pending: list[dict], allowed: list[str]) -> tuple[list[str], list[dict]]:
@@ -482,17 +701,27 @@ def _prepare_files(
     fields_args: list[str],
     message_id: str | None,
     state: dict,
+    replace_rows: list[int | None] | None = None,
+    reocr_rows: list[int] | None = None,
+    views: list[dict] | None = None,
 ) -> tuple[list[dict], list[dict]]:
     prepared: list[dict] = []
     needs: list[dict] = []
     local_ocr: dict = state.setdefault("local_ocr", {})
+    replace_targets = replace_rows or [None] * len(files)
+    reocr_targets = reocr_rows or []
+    views = views if views is not None else _invoice_views(state)
     for index, raw_path in enumerate(files):
         path = Path(raw_path).expanduser()
         name = path.name or f"file-{index + 1}"
+        replace_row = replace_targets[index] if index < len(replace_targets) else None
         if not path.is_file():
             prepared.append({"error": f"找不到文件：{name}", "name": name})
             continue
         kind = "invoice" if path.suffix.lower() in INVOICE_SUFFIXES else "attachment"
+        if replace_row is not None and kind != "invoice":
+            prepared.append({"error": f"第 {replace_row} 张只能替换为发票图片/PDF：{name}", "name": name})
+            continue
         file_message_id = f"{message_id}:{index}" if message_id and len(files) > 1 else message_id
         entry = {
             "path": str(path),
@@ -502,6 +731,9 @@ def _prepare_files(
             "message_id": file_message_id,
             "fields": {},
         }
+        if replace_row is not None:
+            entry["action"] = "replace"
+            entry["replace_row"] = replace_row
         if kind == "invoice":
             raw_fields = fields_args[index] if index < len(fields_args) else None
             if rh._recognition() == "local":
@@ -513,7 +745,10 @@ def _prepare_files(
                         prepared.append({"error": f"字段 JSON 无效：{error}", "name": name})
                         continue
                     if supplied is None:
-                        needs.append({"file": str(path), "name": name, "ocr_text": local_ocr[sha]})
+                        missing = {"file": str(path), "name": name, "ocr_text": local_ocr[sha]}
+                        if replace_row is not None:
+                            missing.update({"action": "replace", "row": replace_row})
+                        needs.append(missing)
                         continue
                     try:
                         rh._check_invoice_fields(supplied)
@@ -533,7 +768,10 @@ def _prepare_files(
                     else:
                         text = rh._ocr_text(path)
                         local_ocr[sha] = text
-                        needs.append({"file": str(path), "name": name, "ocr_text": text})
+                        missing = {"file": str(path), "name": name, "ocr_text": text}
+                        if replace_row is not None:
+                            missing.update({"action": "replace", "row": replace_row})
+                        needs.append(missing)
                         continue
                     rh._check_invoice_fields(fields)
                 except rh.WorkflowError as error:
@@ -555,9 +793,104 @@ def _prepare_files(
                         continue
                     entry["fields"] = supplied
                 else:
-                    needs.append({"file": str(path), "name": name})
+                    missing = {"file": str(path), "name": name}
+                    if replace_row is not None:
+                        missing.update({"action": "replace", "row": replace_row})
+                    needs.append(missing)
                     continue
         prepared.append(entry)
+
+    offset = len(files)
+    reocr_active: list = state.setdefault("reocr_active", [])
+    for position, row in enumerate(reocr_targets):
+        view = views[row - 1]
+        path = Path(view["path"])
+        name = view["name"] or path.name or f"row-{row}"
+        raw_fields = fields_args[offset + position] if offset + position < len(fields_args) else None
+        if not path.is_file():
+            prepared.append({"error": f"第 {row} 张的原文件找不到：{name}", "name": name})
+            continue
+        sha = view["sha256"] or rh._sha256(path)
+        entry = {
+            "path": str(path),
+            "name": name,
+            "kind": "invoice",
+            "sha256": sha,
+            "message_id": message_id,
+            "fields": {},
+            "action": "reocr",
+            "reocr_row": row,
+        }
+        if rh._recognition() == "local":
+            if sha not in reocr_active:
+                local_ocr.pop(sha, None)
+                reocr_active.append(sha)
+            if sha in local_ocr:
+                try:
+                    supplied = _parse_fields_arg(raw_fields)
+                except (ValueError, json.JSONDecodeError, OSError) as error:
+                    prepared.append({"error": f"字段 JSON 无效：{error}", "name": name})
+                    continue
+                if supplied is None:
+                    needs.append({
+                        "file": str(path),
+                        "name": name,
+                        "ocr_text": local_ocr[sha],
+                        "action": "reocr",
+                        "row": row,
+                    })
+                    continue
+                try:
+                    rh._check_invoice_fields(supplied)
+                except rh.WorkflowError as error:
+                    prepared.append({"error": f"第 {row} 张重新识别失败：{error.message}", "name": name})
+                    continue
+                entry["fields"] = supplied
+                local_ocr.pop(sha, None)
+                if sha in reocr_active:
+                    reocr_active.remove(sha)
+                prepared.append(entry)
+                continue
+            try:
+                embedded = rh._extract_embedded_fields(path)
+                if embedded and not rh._missing_mandatory(embedded):
+                    fields = embedded
+                else:
+                    text = rh._ocr_text(path)
+                    local_ocr[sha] = text
+                    needs.append({
+                        "file": str(path),
+                        "name": name,
+                        "ocr_text": text,
+                        "action": "reocr",
+                        "row": row,
+                    })
+                    continue
+                rh._check_invoice_fields(fields)
+            except rh.WorkflowError as error:
+                prepared.append({"error": f"第 {row} 张重新识别失败：{error.message}", "name": name})
+                continue
+            entry["fields"] = fields
+            local_ocr.pop(sha, None)
+            if sha in reocr_active:
+                reocr_active.remove(sha)
+            prepared.append(entry)
+        else:
+            try:
+                supplied = _parse_fields_arg(raw_fields)
+            except (ValueError, json.JSONDecodeError, OSError) as error:
+                prepared.append({"error": f"字段 JSON 无效：{error}", "name": name})
+                continue
+            if supplied is None:
+                needs.append({"file": str(path), "name": name, "action": "reocr", "row": row})
+                continue
+            try:
+                rh._check_invoice_fields(supplied)
+            except rh.WorkflowError as error:
+                prepared.append({"error": f"第 {row} 张重新识别失败：{error.message}", "name": name})
+                continue
+            entry["fields"] = supplied
+            prepared.append(entry)
     return prepared, needs
 
 def _cacheable(result: dict) -> bool:
@@ -573,6 +906,9 @@ INVALID_INPUT_CODES = frozenset({
     "invalid-category",
     "invalid-choice",
     "invalid-subject",
+    "invalid-intent",
+    "invalid-replace",
+    "invalid-row",
     "row-out-of-range",
 })
 
@@ -614,6 +950,9 @@ def _handle_step(
     fields_args: list[str],
     subject_items: list[str],
     choice_items: list[str],
+    remove_items: list,
+    replace_items: list,
+    reocr_items: list,
     done: bool,
 ) -> dict:
     acks: list[str] = []
@@ -659,7 +998,33 @@ def _handle_step(
                 "header": dict(state["header"]),
             }, message_id, cache=False)
 
-    prepared, needs = _prepare_files(files, fields_args, message_id, state)
+    views_before = _invoice_views(state)
+    try:
+        remove_rows = _parse_target_rows(remove_items, len(views_before), "撤回")
+        replace_rows = _parse_replace_targets(replace_items, len(files), len(views_before))
+        reocr_rows = _parse_target_rows(reocr_items, len(views_before), "重新识别")
+        targets: dict[int, str] = {}
+        for row in remove_rows:
+            if row in targets:
+                raise rh.WorkflowError("invalid-intent", f"第 {row} 张在一次操作里重复处理")
+            targets[row] = "撤回"
+        for row in replace_rows:
+            if row is None:
+                continue
+            if row in targets:
+                raise rh.WorkflowError("invalid-intent", f"第 {row} 张在一次操作里重复处理")
+            targets[row] = "替换"
+        for row in reocr_rows:
+            if row in targets:
+                raise rh.WorkflowError("invalid-intent", f"第 {row} 张在一次操作里重复处理")
+            targets[row] = "重新识别"
+        prepared, needs = _prepare_files(
+            files, fields_args, message_id, state, replace_rows, reocr_rows, views_before,
+        )
+    except rh.WorkflowError as error:
+        if error.code not in INVALID_INPUT_CODES:
+            raise
+        return _invalid_input_result(state, error, message_id, [*pending_lines, *header_lines])
     if needs:
         _remember_pending(state, [*pending_lines, *header_lines, *acks, *notes])
         phase = "header" if not _header_complete(state) else ("collect" if not state.get("collect_done") else "subject")
@@ -672,14 +1037,25 @@ def _handle_step(
             "needs_fields": needs,
         }, message_id, cache=False)
 
+    changed = {"value": False}
     for entry in prepared:
         if entry.get("error"):
             acks.append(entry["error"])
             continue
-        if _header_complete(state) and not state.get("app"):
+        if entry.get("action", "add") == "add" and _header_complete(state) and not state.get("app"):
             flush_notes, _ready = _ensure_app(state)
             notes.extend(flush_notes)
-        acks.append(_add_prepared(state, entry))
+        ack = _apply_mutation(state, entry, views_before, changed)
+        if ack:
+            acks.append(ack)
+
+    if remove_rows:
+        acks.extend(_apply_removals(state, remove_rows, views_before, changed))
+
+    if changed["value"]:
+        state["collect_done"] = False
+        state["choices"] = {}
+        acks.extend(_draft_list_lines(_invoice_views(state)))
 
     if _header_complete(state) and not state.get("app"):
         flush_notes, ready = _ensure_app(state)
@@ -759,7 +1135,14 @@ def _handle_step(
                 return _save(state, result, message_id, cache=True)
             result.update({"active": False, "phase": "done", "reply": "", "xlsx": filled["path"], "done": True})
             _cleanup_inbox(state)
-            state.update({"active": False, "collect_done": False, "choices": {}, "queued": [], "local_ocr": {}})
+            state.update({
+                "active": False,
+                "collect_done": False,
+                "choices": {},
+                "queued": [],
+                "local_ocr": {},
+                "reocr_active": [],
+            })
             return _save(state, result, message_id, cache=True)
 
     if done and done_ignored:
@@ -882,6 +1265,10 @@ def handle(
     fields: list[str] | None = None,
     subjects: list[str] | None = None,
     choices: list[str] | None = None,
+    removes: list | None = None,
+    replaces: list | None = None,
+    reocrs: list | None = None,
+    reopen: bool = False,
     message_id: str | None = None,
 ) -> dict:
     """Advance the current reimbursement flow for an IM conversation."""
@@ -898,7 +1285,14 @@ def handle(
             if state.get("app") and (rh.ROOT / state["app"] / "manifest.json").exists():
                 rh.cmd_discard(SimpleNamespace(app=state["app"]))
             _cleanup_inbox(state)
-            state.update({"active": False, "collect_done": False, "choices": {}, "queued": [], "local_ocr": {}})
+            state.update({
+                "active": False,
+                "collect_done": False,
+                "choices": {},
+                "queued": [],
+                "local_ocr": {},
+                "reocr_active": [],
+            })
             return _save(state, {
                 "ok": True,
                 "active": False,
@@ -908,6 +1302,10 @@ def handle(
                 "done": False,
             }, message_id, cache=True)
 
+        action_list = bool(
+            headers or files or fields or subjects or choices
+            or removes or replaces or reocrs or done or reopen
+        )
         if entry:
             seen = (existing or {}).get("seen") or {}
             previous = (existing or {}).get("template") if _state_template_path(existing) else None
@@ -917,7 +1315,63 @@ def handle(
                     rh.cmd_discard(SimpleNamespace(app=old_app))
                 _cleanup_inbox(existing)
             state = _fresh_state(chat_key, seen, template=previous)
-        elif existing is None or not existing.get("active"):
+        elif existing is not None and existing.get("active"):
+            state = existing
+        else:
+            if existing is not None and action_list:
+                app = existing.get("app")
+                app_dir = rh.ROOT / app if app else None
+                manifest = None
+                if app_dir is not None and (app_dir / "manifest.json").exists():
+                    try:
+                        manifest = rh._load(app_dir)
+                    except (json.JSONDecodeError, OSError):
+                        manifest = None
+                if manifest is not None and rh._lifecycle(manifest) == "completed":
+                    rh.cmd_reopen(SimpleNamespace(app=app))
+                    existing.update({
+                        "active": True,
+                        "collect_done": False,
+                        "choices": {},
+                        "queued": [],
+                        "local_ocr": {},
+                        "reocr_active": [],
+                    })
+                    state = existing
+                    if reopen and not (
+                        headers or files or fields or subjects or choices
+                        or removes or replaces or reocrs or done
+                    ):
+                        views = _invoice_views(state)
+                        reply = _join_lines([
+                            "已重新打开上一笔报销单。",
+                            *_draft_list_lines(views),
+                            "可撤回/替换/重新识别某张，或回复「好了」重新生成。",
+                        ])
+                        return _save(state, {
+                            "ok": True,
+                            "active": True,
+                            "phase": "collect",
+                            "app": app,
+                            "reply": reply,
+                            "done": False,
+                        }, message_id, cache=True)
+                    state.setdefault("pending_lines", []).append("已重新打开上一笔报销单，可继续修改。")
+                    if template:
+                        _apply_template_upload(state, template)
+                    return _handle_step(
+                        state,
+                        message_id=message_id,
+                        header_items=headers or [],
+                        files=files or [],
+                        fields_args=fields or [],
+                        subject_items=subjects or [],
+                        choice_items=choices or [],
+                        remove_items=removes or [],
+                        replace_items=replaces or [],
+                        reocr_items=reocrs or [],
+                        done=done,
+                    )
             if template:
                 state = existing or _fresh_state(chat_key)
                 state["active"] = False
@@ -934,8 +1388,6 @@ def handle(
                     "template_saved": True,
                 }
             return {"ok": True, "active": False, "phase": "idle", "app": None, "reply": "", "done": False}
-        else:
-            state = existing
 
         if template:
             _apply_template_upload(state, template)
@@ -948,5 +1400,8 @@ def handle(
             fields_args=fields or [],
             subject_items=subjects or [],
             choice_items=choices or [],
+            remove_items=removes or [],
+            replace_items=replaces or [],
+            reocr_items=reocrs or [],
             done=done,
         )

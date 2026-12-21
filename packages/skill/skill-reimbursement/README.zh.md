@@ -38,7 +38,7 @@ kind: "package-reference"
 
 ## 理解实现
 
-`src/tool.ts` 组装现有 `reimbursement.py flow` 命令，并用 `agent.session.id` 补 `--chat`、用最近一条用户消息补 `--message-id`（优先 `source.rpcId`，否则回退到 DSH 消息 id），以及用可选的 `--template` 传入对话上传的模板。它通过 `ctx.shell` 在会话工作目录下、携带会话沙箱策略执行命令，返回解析后的 JSON 对象。`skills/reimbursement/scripts/flow.py` 在同一聊天键下只保存当前一笔流程状态；对话上传的模板单独保存，并在建单时复制到该申请目录。
+`src/tool.ts` 组装现有 `reimbursement.py flow` 命令，并用 `agent.session.id` 补 `--chat`、用最近一条用户消息补 `--message-id`（优先 `source.rpcId`，否则回退到 DSH 消息 id），以及用可选的 `--template` 传入对话上传的模板。它通过 `ctx.shell` 在会话工作目录下、携带会话沙箱策略执行命令，返回解析后的 JSON 对象。`skills/reimbursement/scripts/flow.py` 在同一聊天键下只保存当前一笔流程状态；新的 `/报销` 入口会重开当前流程。草稿编辑（`remove`、`replace`、`reocr`）会同步更新单行明细、对应材料和已存文件并重算合计，同时清除“已发完”确认，需再次 `done` 才会重新生成报销单；已完成的报销单在编辑或 `reopen` 时回到草稿，重新生成会产出新版本文件。对话上传的模板单独保存，并在建单时复制到该申请目录。
 
 | 文件 | 职责 |
 |---|---|
@@ -53,7 +53,7 @@ kind: "package-reference"
 
 #### 模型可见内容
 
-模型只看到一个工具 `reimbursement_flow`，参数是可选模板 `template` 加槽位（`entry`、`cancel`、`done`、`header`、`file`、`fields`、`subject`、`choice`），没有聊天或消息标识参数。工具返回状态机 JSON，并携带 `app` 身份；`needs_category` 带 `allowed_categories`，`needs_choices` 带 `allowed_subjects`。
+模型只看到一个工具 `reimbursement_flow`，参数是可选模板 `template` 加槽位（`entry`、`cancel`、`done`、`reopen`、`header`、`file`、`fields`、`subject`、`choice`、`remove`、`replace`、`reocr`），没有聊天或消息标识参数。工具返回状态机 JSON，并携带 `app` 身份；`needs_category` 带 `allowed_categories`，`needs_choices` 带 `allowed_subjects`。草稿编辑结果会带更新后的编号清单和重算合计。
 
 #### Token 影响
 

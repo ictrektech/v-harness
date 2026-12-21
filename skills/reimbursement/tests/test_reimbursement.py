@@ -582,6 +582,82 @@ class WorkflowTests(unittest.TestCase):
             0,
         )
 
+    def test_remove_row_also_removes_material_and_file(self):
+        self.assertEqual(
+            reimbursement.main(["init", "--applicant", "张三", "--department", "研发部", "--category", "管理"]),
+            0,
+        )
+        app = self.app_id()
+        second_invoice = Path(self.folder) / "invoice2.pdf"
+        second_invoice.write_bytes(b"%PDF-1.4\nsecond\n")
+        second_fields = Path(self.folder) / "fields2.json"
+        data = json.loads(self.fields.read_text(encoding="utf-8"))
+        data["item_name"] = "*运输服务*客运服务费"
+        data["total_with_tax"] = "35.00"
+        second_fields.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        self.assertEqual(reimbursement.main(["add", str(self.invoice), "--app", app, "--fields-file", str(self.fields)]), 0)
+        self.assertEqual(reimbursement.main(["add", str(second_invoice), "--app", app, "--fields-file", str(second_fields)]), 0)
+        manifest = json.loads((self.root / app / "manifest.json").read_text(encoding="utf-8"))
+        first_file = self.root / app / manifest["materials"][0]["file"]
+        self.assertTrue(first_file.is_file())
+        self.assertEqual(reimbursement.main(["update", "--app", app, "--remove-row", "1"]), 0)
+        manifest = json.loads((self.root / app / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(manifest["form"]["rows"]), 1)
+        self.assertEqual(len(manifest["materials"]), 1)
+        self.assertEqual(manifest["form"]["rows"][0]["summary"], "客运服务费")
+        self.assertEqual(manifest["materials"][0]["sha256"], reimbursement._sha256(second_invoice))
+        self.assertFalse(first_file.exists())
+        self.assertTrue((self.root / app / manifest["materials"][0]["file"]).is_file())
+
+    def test_replace_and_reocr_commands_update_row_and_reopen_completed(self):
+        self.assertEqual(
+            reimbursement.main(["init", "--applicant", "张三", "--department", "研发部", "--category", "管理"]),
+            0,
+        )
+        app = self.app_id()
+        self.assertEqual(reimbursement.main(["add", str(self.invoice), "--app", app, "--fields-file", str(self.fields)]), 0)
+        self.assertEqual(reimbursement.main(["update", "--app", app, "--row", "1", "--field", "subject=办公费"]), 0)
+        self.assertEqual(reimbursement.main(["fill", "--app", app]), 0)
+        self.assertEqual(reimbursement.main(["reopen", "--app", app]), 0)
+        manifest = json.loads((self.root / app / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["lifecycle"], "draft")
+
+        replacement = Path(self.folder) / "replacement.pdf"
+        replacement.write_bytes(b"%PDF-1.4\nreplacement\n")
+        fields = json.loads(self.fields.read_text(encoding="utf-8"))
+        fields["total_with_tax"] = "120.00"
+        fields["item_name"] = "*餐饮服务*餐饮费"
+        fields_file = Path(self.folder) / "replacement-fields.json"
+        fields_file.write_text(json.dumps(fields, ensure_ascii=False), encoding="utf-8")
+        old_file = self.root / app / manifest["materials"][0]["file"]
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(
+                reimbursement.main([
+                    "replace", str(replacement), "--app", app, "--row", "1", "--fields-file", str(fields_file),
+                ]),
+                0,
+            )
+        manifest = json.loads((self.root / app / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["form"]["rows"][0]["amount"], "120.00")
+        self.assertEqual(manifest["form"]["rows"][0]["subject"], "")
+        self.assertFalse(old_file.exists())
+        self.assertTrue((self.root / app / manifest["materials"][0]["file"]).is_file())
+
+        self.assertEqual(reimbursement.main(["update", "--app", app, "--row", "1", "--field", "subject=差旅费"]), 0)
+        reocr_fields = json.loads(self.fields.read_text(encoding="utf-8"))
+        reocr_fields["total_with_tax"] = "130.00"
+        reocr_file = Path(self.folder) / "reocr-fields.json"
+        reocr_file.write_text(json.dumps(reocr_fields, ensure_ascii=False), encoding="utf-8")
+        self.assertEqual(
+            reimbursement.main(["reocr", "--app", app, "--row", "1", "--fields-file", str(reocr_file)]),
+            0,
+        )
+        manifest = json.loads((self.root / app / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["form"]["rows"][0]["amount"], "130.00")
+        self.assertEqual(manifest["form"]["rows"][0]["subject"], "差旅费")
+        self.assertEqual(manifest["materials"][0]["fields"]["total_with_tax"], "130.00")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

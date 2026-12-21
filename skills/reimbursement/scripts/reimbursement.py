@@ -522,23 +522,7 @@ def cmd_add(args) -> dict:
         raise WorkflowError("file-not-found", f"找不到文件：{source}")
     app_dir = _resolve_app(args.app)
     sha = _sha256(source)
-    # 同一份票可能已收进另一笔进行中的申请；跨单拦截，避免重复报销。
-    # 已完成、已取消或作废的申请保留原处供查看，但不再拦截新单。
-    for other in sorted(ROOT.glob("*/manifest.json")):
-        if other.parent == app_dir or other.parent.name.startswith("."):
-            continue
-        try:
-            other_manifest = json.loads(other.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, OSError):
-            continue
-        if _lifecycle(other_manifest) != "draft":
-            continue
-        for material in other_manifest.get("materials") or []:
-            if material.get("sha256") == sha:
-                raise WorkflowError(
-                    "duplicate-in-other-app",
-                    f"该文件已收进另一笔进行中的申请 {other.parent.name}（材料 {material.get('id')}）；先完成或取消那一笔，确需两笔都收再核对面额",
-                )
+    _check_duplicate_other_apps(app_dir, sha)
     with _Lock(app_dir):
         manifest = _load(app_dir)
         for material in manifest["materials"]:
@@ -584,6 +568,211 @@ def cmd_add(args) -> dict:
         return {"ok": True, "app": manifest["id"], "material": material_id, "rows": len(manifest["form"]["rows"])}
 
 
+def _invoice_materials(manifest: dict) -> list[dict]:
+    return [material for material in manifest.get("materials") or [] if material.get("kind") == "invoice"]
+
+
+def _mark_edited(manifest: dict) -> None:
+    """Return an edited application to draft state so it can be completed again."""
+    if _lifecycle(manifest) == "completed":
+        manifest["lifecycle"] = "draft"
+    manifest["status"] = "needs_review" if manifest["form"]["rows"] else "collecting"
+
+
+def _check_duplicate_other_apps(app_dir: Path, sha: str) -> None:
+    # 同一份票可能已收进另一笔进行中的申请；跨单拦截，避免重复报销。
+    # 已完成、已取消或作废的申请保留原处供查看，但不再拦截新单。
+    for other in sorted(ROOT.glob("*/manifest.json")):
+        if other.parent == app_dir or other.parent.name.startswith("."):
+            continue
+        try:
+            other_manifest = json.loads(other.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            continue
+        if _lifecycle(other_manifest) != "draft":
+            continue
+        for material in other_manifest.get("materials") or []:
+            if material.get("sha256") == sha:
+                raise WorkflowError(
+                    "duplicate-in-other-app",
+                    f"该文件已收进另一笔进行中的申请 {other.parent.name}（材料 {material.get('id')}）；先完成或取消那一笔，确需两笔都收再核对面额",
+                )
+
+
+def _parse_fields_payload(args) -> dict:
+    fields_file = getattr(args, "fields_file", None)
+    if fields_file:
+        fields = json.loads(Path(fields_file).read_text(encoding="utf-8"))
+    elif getattr(args, "fields", None):
+        fields = json.loads(args.fields)
+    else:
+        raise WorkflowError("fields-required", "需要 --fields '<json>' 或 --fields-file <文件> 传入发票字段")
+    if not isinstance(fields, dict):
+        raise WorkflowError("fields-invalid", "字段 JSON 必须是对象")
+    return fields
+
+
+def _row_number(raw: int, manifest: dict) -> int:
+    total = len(manifest["form"]["rows"])
+    if raw < 1 or raw > total:
+        raise WorkflowError("row-out-of-range", f"没有第 {raw} 张")
+    return raw
+
+
+def _remove_rows_locked(app_dir: Path, manifest: dict, rows: list[int]) -> list[dict]:
+    """Delete invoice rows together with their materials and stored files."""
+    form = manifest["form"]
+    invoice_materials = _invoice_materials(manifest)
+    unique = sorted({_row_number(raw, manifest) for raw in rows}, reverse=True)
+    removed: list[dict] = []
+    for raw in unique:
+        index = raw - 1
+        row = form["rows"].pop(index)
+        material = None
+        if index < len(invoice_materials):
+            material = invoice_materials.pop(index)
+        removed.append({"row": raw, "row_data": row, "material": material})
+    for item in removed:
+        material = item["material"]
+        if material is not None:
+            for position, candidate in enumerate(manifest["materials"]):
+                if candidate is material:
+                    del manifest["materials"][position]
+                    break
+    removed.reverse()
+    for item in removed:
+        material = item["material"]
+        if material is None or not material.get("file"):
+            continue
+        stored = app_dir / str(material["file"])
+        try:
+            stored.unlink(missing_ok=True)
+        except OSError:
+            pass
+    return removed
+
+
+def cmd_remove(args) -> dict:
+    app_dir = _resolve_app(args.app)
+    with _Lock(app_dir):
+        manifest = _load(app_dir)
+        rows = args.row or []
+        if not rows:
+            raise WorkflowError("row-required", "remove 需要至少一个 --row")
+        removed = _remove_rows_locked(app_dir, manifest, rows)
+        _mark_edited(manifest)
+        _save(app_dir, manifest)
+        return {"ok": True, "app": manifest["id"], "removed": [item["row"] for item in removed], "form": manifest["form"]}
+
+
+def cmd_replace(args) -> dict:
+    source = Path(args.file).expanduser()
+    if not source.is_file():
+        raise WorkflowError("file-not-found", f"找不到文件：{source}")
+    fields = _parse_fields_payload(args)
+    _check_invoice_fields(fields)
+    app_dir = _resolve_app(args.app)
+    sha = _sha256(source)
+    with _Lock(app_dir):
+        manifest = _load(app_dir)
+        row_number = _row_number(args.row, manifest)
+        index = row_number - 1
+        invoice_materials = _invoice_materials(manifest)
+        if index >= len(invoice_materials):
+            raise WorkflowError("material-missing", f"第 {row_number} 张没有对应的票据材料")
+        for position, other_material in enumerate(invoice_materials):
+            if other_material.get("sha256") != sha:
+                continue
+            if position == index:
+                raise WorkflowError("duplicate-invoice", f"这张就是当前第 {row_number} 张；要重新识别请用重新识别")
+            raise WorkflowError("duplicate-invoice", f"这张票已在本单第 {position + 1} 张，不重复入账")
+        _check_duplicate_other_apps(app_dir, sha)
+        material = invoice_materials[index]
+        stored = app_dir / "materials" / f"{sha[:16]}_{_sanitize(source.name)}"
+        shutil.copyfile(source, stored)
+        old_file = app_dir / str(material["file"]) if material.get("file") else None
+        old_fields = material.get("fields") or {}
+        old_row = manifest["form"]["rows"][index]
+        material.update({
+            "file": str(stored.relative_to(app_dir)),
+            "sha256": sha,
+            "message_id": getattr(args, "message_id", None),
+            "kind": "invoice",
+            "fields": fields,
+        })
+        applicant = manifest["form"].get("applicant") or manifest.get("applicant") or ""
+        new_row = _row(fields, applicant)
+        new_row["project"] = old_row.get("project") or ""
+        manifest["form"]["rows"][index] = new_row
+        _mark_edited(manifest)
+        _save(app_dir, manifest)
+        if old_file is not None and old_file.resolve() != stored.resolve():
+            try:
+                old_file.unlink(missing_ok=True)
+            except OSError:
+                pass
+        return {
+            "ok": True,
+            "app": manifest["id"],
+            "row": row_number,
+            "material": material["id"],
+            "rows": len(manifest["form"]["rows"]),
+            "old_fields": old_fields,
+            "form": manifest["form"],
+        }
+
+
+def cmd_reocr(args) -> dict:
+    fields = _parse_fields_payload(args)
+    _check_invoice_fields(fields)
+    app_dir = _resolve_app(args.app)
+    with _Lock(app_dir):
+        manifest = _load(app_dir)
+        row_number = _row_number(args.row, manifest)
+        index = row_number - 1
+        invoice_materials = _invoice_materials(manifest)
+        if index >= len(invoice_materials):
+            raise WorkflowError("material-missing", f"第 {row_number} 张没有对应的票据材料")
+        material = invoice_materials[index]
+        old_fields = material.get("fields") or {}
+        old_row = manifest["form"]["rows"][index]
+        allowed = fill_form.subjects(_template_path(app_dir, manifest))
+        subject = str(old_row.get("subject") or "")
+        if subject not in allowed:
+            subject = ""
+        applicant = manifest["form"].get("applicant") or manifest.get("applicant") or ""
+        new_row = _row(fields, applicant)
+        new_row["subject"] = subject
+        new_row["project"] = old_row.get("project") or ""
+        material["fields"] = fields
+        manifest["form"]["rows"][index] = new_row
+        _mark_edited(manifest)
+        _save(app_dir, manifest)
+        return {
+            "ok": True,
+            "app": manifest["id"],
+            "row": row_number,
+            "material": material["id"],
+            "rows": len(manifest["form"]["rows"]),
+            "old_fields": old_fields,
+            "subject": subject,
+            "form": manifest["form"],
+        }
+
+
+def cmd_reopen(args) -> dict:
+    app_dir = _resolve_app(args.app)
+    with _Lock(app_dir):
+        manifest = _load(app_dir)
+        lifecycle = _lifecycle(manifest)
+        if lifecycle == "completed":
+            manifest["lifecycle"] = "draft"
+            manifest["status"] = "needs_review"
+            _save(app_dir, manifest)
+            lifecycle = "draft"
+        return {"ok": True, "app": manifest["id"], "lifecycle": lifecycle, "rows": len(manifest["form"]["rows"])}
+
+
 def cmd_update(args) -> dict:
     app_dir = _resolve_app(args.app)
     with _Lock(app_dir):
@@ -611,11 +800,9 @@ def cmd_update(args) -> dict:
                 if key not in form["rows"][index]:
                     raise WorkflowError("unknown-field", f"不支持的明细字段：{key}")
                 form["rows"][index][key] = value
-        for raw in args.remove_row or []:
-            index = raw - 1
-            if index < 0 or index >= len(form["rows"]):
-                raise WorkflowError("row-out-of-range", f"没有第 {raw} 行")
-            del form["rows"][index]
+        if args.remove_row:
+            _remove_rows_locked(app_dir, manifest, args.remove_row)
+            _mark_edited(manifest)
         _save(app_dir, manifest)
         return {"ok": True, "app": manifest["id"], "form": form}
 
@@ -837,6 +1024,10 @@ def cmd_flow(args) -> dict:
         fields=args.fields or [],
         subjects=args.subject or [],
         choices=args.choice or [],
+        removes=args.remove or [],
+        replaces=args.replace or [],
+        reocrs=args.reocr or [],
+        reopen=bool(args.reopen),
         message_id=args.message_id,
     )
 
@@ -913,17 +1104,46 @@ def main(argv: list[str] | None = None) -> int:
     fill.add_argument("--template", help="用户在对话里上传的报销单模板 .xlsx 路径")
     fill.set_defaults(handler=cmd_fill)
 
+    remove = sub.add_parser("remove", help="撤回单张发票：同时删除明细行、材料和已存文件")
+    remove.add_argument("--app")
+    remove.add_argument("--row", type=int, action="append", required=True)
+    remove.set_defaults(handler=cmd_remove)
+
+    replace = sub.add_parser("replace", help="用新发票替换指定明细行，清空该行科目")
+    replace.add_argument("file")
+    replace.add_argument("--app")
+    replace.add_argument("--row", type=int, required=True)
+    replace.add_argument("--fields-file")
+    replace.add_argument("--fields", help="字段 JSON 内联")
+    replace.add_argument("--message-id")
+    replace.set_defaults(handler=cmd_replace)
+
+    reocr = sub.add_parser("reocr", help="用重新识别的字段更新指定明细行，保留合法科目")
+    reocr.add_argument("--app")
+    reocr.add_argument("--row", type=int, required=True)
+    reocr.add_argument("--fields-file")
+    reocr.add_argument("--fields", help="字段 JSON 内联")
+    reocr.set_defaults(handler=cmd_reocr)
+
+    reopen = sub.add_parser("reopen", help="重新打开已完成的申请，回到草稿状态以便修改")
+    reopen.add_argument("--app")
+    reopen.set_defaults(handler=cmd_reopen)
+
     flow = sub.add_parser("flow", help="IM /报销 槽位状态机：agent 传入结构化意图，返回固定回复")
     flow.add_argument("--chat", help="聊天标识；同一聊天只维护当前一笔报销流程")
     flow.add_argument("--template", help="用户在对话里上传的报销单模板 .xlsx 路径；未上传则用内置模板")
     flow.add_argument("--entry", action="store_true", help="用户发送 /报销：开始或重开当前报销流程")
     flow.add_argument("--cancel", action="store_true", help="用户取消本轮报销")
     flow.add_argument("--done", action="store_true", help="用户表示发票已发完")
+    flow.add_argument("--reopen", action="store_true", help="用户要修改已出单的上一笔报销单")
     flow.add_argument("--header", action="append", default=[], help="表头槽位 key=value，可重复")
     flow.add_argument("--file", action="append", default=[], help="入站文件本地路径，可重复")
-    flow.add_argument("--fields", action="append", default=[], help="与 --file 对齐的字段 JSON，可重复")
+    flow.add_argument("--fields", action="append", default=[], help="与 --file/--reocr 对齐的字段 JSON，可重复")
     flow.add_argument("--subject", action="append", default=[], help="科目槽位 行号=科目，可重复")
     flow.add_argument("--choice", action="append", default=[], help="科目候选 行号=标签:科目1|科目2，可重复")
+    flow.add_argument("--remove", action="append", default=[], help="要撤回的行号，可重复")
+    flow.add_argument("--replace", action="append", default=[], help="与 --file 对齐：替换的行号，空串表示新增")
+    flow.add_argument("--reocr", action="append", default=[], help="要重新识别的行号，可重复")
     flow.add_argument("--message-id", help="入站消息 id，用于重投幂等")
     flow.set_defaults(handler=cmd_flow)
 

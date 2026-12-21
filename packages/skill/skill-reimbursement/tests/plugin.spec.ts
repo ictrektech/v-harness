@@ -167,22 +167,29 @@ describe('buildFlowCommand', () => {
       entry: true,
       cancel: true,
       done: true,
+      reopen: true,
       header: ['applicant=张三', 'project='],
       file: ['/tmp/a b.jpg'],
       fields: [{ item_name: '*餐饮服务*餐饮费', total_with_tax: '80.00', is_red: false }],
       subject: ['1=员工福利费'],
       choice: ['1=餐饮费:业务招待费|员工福利费'],
+      remove: [2],
+      replace: ['2', ''],
+      reocr: [1],
     }, 'session-1', 'message-1')
     expect(command).toBe([
       "'py thon'", "'it'\\''s/cli.py'", "'flow'",
       "'--chat'", "'session-1'", "'--message-id'", "'message-1'",
       "'--template'", "'/tmp/用户模板.xlsx'",
-      "'--entry'", "'--cancel'", "'--done'",
+      "'--entry'", "'--cancel'", "'--done'", "'--reopen'",
       "'--header'", "'applicant=张三'", "'--header'", "'project='",
       "'--file'", "'/tmp/a b.jpg'",
       "'--fields'", `'${JSON.stringify({ item_name: '*餐饮服务*餐饮费', total_with_tax: '80.00', is_red: false })}'`,
       "'--subject'", "'1=员工福利费'",
       "'--choice'", "'1=餐饮费:业务招待费|员工福利费'",
+      "'--remove'", "'2'",
+      "'--replace'", "'2'", "'--replace'", "''",
+      "'--reocr'", "'1'",
     ].join(' '))
   })
 

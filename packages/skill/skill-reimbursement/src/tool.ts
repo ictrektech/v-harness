@@ -62,11 +62,15 @@ interface FlowArgs {
   readonly entry?: boolean
   readonly cancel?: boolean
   readonly done?: boolean
+  readonly reopen?: boolean
   readonly header?: readonly string[]
   readonly file?: readonly string[]
   readonly fields?: readonly Record<string, JsonValue>[]
   readonly subject?: readonly string[]
   readonly choice?: readonly string[]
+  readonly remove?: readonly number[]
+  readonly replace?: readonly string[]
+  readonly reocr?: readonly number[]
 }
 
 function quote(value: string): string {
@@ -92,11 +96,15 @@ export function buildFlowCommand(
   if (args.entry === true) parts.push('--entry')
   if (args.cancel === true) parts.push('--cancel')
   if (args.done === true) parts.push('--done')
+  if (args.reopen === true) parts.push('--reopen')
   for (const header of args.header ?? []) parts.push('--header', header)
   for (const file of args.file ?? []) parts.push('--file', file)
   for (const field of args.fields ?? []) parts.push('--fields', JSON.stringify(field))
   for (const subject of args.subject ?? []) parts.push('--subject', subject)
   for (const choice of args.choice ?? []) parts.push('--choice', choice)
+  for (const row of args.remove ?? []) parts.push('--remove', String(row))
+  for (const target of args.replace ?? []) parts.push('--replace', target)
+  for (const row of args.reocr ?? []) parts.push('--reocr', String(row))
   return [runtime.python, runtime.cli, ...parts].map(quote).join(' ')
 }
 
@@ -133,12 +141,13 @@ function parseJsonObject(text: string): Record<string, JsonValue> | undefined {
 export function registerReimbursementFlowTool(ctx: Context, runtime: ReimbursementRuntime): void {
   ctx.tools.register(defineTool({
     name: 'reimbursement_flow',
-    description: 'Advance the current /报销 IM reimbursement flow for the conversation. Chat and message ids are bound automatically. Only one flow is active per conversation; entry starts or restarts it. If the user message is ambiguous, ask the user instead of guessing. When the user uploads their own reimbursement form template (.xlsx), pass its local path as template; the conversation remembers it and uses it instead of the built-in default. Return the JSON result: relay reply verbatim; needs_category returns allowed_categories; needs_choices returns allowed_subjects; needs_fields asks for fields (local mode entries carry ocr_text for the model to parse, cloud mode requires reading the image); needs_user returns an invalid-input reply to relay verbatim and wait for the user instead of retrying; when xlsx is returned, deliver that file once with present and no extra text.',
+    description: 'Advance the current /报销 IM reimbursement flow for the conversation. Chat and message ids are bound automatically. Only one flow is active per conversation; entry starts or restarts it. If the user message is ambiguous, ask the user instead of guessing. When the user uploads their own reimbursement form template (.xlsx), pass its local path as template; the conversation remembers it and uses it instead of the built-in default. Draft edits: remove withdraws invoice rows, replace swaps invoice rows with new files in file order, reocr re-recognizes stored original files, and reopen re-enters an already generated order; each edit recalculates the total. Return the JSON result: relay reply verbatim; needs_category returns allowed_categories; needs_choices returns allowed_subjects; needs_fields asks for fields (local mode entries carry ocr_text for the model to parse, cloud mode requires reading the image; entries may carry action replace/reocr and row); needs_user returns an invalid-input reply to relay verbatim and wait for the user instead of retrying; when xlsx is returned, deliver that file once with present and no extra text.',
     parameters: {
       template: { type: 'string', description: 'Local path of a reimbursement form .xlsx template the user uploaded in this conversation. Omit when no template was uploaded; the built-in template is used.' },
       entry: { type: 'boolean', description: 'User sent /报销: start or restart the current reimbursement flow.' },
       cancel: { type: 'boolean', description: 'User cancelled the current reimbursement flow.' },
-      done: { type: 'boolean', description: 'User says invoices are complete (好了/发完了/就这样).' },
+      done: { type: 'boolean', description: 'User says invoices are complete (好了/发完了/就这样), or confirms regenerating a reopened draft.' },
+      reopen: { type: 'boolean', description: 'User wants to modify the last generated order in this chat; opens it as an editable draft without resubmitting materials.' },
       header: {
         type: 'array',
         items: { type: 'string' },
@@ -147,12 +156,12 @@ export function registerReimbursementFlowTool(ctx: Context, runtime: Reimburseme
       file: {
         type: 'array',
         items: { type: 'string' },
-        description: 'Inbound invoice or material file paths in message order.',
+        description: 'Inbound invoice or material file paths in message order, including new files used for replacements.',
       },
       fields: {
         type: 'array',
         items: { type: 'object', additionalProperties: true },
-        description: 'Invoice field objects aligned with file order; pass them only after needs_fields is returned (parse the ocr_text in each entry for local mode, or read the image in cloud mode). In local mode fields supplied before needs_fields are ignored and local OCR is forced.',
+        description: 'Invoice field objects aligned with file order, followed by fields for reocr rows in order; pass them only after needs_fields is returned (parse the ocr_text in each entry for local mode, or read the image in cloud mode). In local mode fields supplied before needs_fields are ignored and local OCR is forced.',
       },
       subject: {
         type: 'array',
@@ -163,6 +172,21 @@ export function registerReimbursementFlowTool(ctx: Context, runtime: Reimburseme
         type: 'array',
         items: { type: 'string' },
         description: 'Candidate subjects as row=label:subject1|subject2 strings, e.g. "1=餐饮费:业务招待费|员工福利费".',
+      },
+      remove: {
+        type: 'array',
+        items: { type: 'number' },
+        description: 'Invoice row numbers to withdraw from the draft, e.g. [2]. Reply lists the remaining rows and recalculated total.',
+      },
+      replace: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Aligned with file: row number to replace with that file, or empty string for a new invoice. Example: file:["/tmp/new.jpg"], replace:["2"]. For mixed new and replacement files keep both arrays the same length.',
+      },
+      reocr: {
+        type: 'array',
+        items: { type: 'number' },
+        description: 'Invoice row numbers to re-recognize from their stored original files, e.g. [2]. Local mode returns needs_fields with ocr_text; pass the parsed fields back aligned after any file fields.',
       },
     },
     output: {

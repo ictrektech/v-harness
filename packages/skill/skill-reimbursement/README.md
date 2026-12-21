@@ -38,7 +38,7 @@ Configuration (all optional):
 
 ## Understand the implementation
 
-`src/tool.ts` builds the existing `reimbursement.py flow` command, adding `--chat` from `agent.session.id`, `--message-id` from the latest user message (`source.rpcId`, falling back to the DSH message id), and optional `--template` for a conversation-uploaded template. It runs the command through `ctx.shell` in the session working directory with the session's sandbox policy and returns the parsed JSON object. `skills/reimbursement/scripts/flow.py` stores the current flow state under the chat key; starting a new `/报销` entry restarts it. The conversation's uploaded template is stored separately and copied into the application when its manifest is created.
+`src/tool.ts` builds the existing `reimbursement.py flow` command, adding `--chat` from `agent.session.id`, `--message-id` from the latest user message (`source.rpcId`, falling back to the DSH message id), and optional `--template` for a conversation-uploaded template. It runs the command through `ctx.shell` in the session working directory with the session's sandbox policy and returns the parsed JSON object. `skills/reimbursement/scripts/flow.py` stores the current flow state under the chat key; starting a new `/报销` entry restarts it. Draft edits (`remove`, `replace`, `reocr`) update one invoice row together with its material and stored file, recalculate the total, and reset confirmation so `done` regenerates the order; a completed order reopens as a draft on edit or `reopen`, and regenerating creates a new versioned file. The conversation's uploaded template is stored separately and copied into the application when its manifest is created.
 
 | File | Responsibility |
 |---|---|
@@ -52,7 +52,7 @@ Configuration (all optional):
 
 #### What the model sees
 
-The model sees one tool, `reimbursement_flow`, with optional `template` plus slot arguments (`entry`, `cancel`, `done`, `header`, `file`, `fields`, `subject`, `choice`) and no chat or message identifier argument. Its result is the state-machine JSON, carrying the `app` identity; `needs_category` carries `allowed_categories` and `needs_choices` carries `allowed_subjects`.
+The model sees one tool, `reimbursement_flow`, with optional `template` plus slot arguments (`entry`, `cancel`, `done`, `reopen`, `header`, `file`, `fields`, `subject`, `choice`, `remove`, `replace`, `reocr`) and no chat or message identifier argument. Its result is the state-machine JSON, carrying the `app` identity; `needs_category` carries `allowed_categories` and `needs_choices` carries `allowed_subjects`. Draft edit results carry an updated numbered list with the recalculated total.
 
 #### Token effect
 

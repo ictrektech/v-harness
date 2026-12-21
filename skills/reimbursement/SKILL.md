@@ -163,6 +163,12 @@ IM 渠道里的 `/报销` 走槽位状态机，通过 `reimbursement_flow` 工�
   - `cloud` 模式：`needs_fields` 不带 `ocr_text`，用 `read_image` 或 `text` 读票。
   按 `add` 的字段 JSON 规范把每张票的字段对象按顺序放到 `fields`（与 `file` 对齐）再调用一次。用户随时补发的发票、表头没填完时先发的发票，都直接传 `file`，状态机会先收下并提醒缺的表头。`reply` 原样发送，工具返回 `needs_fields`/`needs_category`/`needs_choices` 时中间结果不要发给用户。
 - 用户说“好了 / 发完了 / 就这样”：传 `done: true`。如果发票一张都没有，状态机会提示先发发票。
+- 草稿里已有发票时，按用户意图编辑单张票据，**不要新建报销单、不要让用户重发全部材料**：
+  - 撤回：`remove: [2]`（可多个）。行号以最近一次回执里的清单为准；用户说“把酒店那张去掉”时按商家/金额对应到行号，对应不唯一就先问。
+  - 替换：新票路径放 `file: ["<路径>"]`，同时传 `replace: ["2"]`（与 `file` 等长对齐，空字符串表示新增；纯替换就只传 `["2"]`）。新票按普通发票走识别，本地模式先拿 `needs_fields` 再带 `fields` 重调，替换成功后该行科目清空，需要时按科目候选提示重新选择。
+  - 重新识别：传 `reocr: [2]`。工具复用已存的原始文件重新识别；本地模式返回带 `ocr_text` 的 `needs_fields`（条目含 `action: "reocr"` 和 `row`），解析后把字段放进 `fields`（与 `reocr` 顺序对齐，排在 `file` 字段之后）再调用。重新识别保留仍合法的科目，不合法时清空并等用户重选。
+  - 编辑成功后 `reply` 已包含最新编号清单和重算后的合计，原样发送；不传 `done` 时流程回到待确认状态，用户再回「好了」时重新计算科目/生成报销单。撤回后编号会重排，之后一律使用新编号。
+  - 已生成报销单后用户还想改：直接传上述编辑参数，或只传 `reopen: true` 重新打开上一单；出单前修改会生成新的 xlsx 版本文件，按 `xlsx` 返回规则只交付新文件。用户只想修改已出单的表头/科目/模板时也先 `reopen: true` 再传对应槽位。
 - 工具返回的 `result` 是状态机 JSON，按其字段处理：`reply` **原样发送给用户**，不要改写或补充。`app` 是建单后的申请编号。`active: false` 表示当前这笔已结束（完成或取消）。
 - 返回 `needs_category`：根据 `header` 和 `allowed_categories` 判断类别后，传 `header: ["category=<类别>"]` 继续拿 `reply`。中间结果不要发给用户。
 - 返回 `needs_choices` 和 `allowed_subjects`：`needs_choices` 列表是还缺科目候选的发票（含 `summary`、`seller_name`、`item_name`、`amount`）。按《常见报销事项指引》从中为每张票选 2–3 个 **`allowed_subjects` 里的原词**候选，用 `choice: ["<行号>=<标签>:<科目1>|<科目2>"]` 调用工具，拿到要发送的科目选择提示。标签用简短费用名（如 `餐饮费`、`交通费`）。拿不准候选时直接问用户。
@@ -186,6 +192,15 @@ reimbursement_flow({done: true})
 # 若返回 needs_choices / allowed_subjects：
 reimbursement_flow({choice: ["1=餐饮费:业务招待费|员工福利费"]})
 reimbursement_flow({subject: ["1=员工福利费"]})
+# 草稿编辑（编号取最近回执清单）：
+reimbursement_flow({remove: [2]})
+reimbursement_flow({file: ["/tmp/new.jpg"], replace: ["2"]})
+# 本地模式替换会先返回 needs_fields，再带 fields 重调：
+reimbursement_flow({file: ["/tmp/new.jpg"], replace: ["2"], fields: [{...}]})
+reimbursement_flow({reocr: [1]})
+reimbursement_flow({reocr: [1], fields: [{...}]})
+# 已出单后继续改上一单：
+reimbursement_flow({reopen: true})
 # 用户上传自己的报销单模板时，把路径传给 template（不要放 file）：
 reimbursement_flow({template: "/path/to/用户报销模板.xlsx"})
 ```
