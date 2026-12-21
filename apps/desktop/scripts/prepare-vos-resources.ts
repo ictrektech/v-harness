@@ -101,6 +101,11 @@ function stageAgentPlugins(out: string): void {
   run(process.execPath, [nodeBinEntry('tsdown', 'dist', 'run.mjs'),
     '--config-loader', 'native', '--config', join(REPOSITORY_ROOT, 'scripts/agent-plugins.tsdown.config.ts'),
   ])
+  for (const directory of AGENT_PLUGIN_PACKAGES) {
+    if (!existsSync(join(REPOSITORY_ROOT, directory, 'lib', 'index.js'))) {
+      throw new Error(`vos resources: ${directory}/lib/index.js was not built`)
+    }
+  }
   run(process.execPath, ['--import', 'tsx/esm', join(REPOSITORY_ROOT, 'scripts/stage-agent-plugins.ts'), '--out', payload])
 
   const registryDir = mkdtempSync(join(tmpdir(), 'vos-registry-plugins-'))

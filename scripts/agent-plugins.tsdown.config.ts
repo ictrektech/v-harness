@@ -15,9 +15,9 @@ import { defineConfig } from 'tsdown'
  * the Dockerfile's tsc and staging steps read — so adding a tool plugin is a
  * one-line change there plus the carrier's dependency and patch row.
  *
- * tsdown resolves the workspace patterns against this config file's own
- * directory, not the process cwd, so the package paths are anchored here
- * absolutely.
+ * tsdown matches the workspace patterns as globs; absolute paths break the
+ * glob (a Windows drive colon or backslash escapes), so the config pins the
+ * repository root as `cwd` and keeps the package paths repository-relative.
  */
 const repositoryRoot = join(import.meta.dirname, '..')
 const AGENT_PLUGIN_PACKAGES = readFileSync(join(repositoryRoot, 'gateway/agent-plugins/plugins.txt'), 'utf8')
@@ -26,10 +26,11 @@ const AGENT_PLUGIN_PACKAGES = readFileSync(join(repositoryRoot, 'gateway/agent-p
   .filter(Boolean)
 
 export default defineConfig({
+  cwd: repositoryRoot,
   // tsdown's workspace option takes package-directory glob patterns, not
   // manifest paths (the root config runs its manifest discovery through
   // workspacePackageGlobs for the same reason).
-  workspace: AGENT_PLUGIN_PACKAGES.map((directory) => join(repositoryRoot, directory)),
+  workspace: AGENT_PLUGIN_PACKAGES,
   entry: ['lib/types/{index,startup}.js'],
   outDir: 'lib',
   format: ['esm'],
