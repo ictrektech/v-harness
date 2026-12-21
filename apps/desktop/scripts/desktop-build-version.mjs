@@ -34,9 +34,9 @@ export const DESKTOP_ARTIFACT_VERSION_ENV = 'DSH_DESKTOP_ARTIFACT_VERSION'
 /** Prerelease field that opens a test build's suffix on a stable product version. */
 const STABLE_TEST_FIELD = 'test'
 
-/** VOS revision suffix appended after a product prerelease: `.vos.NN`. */
-const VOS_VERSION_PATTERN = /^v?([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)\.vos\.([0-9]{2,})$/u
-const VOS_REVISION_PATTERN = /^(?:0[1-9]|[1-9][0-9]+)$/u
+/** VOS revision suffix appended after a product prerelease: `.vos.NN`, or its normalized `.vos.N` form. */
+const VOS_VERSION_PATTERN = /^v?([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)\.vos\.([0-9]+)$/u
+const VOS_REVISION_PATTERN = /^(?:0[1-9]|[1-9][0-9]*)$/u
 
 /**
  * Split a `-vos.NN` product revision into its semver base and display revision.
@@ -92,7 +92,7 @@ export function validateDesktopBuildVersion(buildVersion, productVersion) {
     return vos.normalized
   }
   if (buildVersion.includes('.vos.')) {
-    throw new Error(`desktop build version: ${buildVersion} is not a version with a two-digit .vos.NN revision`)
+    throw new Error(`desktop build version: ${buildVersion} is not a version with a .vos.NN revision`)
   }
   const build = parseVersion(buildVersion, 'build version')
   if (build.version === product.version) return build.version

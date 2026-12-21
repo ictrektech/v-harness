@@ -77,6 +77,7 @@ describe('desktop build version', () => {
     }, product)).toBe(version)
     expect(resolveDesktopArtifactVersion({}, product)).toBe(product)
     expect(() => validateDesktopBuildVersion('0.3.0-rc.1.vos.03', '0.3.0-rc.2')).toThrow(/must extend product version/u)
-    expect(() => validateDesktopBuildVersion('0.3.0-rc.1.vos.3', product)).toThrow(/is not a version/u)
+    expect(validateDesktopBuildVersion('0.3.0-rc.1.vos.3', product)).toBe('0.3.0-rc.1.vos.3')
+    expect(resolveDesktopArtifactVersion({ [DESKTOP_BUILD_VERSION_ENV]: '0.3.0-rc.1.vos.3' }, product)).toBe('0.3.0-rc.1.vos.3')
   })
 })
