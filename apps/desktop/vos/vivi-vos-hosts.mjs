@@ -500,6 +500,12 @@ export async function configureVosAsr() {
     credentials: platformCredentials,
     transport: gatewayTransport,
     gateway: vosGateway,
+  }).then((started) => {
+    // The Host reads this before its capability plugin loads; setting it on the
+    // main process environment keeps older shells (which build the Host env
+    // from `process.env`) working without their own change.
+    process.env.VH_GATEWAY_PORT = String(started.port);
+    return started;
   }).catch((error) => {
     console.warn('desktop capability gateway unavailable:', error instanceof Error ? error.message : error);
     return undefined;
