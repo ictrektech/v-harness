@@ -8,6 +8,7 @@ import { isDesktopUpdateChannel } from './settings-file.ts'
 import type { ProductEventMap, ProductEvent } from '@deepseek-ai/dsh-client-product-analytics/types'
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
 import { access, readFile, writeFile } from 'node:fs/promises'
+import { appendFileSync, existsSync, mkdirSync, renameSync, statSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
@@ -101,6 +102,39 @@ const rendererConsole = new RendererConsoleTail()
 // Platform-conventional logs directory (macOS ~/Library/Logs/<name>, otherwise under userData);
 // set before ready so the first fatal report already resolves under it.
 app.setAppLogsPath()
+
+const MAIN_LOG_MAX_BYTES = 2 * 1024 * 1024
+const MAIN_LOG_RETAINED = 2
+const MAIN_LOG_SECRET = /(authorization|bearer|password|token|cookie)[^\s]*\s*[:=]\s*[^\s"',}]+/gi
+const mainLogClean = (value: string): string => value.replace(MAIN_LOG_SECRET, '$1=[redacted]')
+/**
+ * Append one line to `<userData>/logs/main.log`; never throws into the runtime.
+ * @param level - INFO | WARN | ERROR.
+ * @param message - human-readable message; secrets are redacted.
+ * @param error - optional error whose stack is appended.
+ */
+function appendMainLog(level: 'INFO' | 'WARN' | 'ERROR', message: string, error?: unknown): void {
+  try {
+    const directory = join(app.getPath('userData'), 'logs')
+    mkdirSync(directory, { recursive: true, mode: 0o700 })
+    const path = join(directory, 'main.log')
+    try {
+      if (existsSync(path) && statSync(path).size > MAIN_LOG_MAX_BYTES) {
+        for (let index = MAIN_LOG_RETAINED; index >= 1; index -= 1) {
+          const from = index === 1 ? path : `${path}.${String(index - 1)}`
+          const to = `${path}.${String(index)}`
+          if (existsSync(from)) renameSync(from, to)
+        }
+      }
+    } catch (_rotationError: unknown) { /* rotation is best effort; the append below still runs */ }
+    const detail = error === undefined ? '' : ` ${mainLogClean(error instanceof Error ? (error.stack ?? `${error.name}: ${error.message}`) : String(error))}`
+    appendFileSync(path, `${new Date().toISOString()} ${level} [main] ${mainLogClean(message)}${detail}\n`, { mode: 0o600 })
+  } catch (_logError: unknown) { /* a logging failure must never affect the runtime */ }
+}
+if (typeof process.on === 'function') {
+  process.on('uncaughtException', (error) => { appendMainLog('ERROR', 'uncaughtException', error) })
+  process.on('unhandledRejection', (reason) => { appendMainLog('ERROR', 'unhandledRejection', reason) })
+}
 
 function currentDesktopLocale(): ReturnType<typeof resolveDesktopLocale> {
   return brandDesktopLocale(resolveDesktopLocale(windowsLanguage ?? app.getLocale()), desktopProductName)
@@ -449,13 +483,22 @@ async function main(): Promise<void> {
   const development = !app.isPackaged
   let vosRuntime: VosDesktopRuntime | undefined
   let vosEnvironment: Awaited<ReturnType<VosDesktopRuntime['configureVosAsr']>> | undefined
+  let vosStartupError: string | undefined
+  const vosLog = (level: 'INFO' | 'WARN' | 'ERROR', message: string, error?: unknown): void => {
+    appendMainLog(level, message, error)
+  }
   if (vosFlavor) {
+    vosLog('INFO', `VOS runtime loading resourcesPath=${process.resourcesPath}`)
     try {
       vosRuntime = await loadVosDesktopRuntime({
         packaged: app.isPackaged, resourcesPath: process.resourcesPath, appPath: app.getAppPath(),
       })
+      vosLog('INFO', 'VOS runtime module loaded')
       vosEnvironment = await vosRuntime.configureVosAsr()
+      vosLog('INFO', `VOS runtime ready origin=${vosEnvironment.origin} capabilityPort=${vosEnvironment.capabilityPort ?? 'none'}`)
     } catch (error) {
+      vosStartupError = error instanceof Error ? error.stack ?? `${error.name}: ${error.message}` : String(error)
+      vosLog('ERROR', 'loadVosDesktopRuntime/configureVosAsr failed', error)
       console.warn('desktop VOS runtime unavailable:', error)
     }
   }
@@ -1157,14 +1200,22 @@ async function main(): Promise<void> {
   })
   if (vosFlavor) ipcMain.handle(DESKTOP_IPC.desktopVos, async (event, action: unknown) => {
     assertProductSender(event)
-    if (vosRuntime === undefined) throw new Error('Desktop VOS runtime is unavailable.')
-    if (action === 'open-mail') return vosRuntime.showMail(locale.id)
-    if (action === 'open-hosts') { vosRuntime.showVosHosts(); return }
-    if (action === 'open-miniskydive') {
-      await vosRuntime.showMiniSkydive(join(app.getPath('userData'), 'MiniSkydive'), locale.id)
-      return
+    if (vosRuntime === undefined) {
+      vosLog('ERROR', `desktopVos action=${String(action)} unavailable: ${vosStartupError ?? 'runtime not loaded'}`)
+      return { ok: false, error: `VOS runtime is unavailable: ${vosStartupError ?? 'runtime not loaded'}` }
     }
-    throw new Error('Unknown desktop VOS operation.')
+    try {
+      if (action === 'open-mail') { await vosRuntime.showMail(locale.id); return { ok: true } }
+      if (action === 'open-hosts') { vosRuntime.showVosHosts(); return { ok: true } }
+      if (action === 'open-miniskydive') {
+        await vosRuntime.showMiniSkydive(join(app.getPath('userData'), 'MiniSkydive'), locale.id)
+        return { ok: true }
+      }
+      throw new Error('Unknown desktop VOS operation.')
+    } catch (error) {
+      vosLog('ERROR', `desktopVos action=${String(action)} failed`, error)
+      return { ok: false, error: error instanceof Error ? `${error.name}: ${error.message}` : String(error) }
+    }
   })
   let configurationPrompt: Promise<void> | undefined
   const showConfigurationError = (): Promise<void> => {

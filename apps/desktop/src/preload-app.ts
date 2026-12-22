@@ -18,6 +18,17 @@ const flavorArgument = process.argv.find(argument => argument.startsWith('--dsh-
 const productNameArgument = process.argv.find(argument => argument.startsWith('--dsh-desktop-product-name='))?.slice('--dsh-desktop-product-name='.length)
 const vosHostsFlavor = flavorArgument === 'vos'
 
+/**
+ * Invoke one desktop VOS operation and turn the main process result into the
+ * bridge promise: `{ ok: false, error }` rejects with that message so the
+ * settings section can show the concrete cause instead of a generic failure.
+ * Older main processes that return `undefined` resolve as before.
+ */
+async function vosInvoke(action: 'open-hosts' | 'open-mail' | 'open-miniskydive'): Promise<void> {
+  const result = await ipcRenderer.invoke(DESKTOP_IPC.desktopVos, action) as { ok?: boolean; error?: string } | undefined
+  if (result !== undefined && result.ok === false) throw new Error(result.error ?? 'VOS operation failed')
+}
+
 function createProductApi(): DshDesktopProductApi {
   return {
     protocolVersion: 1,
@@ -42,9 +53,9 @@ function createProductApi(): DshDesktopProductApi {
     deviceInfo: () => ipcRenderer.invoke(DESKTOP_IPC.deviceInfo) as Promise<string>,
     ...(vosHostsFlavor ? {
       desktopVos: {
-        openHosts: () => ipcRenderer.invoke(DESKTOP_IPC.desktopVos, 'open-hosts') as Promise<void>,
-        openMail: () => ipcRenderer.invoke(DESKTOP_IPC.desktopVos, 'open-mail') as Promise<void>,
-        openMiniSkydive: () => ipcRenderer.invoke(DESKTOP_IPC.desktopVos, 'open-miniskydive') as Promise<void>,
+        openHosts: () => vosInvoke('open-hosts'),
+        openMail: () => vosInvoke('open-mail'),
+        openMiniSkydive: () => vosInvoke('open-miniskydive'),
       },
     } : {}),
     keyboard: {

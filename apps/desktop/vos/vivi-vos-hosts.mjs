@@ -11,9 +11,21 @@ import { vosAppId, vosAppStatus, vosInstallOptions, vosLifecycleRequest, vosStor
 import { certFingerprint, vosOrigin, vosRequest } from './vivi-vos-client.mjs';
 import { createVosGateway } from './vivi-vos-gateway.mjs';
 import { createVosHttpTransport } from './vivi-vos-http.mjs';
-import { startVosCapabilityGateway, capabilitySocket } from './vivi-vos-capabilities.mjs';
+import { startVosCapabilityGateway } from './vivi-vos-capabilities.mjs';
+import { capabilitySocket } from './skills/.capability-socket.mjs';
+import { appendVosLog } from './vivi-vos-log.mjs';
+
+function warnVos(message, error) {
+  appendVosLog('vos.log', 'WARN', 'vos', message, error);
+}
 import fsSync from 'node:fs';
 import os from 'node:os';
+
+// The VOS logger resolves its directory from the desktop userData logs folder
+// shared with the main process (`<userData>/logs/vos.log`).
+if (process.env.VH_VOS_LOG_DIR === undefined) {
+  try { process.env.VH_VOS_LOG_DIR = app.getPath('userData'); } catch (_error) { /* app not ready; fall back to the default directory */ }
+}
 
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
 const projectDir = () => moduleDir;
@@ -65,10 +77,23 @@ app.once('before-quit', () => ssh.close());
  */
 function stageCapabilityTransport() {
   const source = path.join(moduleDir, 'capability-transport');
-  if (!fsSync.existsSync(path.join(source, 'package.json'))) return;
+  if (!fsSync.existsSync(path.join(source, 'package.json'))) {
+    appendVosLog('vos.log', 'INFO', 'vos', `stageCapabilityTransport skipped: no package.json in ${source}`);
+    return;
+  }
+  if (!fsSync.existsSync(path.join(source, 'lib', 'index.js'))) {
+    appendVosLog('vos.log', 'WARN', 'vos', `stageCapabilityTransport skipped: missing lib/index.js in ${source}`);
+    return;
+  }
   const home = process.env.DSH_HOME ?? path.join(os.homedir(), '.dsh');
   const target = path.join(home, 'profiles', 'desktop', 'node_modules', '@deepseek-ai', 'dsh-host-vh-capabilities');
-  fsSync.cpSync(source, target, { recursive: true, force: true, dereference: true });
+  try {
+    fsSync.cpSync(source, target, { recursive: true, force: true, dereference: true });
+    appendVosLog('vos.log', 'INFO', 'vos', `stageCapabilityTransport copied ${source} -> ${target}`);
+  } catch (error) {
+    appendVosLog('vos.log', 'ERROR', 'vos', `stageCapabilityTransport failed: ${source} -> ${target}`, error);
+    throw error;
+  }
 }
 
 async function approveSsh(host, command) {
@@ -83,7 +108,7 @@ async function approveSsh(host, command) {
   return choice.response === 1;
 }
 function refreshSkills() {
-  void agentSkills?.refresh().catch(() => console.warn('Could not refresh local VOS skills'));
+  void agentSkills?.refresh().catch((error) => { warnVos('refresh local VOS skills failed', error); console.warn('Could not refresh local VOS skills'); });
 }
 let skillsDirectory;
 
@@ -115,7 +140,8 @@ async function setupSkills() {
     : path.resolve(moduleDir, '../../../scripts/openmail/bridge.mjs');
   try {
     mail = await import(pathToFileURL(entry).href);
-  } catch {
+  } catch (error) {
+    warnVos(`load mail adapter failed: ${entry}`, error);
     console.warn('Could not load the mail adapter');
   }
   const root = path.join(app.getPath('userData'), 'agent');
@@ -127,10 +153,14 @@ async function setupSkills() {
     call: skillCall,
     approve: approveSkill,
     approveRepair: approveSkill,
+  }).catch((error) => {
+    appendVosLog('vos.log', 'ERROR', 'vos', 'setupSkills startAgentSkills failed', error);
+    throw error;
   });
+  appendVosLog('vos.log', 'INFO', 'vos', `setupSkills ready: dir=${agentSkills.dir} staticSkillsDir=${staticSkillsDir}`);
   skillsDirectory = agentSkills.dir;
   app.once('will-quit', () => agentSkills.close());
-  await agentSkills.refresh().catch(() => console.warn('Could not refresh local VOS skills'));
+  await agentSkills.refresh().catch((error) => { warnVos('initial refresh local VOS skills failed', error); console.warn('Could not refresh local VOS skills'); });
   refreshSkills();
 }
 let writes = Promise.resolve();
@@ -496,20 +526,28 @@ ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
 });
 
 export function showVosHosts() {
-  if (manager && !manager.isDestroyed()) { manager.focus(); return; }
-  manager = new BrowserWindow({
-    title: 'ViviHarness · VOS',
-    width: 930, height: 765, minWidth: 650, minHeight: 520, autoHideMenuBar: true,
-    webPreferences: {
-      additionalArguments: [app.getLocale().startsWith('zh') ? '--vivi-language=zh' : '--vivi-language=en'],
-      preload: path.join(projectDir(), 'vivi-vos-hosts-preload.cjs'),
-      contextIsolation: true, sandbox: true, nodeIntegration: false,
-    },
-  });
-  manager.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  manager.webContents.on('will-navigate', (event) => event.preventDefault());
-  manager.on('closed', () => { manager = undefined; selectedKey = undefined; });
-  void manager.loadFile(managerPath());
+  try {
+    if (manager && !manager.isDestroyed()) { manager.focus(); return; }
+    manager = new BrowserWindow({
+      title: 'ViviHarness · VOS',
+      width: 930, height: 765, minWidth: 650, minHeight: 520, autoHideMenuBar: true,
+      webPreferences: {
+        additionalArguments: [app.getLocale().startsWith('zh') ? '--vivi-language=zh' : '--vivi-language=en'],
+        preload: path.join(projectDir(), 'vivi-vos-hosts-preload.cjs'),
+        contextIsolation: true, sandbox: true, nodeIntegration: false,
+      },
+    });
+    manager.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    manager.webContents.on('will-navigate', (event) => event.preventDefault());
+    manager.on('closed', () => { manager = undefined; selectedKey = undefined; });
+    void manager.loadFile(managerPath()).catch((error) => {
+      appendVosLog('vos.log', 'ERROR', 'vos', 'showVosHosts loadFile failed', error);
+    });
+    appendVosLog('vos.log', 'INFO', 'vos', `showVosHosts opened manager window ${managerPath()}`);
+  } catch (error) {
+    appendVosLog('vos.log', 'ERROR', 'vos', 'showVosHosts failed', error);
+    throw error;
+  }
 }
 
 let asrBridge;
@@ -524,7 +562,9 @@ export async function configureVosAsr() {
     ...(capabilityGateway === undefined ? {} : { capabilityPort: capabilityGateway.port }),
   });
   if (asrBridge) return environment();
+  appendVosLog('vos.log', 'INFO', 'vos', `configureVosAsr start home=${process.env.DSH_HOME ?? path.join(os.homedir(), '.dsh')} userData=${process.env.VH_VOS_LOG_DIR ?? ''}`);
   stageCapabilityTransport();
+  appendVosLog('vos.log', 'INFO', 'vos', 'configureVosAsr stageCapabilityTransport done');
   const gatewayTransport = createVosHttpTransport();
   vosGateway = createVosGateway({
     loadHosts,
@@ -549,10 +589,12 @@ export async function configureVosAsr() {
     process.env.VH_SCHEDULER_SOCKET = capabilitySocket('v-scheduler');
     return started;
   }).catch((error) => {
+    warnVos(`capability gateway unavailable for home=${process.env.DSH_HOME ?? path.join(os.homedir(), '.dsh')}`, error);
     console.warn('desktop capability gateway unavailable:', error instanceof Error ? error.message : error);
     return undefined;
   });
-  await setupSkills().catch(() => console.warn('Could not initialize local VOS skills'));
+  await setupSkills().catch((error) => { warnVos('setupSkills failed', error); console.warn('Could not initialize local VOS skills'); });
+  appendVosLog('vos.log', 'INFO', 'vos', `configureVosAsr setupSkills done skillsDir=${skillsDirectory ?? ''}`);
   asrBridge = await startVosAsrBridge({
     hosts: loadHosts,
     async request(host, route, { method = 'GET', body, headers, signal, timeoutMs } = {}) {
@@ -566,16 +608,22 @@ export async function configureVosAsr() {
       });
     },
   });
+  appendVosLog('vos.log', 'INFO', 'vos', `configureVosAsr ready origin=${asrBridge.origin} capabilityPort=${capabilityGateway?.port ?? 'none'}`);
   return environment();
 }
 
 let mini;
 export async function showMiniSkydive(directory, locale) {
-  const entry = app.isPackaged
-    ? path.join(process.resourcesPath, 'miniskydive', 'main.mjs')
-    : path.resolve(moduleDir, '../../../scripts/miniskydive/main.mjs');
-  mini = await import(pathToFileURL(entry).href);
-  return mini.showMini(await configureVosAsr(), directory, locale);
+  try {
+    const entry = app.isPackaged
+      ? path.join(process.resourcesPath, 'miniskydive', 'main.mjs')
+      : path.resolve(moduleDir, '../../../scripts/miniskydive/main.mjs');
+    mini = await import(pathToFileURL(entry).href);
+    return await mini.showMini(await configureVosAsr(), directory, locale);
+  } catch (error) {
+    appendVosLog('vos.log', 'ERROR', 'vos', `showMiniSkydive failed: ${directory}`, error);
+    throw error;
+  }
 }
 
 export function isVosWindow(window) {
