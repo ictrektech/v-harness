@@ -31,6 +31,7 @@ export const CAPABILITY_APPS = {
   photocraft: '/app/com.ictrek.photocraft/storage',
   weknora: '/app/com.ictrek.weknora',
   'image-studio': '/app/com.ictrek.image-studio',
+  'v-scheduler': '/app/com.ictrek.v-scheduler',
 }
 
 /** Capabilities the desktop delegates, in contract order. */

@@ -11,7 +11,7 @@ import { vosAppId, vosAppStatus, vosInstallOptions, vosLifecycleRequest, vosStor
 import { certFingerprint, vosOrigin, vosRequest } from './vivi-vos-client.mjs';
 import { createVosGateway } from './vivi-vos-gateway.mjs';
 import { createVosHttpTransport } from './vivi-vos-http.mjs';
-import { startVosCapabilityGateway } from './vivi-vos-capabilities.mjs';
+import { startVosCapabilityGateway, capabilitySocket } from './vivi-vos-capabilities.mjs';
 import fsSync from 'node:fs';
 import os from 'node:os';
 
@@ -526,6 +526,10 @@ export async function configureVosAsr() {
     // main process environment keeps older shells (which build the Host env
     // from `process.env`) working without their own change.
     process.env.VH_GATEWAY_PORT = String(started.port);
+    // The Photocraft tools resolve their endpoint from the environment, and
+    // the image-studio node-management skill dials this pipe directly.
+    process.env.VH_PHOTOCRAFT_ENDPOINT = `http://127.0.0.1:${String(started.port)}/__vh/egress/photocraft`;
+    process.env.VH_SCHEDULER_SOCKET = capabilitySocket('v-scheduler');
     return started;
   }).catch((error) => {
     console.warn('desktop capability gateway unavailable:', error instanceof Error ? error.message : error);
