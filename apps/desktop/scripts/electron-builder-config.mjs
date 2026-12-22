@@ -189,7 +189,10 @@ export function createElectronBuilderConfig(
         // Profile-scope overlay of the capability transport; the desktop main
         // process copies it over the profile's copy of the plugin at launch.
         { from: fileURLToPath(new URL('../vos/capability-transport', import.meta.url)), to: 'vos/capability-transport', filter: ['**/*'] },
-        { from: join(buildPaths.vosResources, 'skills'), to: 'vos/skills', filter: ['**/*'] },
+        // `**/*` skips dotfiles, and the skills root carries two: the deploy
+        // switch guard (`.skill-guard.mjs`) and the capability socket helper
+        // (`.capability-socket.mjs`); every skill imports both at startup.
+        { from: join(buildPaths.vosResources, 'skills'), to: 'vos/skills', filter: ['**/*', '.skill-guard.mjs', '.capability-socket.mjs'] },
         { from: join(buildPaths.vosResources, 'agent-plugins'), to: 'vos/agent-plugins', filter: ['**/*'] },
         // electron-builder's copy filter drops a `node_modules` directory at the source root, so
         // the payload packages need an entry rooted inside node_modules to reach the installer.
