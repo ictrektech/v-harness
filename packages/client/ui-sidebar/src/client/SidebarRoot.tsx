@@ -246,7 +246,7 @@ export function SidebarRoot({
     dshDesktop?: { desktopVos?: { openMail?: () => Promise<void> } }
   }).dshDesktop?.desktopVos?.openMail
   const [mailFailed, setMailFailed] = useState(false)
-  const clearMailError = useCallback(() => setMailFailed(false), [])
+  const clearMailError = useCallback(() => { setMailFailed(false) }, [])
   const [copiedToast, setCopiedToast] = useState<number | null>(null)
   const clearCopiedToast = useCallback((): void => { setCopiedToast(null) }, [])
   const openPanel = useCallback((id: string): void => {
@@ -394,7 +394,7 @@ export function SidebarRoot({
         <div className={css.newSessionRow}>
           <Tooltip label={t('mail.open')} side={captionTooltipSide} disabled={wide}>
             <button type="button" data-vivi-mail="" className={css.newSession} aria-label={t('mail.open')}
-              onClick={() => { void openMail().catch(() => setMailFailed(true)) }}>
+              onClick={() => { void openMail().catch(() => { setMailFailed(true) }) }}>
               <span className={css.newSessionContent}>
                 <IconMailReadOutlineRegular size={wide ? 14 : 18} />
                 {wide && <span className={clsx(css.newSessionLabel, css.wide)}>{t('mail.open')}</span>}
