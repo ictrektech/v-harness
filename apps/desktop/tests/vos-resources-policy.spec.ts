@@ -8,6 +8,8 @@ import {
   UNPUBLISHED_CLIENT_PACKAGES,
   VOS_EXTRA_HEAD,
   registryStaging,
+  verifyVosInstalledResources,
+  verifyVosPayload,
   vosExtraBundles,
 } from '../scripts/vos-resources-policy.mjs'
 
@@ -97,5 +99,45 @@ describe('VOS Desktop payload policy', () => {
     expect(args.at(-1)).toBe('dshmarket@1.88.2')
     expect(args.indexOf('--os')).toBeLessThan(args.indexOf('dshmarket@1.88.2'))
     expect(args.indexOf('--cpu')).toBeLessThan(args.indexOf('dshmarket@1.88.2'))
+  })
+
+  it('verifies every package the staged payload declares before and after packaging', () => {
+    const root = mkdtempSync(join(tmpdir(), 'dsh-vos-verify-'))
+    try {
+      const payload = join(root, 'vos', 'agent-plugins')
+      const writePackage = (name: string): void => {
+        const directory = join(payload, 'node_modules', ...name.split('/'))
+        mkdirSync(directory, { recursive: true })
+        writeFileSync(join(directory, 'package.json'), JSON.stringify({ name, version: '1.0.0' }))
+      }
+      const required = ['dshmarket', 'vh-agent-plugins', ...UNPUBLISHED_CLIENT_PACKAGES.map(name => `@deepseek-ai/dsh-client-${name}`)]
+      for (const name of required) writePackage(name)
+      writeFileSync(join(payload, 'manifest.json'), JSON.stringify({ plugins: ['dshmarket', 'vh-agent-plugins'] }))
+      writeFileSync(join(payload, 'registry-plugins.json'), JSON.stringify({ dshmarket: '1.88.2' }))
+      expect(verifyVosPayload(payload)).toEqual([])
+
+      rmSync(join(payload, 'node_modules', 'dshmarket'), { recursive: true, force: true })
+      expect(verifyVosPayload(payload)).toContainEqual(expect.stringContaining('missing payload package: dshmarket'))
+      writePackage('dshmarket')
+      rmSync(join(payload, 'node_modules'), { recursive: true, force: true })
+      expect(verifyVosPayload(payload)).toContainEqual(expect.stringContaining('missing payload packages'))
+
+      writePackage('dshmarket')
+      for (const name of required.filter(entry => entry !== 'dshmarket')) writePackage(name)
+      mkdirSync(join(root, 'vos', 'skills'), { recursive: true })
+      for (const language of ['zh', 'en']) {
+        mkdirSync(join(root, 'vos', 'api-docs'), { recursive: true })
+        writeFileSync(join(root, 'vos', 'api-docs', `api-${language}.md`), '# API\n')
+      }
+      expect(verifyVosInstalledResources(root)).toEqual([])
+      rmSync(join(root, 'vos', 'skills'), { recursive: true, force: true })
+      rmSync(join(root, 'vos', 'api-docs', 'api-en.md'))
+      expect(verifyVosInstalledResources(root)).toEqual([
+        expect.stringContaining('missing VOS skills'),
+        expect.stringContaining('missing API documentation'),
+      ])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 })

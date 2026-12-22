@@ -1,7 +1,7 @@
 /**
  * Correctness-gate spec storage for the Desktop VOS host. Mirrors
  * gateway/correctness-specs.mjs without tenant ownership: the Desktop user owns
- * `<DSH_HOME>/.dsh/correctness-gate/`.
+ * `<DSH_HOME>/correctness-gate/`.
  */
 
 import { chmodSync } from 'node:fs'
@@ -40,7 +40,7 @@ export function isSafeUploadName(value: unknown): value is string {
   if (/[\u0000-\u001f\\/*?"<>|]/.test(value)) return false
   if (value.endsWith(' ') || value.endsWith('.')) return false
   const lower = value.toLowerCase()
-  return SPEC_UPLOAD_EXTENSIONS.some((ext) => lower.endsWith(ext) && value.length > ext.length)
+  return SPEC_UPLOAD_EXTENSIONS.some(ext => lower.endsWith(ext) && value.length > ext.length)
 }
 
 /**
@@ -49,7 +49,7 @@ export function isSafeUploadName(value: unknown): value is string {
  * @returns absolute path of the correctness-gate data root.
  */
 export function specsRoot(home: string): string {
-  return join(home, '.dsh', 'correctness-gate')
+  return join(home, 'correctness-gate')
 }
 
 /**

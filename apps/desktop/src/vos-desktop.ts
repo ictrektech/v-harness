@@ -3,9 +3,15 @@
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
+/** Gateway-only desktop requests forwarded to the signed-in VOS host's v-harness gateway. */
+export interface VosGatewayProxy {
+  /** @returns the gateway response, or undefined when the path is served locally. */
+  forward(request: Request): Promise<Response> | undefined
+}
+
 /** Local VOS runtime returned by the Electron-owned host manager modules. */
 export interface VosDesktopRuntime {
-  configureVosAsr(): Promise<{ origin: string; key: string; skillsDir?: string }>
+  configureVosAsr(): Promise<{ origin: string; key: string; skillsDir?: string; gateway?: VosGatewayProxy }>
   showVosHosts(): void
   showMiniSkydive(directory: string, locale: string): Promise<void>
   closeVosRuntime(): void

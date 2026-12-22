@@ -53,7 +53,7 @@ export function resolveVosAgentPluginsDir(options: {
 }): string | undefined {
   const directory = options.packaged
     ? join(options.resourcesPath, 'vos', 'agent-plugins')
-    : join(options.appPath, '..', '..', 'gateway', 'agent-plugins')
+    : join(options.appPath, '.desktop-build', 'development', 'vos-resources', 'agent-plugins')
   return existsSync(join(directory, 'manifest.json')) ? directory : undefined
 }
 
@@ -228,6 +228,10 @@ export function stageVosPlugins(profile: string, payload: string, copy: Director
   const registryNames = Object.keys(readStringMap(join(payload, 'registry-plugins.json')))
   const declaredNames = new Set(registryNames.filter(name => !PAYLOAD_ONLY_PLUGINS.has(name)))
   const payloadModules = join(payload, 'node_modules')
+  const expectsPayload = (manifest.plugins?.length ?? 0) > 0 || registryNames.length > 0
+  if (expectsPayload && !existsSync(payloadModules)) {
+    throw new Error(`VOS plugin payload is missing its packages: ${payloadModules}`)
+  }
   const profileModules = join(profile, 'node_modules')
   const sharedLayer = join(dirname(profile), 'node_modules')
   mkdirSync(profileModules, { recursive: true })
@@ -238,7 +242,7 @@ export function stageVosPlugins(profile: string, payload: string, copy: Director
   let stampDirty = false
   for (const relative of stagedPackagePaths(payloadModules)) {
     const parts = relative.split('/')
-    const name = relative.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0]!
+    const name = relative.startsWith('@') ? parts.slice(0, 2).join('/') : (parts[0] ?? '')
     const declared = declaredNames.has(name)
     const target = join(declared ? profileModules : sharedLayer, relative)
     const stamp = treeStamp(join(payloadModules, relative))
@@ -298,7 +302,7 @@ function mergeProfileManifest(
   }
   for (const name of Object.keys(dependencies)) {
     if (!PAYLOAD_ONLY_PLUGINS.has(name)) continue
-    delete dependencies[name]
+    Reflect.deleteProperty(dependencies, name)
     dependenciesDirty = true
   }
   const required = vosPayloadBundles(payloadDir)

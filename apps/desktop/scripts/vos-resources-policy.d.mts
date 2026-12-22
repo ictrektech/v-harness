@@ -2,6 +2,8 @@
 export const PAYLOAD_ONLY_PLUGINS: ReadonlySet<string>
 /** Client packages this repository builds but does not publish. */
 export const UNPUBLISHED_CLIENT_PACKAGES: readonly string[]
+/** npm package names of the unpublished client panels staged into the payload. */
+export const UNPUBLISHED_CLIENT_PACKAGE_NAMES: readonly string[]
 /** Bundles the v-harness profile selects before the registry plugins. */
 export const VOS_EXTRA_HEAD: readonly string[]
 /** Staging plan derived from the registry plugin list. */
@@ -23,3 +25,15 @@ export function registryStaging(registry: Readonly<Record<string, string>>): Reg
  * @returns bundle names in profile order.
  */
 export function vosExtraBundles(registry: Readonly<Record<string, string>>, optional: readonly string[]): readonly string[]
+/**
+ * Verify one staged plugin payload carries every package its manifests name.
+ * @param payload - staged `agent-plugins` directory.
+ * @returns human-readable issues; empty when complete.
+ */
+export function verifyVosPayload(payload: string): string[]
+/**
+ * Verify the resources copied into a packaged Desktop application carry the VOS payload.
+ * @param resourcesDir - Packaged application resources directory.
+ * @returns human-readable issues; empty when complete.
+ */
+export function verifyVosInstalledResources(resourcesDir: string): string[]

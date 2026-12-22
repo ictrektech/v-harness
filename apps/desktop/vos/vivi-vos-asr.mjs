@@ -140,7 +140,7 @@ export async function startVosAsrBridge({ reservedPorts, hosts, request }) {
       return reply(404, { error: 'The model or protocol is unavailable on the selected VOS host.' });
     }
     input.model = selected.model;
-    return forwardDialect(req, res, host, path, input, reply);
+    return forwardDialect(req, res, host, path.slice('/v1'.length), input, reply);
   }
 
   async function forwardTextCompletion(input, res, host) {
@@ -192,6 +192,45 @@ export async function startVosAsrBridge({ reservedPorts, hosts, request }) {
         return reply(401, { error: 'Invalid desktop VOS authorization.' });
       }
       const path = req.url.split('?', 1)[0];
+
+      if (path.startsWith('/__vh/mcphub/agent/')) {
+        const rest = path.slice('/__vh/mcphub/agent'.length);
+        if (!/^\/mcp(?:\/[\w.$~%-]+)*$/u.test(rest)) return reply(403, { error: 'route-not-allowed' });
+        if (!['GET', 'HEAD', 'POST', 'DELETE'].includes(req.method)) return reply(405, { error: 'method-not-allowed' });
+        const hostsList = await available();
+        const host = hostsList.at(-1);
+        if (!host) return reply(401, { error: 'vos-login-required', message: 'Connect a VOS host to use this feature.' });
+        const chunks = [];
+        let size = 0;
+        for await (const chunk of req) {
+          size += chunk.length;
+          if (size > 16 * 1024 * 1024) return reply(413, { error: 'request-too-large' });
+          chunks.push(chunk);
+        }
+        const headers = {};
+        for (const name of ['content-type', 'accept', 'mcp-session-id', 'mcp-protocol-version']) {
+          const value = req.headers[name];
+          if (typeof value === 'string' && value) headers[name] = value;
+        }
+        const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
+        const controller = new AbortController();
+        res.once('close', () => controller.abort());
+        const body = chunks.length === 0 ? undefined : new Uint8Array(Buffer.concat(chunks));
+        const upstream = await request(host, '/app/com.ictrek.mcphub' + rest + query, {
+          method: req.method, headers, ...(body === undefined ? {} : { body }), signal: controller.signal, timeoutMs: 0,
+        });
+        const outgoing = { 'cache-control': 'no-store' };
+        const contentType = upstream.headers.get('content-type');
+        if (contentType) outgoing['content-type'] = contentType;
+        for (const name of ['mcp-session-id', 'mcp-protocol-version']) {
+          const value = upstream.headers.get(name);
+          if (value) outgoing[name] = value;
+        }
+        res.writeHead(upstream.status, outgoing);
+        if (upstream.body) await pipeline(Readable.fromWeb(upstream.body), res);
+        else res.end();
+        return;
+      }
 
       if (req.method === 'GET' && path === '/v1/chat/providers') {
         const hostsList = await available();

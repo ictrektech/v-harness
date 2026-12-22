@@ -25,6 +25,7 @@ import {
   resolveDesktopAutoUpdateConfig,
   resolveDesktopUpdateChannel,
 } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
+import { verifyVosInstalledResources } from './vos-resources-policy.mjs'
 import { resolveDesktopBuildCommit } from './desktop-build-commit.mjs'
 import { resolveDesktopArtifactVersion, resolveDesktopBuildVersion } from './desktop-build-version.mjs'
 import { resolveDesktopPolicyEnvironment } from './desktop-policy-environment.mjs'
@@ -187,6 +188,9 @@ export function createElectronBuilderConfig(
         { from: fileURLToPath(new URL('../vos', import.meta.url)), to: 'vos', filter: ['vivi-vos-*'] },
         { from: join(buildPaths.vosResources, 'skills'), to: 'vos/skills', filter: ['**/*'] },
         { from: join(buildPaths.vosResources, 'agent-plugins'), to: 'vos/agent-plugins', filter: ['**/*'] },
+        // electron-builder's copy filter drops a `node_modules` directory at the source root, so
+        // the payload packages need an entry rooted inside node_modules to reach the installer.
+        { from: join(buildPaths.vosResources, 'agent-plugins', 'node_modules'), to: 'vos/agent-plugins/node_modules', filter: ['**/*'] },
         { from: join(buildPaths.vosResources, 'api-docs'), to: 'vos/api-docs', filter: ['**/*'] },
         { from: fileURLToPath(new URL('../../../scripts/miniskydive', import.meta.url)), to: 'miniskydive' },
       ] : []),
@@ -241,6 +245,10 @@ export function createElectronBuilderConfig(
           context.packager.appInfo.updaterCacheDirName)
       }
       await verifyDesktopRuntime(buildPaths.dsh, productVersion, { platform: resolvedPlatform, arch: resolvedArch })
+      if (vosFlavor) {
+        const issues = verifyVosInstalledResources(resourcesDir)
+        if (issues.length > 0) throw new Error(`desktop package: VOS resources are incomplete:\n${issues.join('\n')}`)
+      }
       // Unsigned Windows builds skip electron-builder's afterSign hook.
       if (packagesWindows && unsigned) await verifyWindowsAsarUnpack(buildPaths.dsh, resourcesDir, windowsCode)
     },

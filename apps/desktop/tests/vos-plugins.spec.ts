@@ -100,16 +100,16 @@ describe('payload bundles', () => {
     )).toEqual(['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', 'vh-agent-plugins', 'dshmarket', '@deepseek-ai/dsh-desktop-host'])
   })
 
-  it('resolves the payload directory from packaged resources or the repository', () => {
+  it('resolves the payload directory from packaged resources or the staged development payload', () => {
     expect(resolveVosAgentPluginsDir({ packaged: true, resourcesPath: root, appPath: '' })).toBeUndefined()
     mkdirSync(join(root, 'vos', 'agent-plugins'), { recursive: true })
     writeFileSync(join(root, 'vos', 'agent-plugins', 'manifest.json'), '{}')
     expect(resolveVosAgentPluginsDir({ packaged: true, resourcesPath: root, appPath: '' })).toBe(join(root, 'vos', 'agent-plugins'))
     expect(resolveVosAgentPluginsDir({ packaged: false, resourcesPath: '', appPath: join(root, 'a', 'b') })).toBeUndefined()
-    mkdirSync(join(root, 'gateway', 'agent-plugins'), { recursive: true })
-    writeFileSync(join(root, 'gateway', 'agent-plugins', 'manifest.json'), '{}')
-    expect(resolveVosAgentPluginsDir({ packaged: false, resourcesPath: '', appPath: join(root, 'apps', 'desktop') }))
-      .toBe(join(root, 'apps', 'desktop', '..', '..', 'gateway', 'agent-plugins'))
+    const staged = join(root, 'a', 'b', '.desktop-build', 'development', 'vos-resources', 'agent-plugins')
+    mkdirSync(staged, { recursive: true })
+    writeFileSync(join(staged, 'manifest.json'), '{}')
+    expect(resolveVosAgentPluginsDir({ packaged: false, resourcesPath: '', appPath: join(root, 'a', 'b') })).toBe(staged)
   })
 })
 
@@ -179,6 +179,12 @@ describe('stageVosPlugins', () => {
     writePayload()
     writeFileSync(join(payload, 'manifest.json'), 'not json')
     expect(stageVosPlugins(profile, payload)).toBe(false)
+  })
+
+  it('fails loud when a payload that declares plugins has no package tree', () => {
+    writePayload()
+    rmSync(join(payload, 'node_modules'), { recursive: true, force: true })
+    expect(() => stageVosPlugins(profile, payload)).toThrow(/missing its packages/u)
   })
 
   it('tolerates a payload without optional-bundles or a profile without a manifest', () => {

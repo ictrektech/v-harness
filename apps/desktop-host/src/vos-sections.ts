@@ -155,7 +155,7 @@ async function apiDocument(language: 'zh' | 'en'): Promise<string> {
     : '# API documentation\n\nThe Desktop build does not carry the API documentation.\n'
 }
 
-/** Local OCR settings stored in `<DSH_HOME>/.dsh/reimbursement.json`. */
+/** Local OCR settings stored in `$DSH_HOME/reimbursement.json`. */
 interface StoredOcrSettings {
   readonly localCompute: boolean
   readonly invoiceOcr: boolean
@@ -201,7 +201,7 @@ function validateOcrUpdate(body: Record<string, unknown>): { settings: StoredOcr
 
 async function readOcrSettings(): Promise<StoredOcrSettings> {
   try {
-    return parseStoredOcrSettings(JSON.parse(await readFile(join(dshHome(), '.dsh', 'reimbursement.json'), 'utf8')))
+    return parseStoredOcrSettings(JSON.parse(await readFile(join(dshHome(), 'reimbursement.json'), 'utf8')))
   } catch (_error) {
     // A missing or unreadable config leaves every switch off.
     return DEFAULT_OCR_SETTINGS
@@ -209,7 +209,7 @@ async function readOcrSettings(): Promise<StoredOcrSettings> {
 }
 
 async function writeOcrSettings(settings: StoredOcrSettings): Promise<void> {
-  const file = join(dshHome(), '.dsh', 'reimbursement.json')
+  const file = join(dshHome(), 'reimbursement.json')
   const config = {
     localCompute: settings.localCompute,
     invoiceOcr: settings.localCompute && settings.invoiceOcr,

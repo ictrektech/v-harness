@@ -28,7 +28,7 @@ import {
   type MenuItemConstructorOptions,
 } from 'electron'
 import { resolveDesktopPaths } from './paths.ts'
-import { loadVosDesktopRuntime, type VosDesktopRuntime } from './vos-desktop.ts'
+import { loadVosDesktopRuntime, type VosDesktopRuntime, type VosGatewayProxy } from './vos-desktop.ts'
 import { resolveVosAgentPluginsDir } from './vos-plugins.ts'
 import { DesktopProjectManager } from './project-manager.ts'
 import { createDesktopSharedTextures } from './shared-texture/main.ts'
@@ -77,6 +77,7 @@ import { DesktopBackgroundNotice } from './background-notice.ts'
 import { DESKTOP_PRODUCT_NAMES, resolveDesktopFlavor } from './flavor.ts'
 
 let focusPrimaryWindow = (): void => {}
+let desktopVosGateway: VosGatewayProxy | undefined
 let stopForRecovery = async (): Promise<void> => { await stopOperationReports() }
 let shuttingDown = false
 /**
@@ -125,8 +126,12 @@ const recovery = new DesktopFatalRecovery({
   show: options => dialog.showMessageBox(options),
   stop: () => { shuttingDown = true; return stopForRecovery() },
   disablePlugins: async () => {
-    const manager = new DesktopProjectManager(resolveDesktopPaths(), runtimeResources(), vosFlavor,
-      vosFlavor ? resolveVosAgentPluginsDir({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appPath: app.getAppPath() }) : undefined)
+    const pluginsDir = vosFlavor
+      ? resolveVosAgentPluginsDir({
+        packaged: app.isPackaged, resourcesPath: process.resourcesPath, appPath: app.getAppPath(),
+      })
+      : undefined
+    const manager = new DesktopProjectManager(resolveDesktopPaths(), runtimeResources(), vosFlavor, pluginsDir)
     const backupPath = await manager.disableAllPlugins()
     console.info('Desktop profile recovery completed:', { profilePatchBackup: backupPath ?? null, homePatch: 'unchanged' })
   },
@@ -327,7 +332,32 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
     },
   })
   window.webContents.setWindowOpenHandler(({ url }) => {
-    if (['http:', 'https:'].includes(new URL(url).protocol)) void shell.openExternal(url)
+    try {
+      const target = new URL(url)
+      if (['http:', 'https:'].includes(target.protocol)) {
+        void shell.openExternal(url)
+        return { action: 'deny' }
+      }
+      const gateway = desktopVosGateway
+      if (target.protocol === `${SCHEME}:` && target.hostname === 'app' && gateway !== undefined) {
+        if (target.pathname === '/__vh/office/open') {
+          const pending = gateway.forward(new Request(url, { headers: { origin: 'dsh-app://app' } }))
+          if (pending !== undefined) {
+            void pending
+              .then((response) => {
+                const location = response.headers.get('location')
+                if (response.status === 302 && location !== null && /^https:\/\//iu.test(location)) void shell.openExternal(location)
+                else response.body?.cancel().catch(() => {})
+              })
+              .catch((error: unknown) => { console.error('desktop V-Office open failed', error) })
+          }
+          return { action: 'deny' }
+        }
+        if (target.pathname.startsWith('/__vh/svc/')) return { action: 'allow' }
+      }
+    } catch (_error) {
+      // An unparsable destination cannot be opened.
+    }
     return { action: 'deny' }
   })
   if (process.platform === 'darwin' || process.platform === 'win32') {
@@ -418,7 +448,7 @@ async function main(): Promise<void> {
   const paths = resolveDesktopPaths()
   const development = !app.isPackaged
   let vosRuntime: VosDesktopRuntime | undefined
-  let vosEnvironment: { origin: string; key: string; skillsDir?: string } | undefined
+  let vosEnvironment: { origin: string; key: string; skillsDir?: string; gateway?: VosGatewayProxy } | undefined
   if (vosFlavor) {
     try {
       vosRuntime = await loadVosDesktopRuntime({
@@ -433,8 +463,12 @@ async function main(): Promise<void> {
     ? developmentPrimaryRuntime()
     : join(process.resourcesPath, 'runtime', 'primary-runtime')
   const activeProject = paths.profile
-  const manager = new DesktopProjectManager(paths, resources, vosFlavor,
-    vosFlavor ? resolveVosAgentPluginsDir({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appPath: app.getAppPath() }) : undefined)
+  const pluginsDir = vosFlavor
+    ? resolveVosAgentPluginsDir({
+      packaged: app.isPackaged, resourcesPath: process.resourcesPath, appPath: app.getAppPath(),
+    })
+    : undefined
+  const manager = new DesktopProjectManager(paths, resources, vosFlavor, pluginsDir)
   // Dock and Finder launches inherit only launchd's environment; every Host shares one login-shell read.
   const loginShellRead = new AbortController()
   // The probe runs in its own process group, which outlives Desktop unless the read is aborted.
@@ -607,6 +641,9 @@ async function main(): Promise<void> {
           if (vosEnvironment !== undefined) {
             environment.VH_SCHEDULER_URL = vosEnvironment.origin
             environment.VH_SCHEDULER_KEY = vosEnvironment.key
+            environment.VH_MCPHUB = '1'
+            environment.VH_MCPHUB_ENDPOINT = `${vosEnvironment.origin}/__vh/mcphub/agent`
+            environment.VH_MCPHUB_KEY = vosEnvironment.key
             if (vosEnvironment.skillsDir !== undefined) {
               environment.VH_SKILLS_DIR = vosEnvironment.skillsDir
               environment.DSH_BUNDLED_SKILL_DIR = vosEnvironment.skillsDir
@@ -792,6 +829,8 @@ async function main(): Promise<void> {
     return startup
   }
 
+  const vosGateway = vosEnvironment?.gateway
+  desktopVosGateway = vosGateway
   const manifest: unknown = JSON.parse(await readFile(join(app.getAppPath(), 'package.json'), 'utf8'))
   const defaultChannel = typeof manifest === 'object' && manifest !== null
     && 'dshDesktopUpdateChannel' in manifest && manifest.dshDesktopUpdateChannel === 'develop' ? 'develop' : 'stable'
@@ -912,6 +951,8 @@ async function main(): Promise<void> {
         || ['/favicon.svg', '/manifest.webmanifest'].includes(url.pathname)) {
         return serveWebDocument(request, join(resources.dsh, 'node_modules', '@deepseek-ai', 'dsh-web-frontend', 'dist'))
       }
+      const gateway = vosGateway?.forward(request)
+      if (gateway !== undefined) return gateway
       if (backend.host === undefined || hostUrl === undefined || hostCookie === undefined) {
         return Promise.resolve(new Response(null, { status: 503 }))
       }

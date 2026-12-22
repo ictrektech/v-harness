@@ -9,6 +9,8 @@ import { appSkillName, startAgentSkills } from './vivi-vos-skills.mjs';
 import { startVosAsrBridge } from './vivi-vos-asr.mjs';
 import { vosAppId, vosAppStatus, vosInstallOptions, vosLifecycleRequest, vosStoreSearch, vosTaskResult } from './vivi-vos-apps.mjs';
 import { certFingerprint, vosOrigin, vosRequest } from './vivi-vos-client.mjs';
+import { createVosGateway } from './vivi-vos-gateway.mjs';
+import { createVosHttpTransport } from './vivi-vos-http.mjs';
 
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
 const projectDir = () => moduleDir;
@@ -192,15 +194,21 @@ async function login(host, partition) {
   if (!token) throw new Error('VOS did not return an access token.');
   const expires = Number(response.data.expires_in);
   const lifetime = Number.isFinite(expires) && expires > 0 ? Math.min(240, expires / 2) : 120;
-  return { token, until: Date.now() + lifetime * 1000 };
+  const refreshToken = typeof response.data.refresh_token === 'string' && response.data.refresh_token
+    ? response.data.refresh_token : undefined;
+  return { token, refreshToken, expiresIn: Number.isFinite(expires) && expires > 0 ? expires : undefined, until: Date.now() + lifetime * 1000 };
+}
+
+async function platformCredentials(host) {
+  const cached = contexts.get(host.id);
+  if (cached && cached.until > Date.now()) return cached;
+  const fresh = await login(host, hostSession(host));
+  contexts.set(host.id, fresh);
+  return fresh;
 }
 
 async function platformToken(host) {
-  const cached = contexts.get(host.id);
-  if (cached && cached.until > Date.now()) return cached.token;
-  const fresh = await login(host, hostSession(host));
-  contexts.set(host.id, fresh);
-  return fresh.token;
+  return (await platformCredentials(host)).token;
 }
 
 function client(host, route, options) {
@@ -467,22 +475,36 @@ export function showVosHosts() {
 }
 
 let asrBridge;
+let vosGateway;
 
 export async function configureVosAsr() {
-  if (asrBridge) return { origin: asrBridge.origin, key: asrBridge.key, ...(skillsDirectory === undefined ? {} : { skillsDir: skillsDirectory }) };
+  const environment = () => ({
+    origin: asrBridge.origin, key: asrBridge.key,
+    ...(skillsDirectory === undefined ? {} : { skillsDir: skillsDirectory }),
+    gateway: vosGateway,
+  });
+  if (asrBridge) return environment();
+  const gatewayTransport = createVosHttpTransport();
+  vosGateway = createVosGateway({
+    loadHosts,
+    credentials: platformCredentials,
+    transport: gatewayTransport,
+  });
   await setupSkills().catch(() => console.warn('Could not initialize local VOS skills'));
   asrBridge = await startVosAsrBridge({
     hosts: loadHosts,
-    async request(host, route, { method = 'GET', body, headers, signal } = {}) {
+    async request(host, route, { method = 'GET', body, headers, signal, timeoutMs } = {}) {
       const token = await platformToken(host);
+      const timeout = timeoutMs === 0 ? undefined : AbortSignal.timeout(timeoutMs ?? (method === 'GET' ? 15_000 : 120_000));
+      const signals = [...(signal ? [signal] : []), ...(timeout ? [timeout] : [])];
       return hostSession(host).fetch(new URL(route, host.origin).href, {
         method, body, headers: { ...headers, authorization: 'Bearer ' + token },
         redirect: 'error',
-        signal: AbortSignal.any([AbortSignal.timeout(method === 'GET' ? 15_000 : 120_000), ...(signal ? [signal] : [])]),
+        ...(signals.length === 0 ? {} : { signal: signals.length === 1 ? signals[0] : AbortSignal.any(signals) }),
       });
     },
   });
-  return { origin: asrBridge.origin, key: asrBridge.key, ...(skillsDirectory === undefined ? {} : { skillsDir: skillsDirectory }) };
+  return environment();
 }
 
 let mini;

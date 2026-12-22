@@ -141,11 +141,11 @@ it('stores, lists, and deletes correctness-gate uploads and packs', async () => 
   const uploaded = await fetch(uploadUrl('规范.md'), { method: 'POST', body: new TextEncoder().encode('# 标准\n') })
   expect(uploaded.status).toBe(200)
   expect(await uploaded.json()).toEqual({ name: '规范.md', size: Buffer.byteLength('# 标准\n') })
-  expect(statSync(join(home, '.dsh', 'correctness-gate', 'uploads', '规范.md')).mode & 0o777).toBe(0o600)
+  expect(statSync(join(home, 'correctness-gate', 'uploads', '规范.md')).mode & 0o777).toBe(0o600)
 
-  mkdirSync(join(home, '.dsh', 'correctness-gate', 'specs', 'unit-a'), { recursive: true })
-  writeFileSync(join(home, '.dsh', 'correctness-gate', 'specs', 'unit-a', 'scene-1.yaml'), 'version: 3\n')
-  writeFileSync(join(home, '.dsh', 'correctness-gate', 'specs', 'unit-a', 'notes.txt'), 'ignored')
+  mkdirSync(join(home, 'correctness-gate', 'specs', 'unit-a'), { recursive: true })
+  writeFileSync(join(home, 'correctness-gate', 'specs', 'unit-a', 'scene-1.yaml'), 'version: 3\n')
+  writeFileSync(join(home, 'correctness-gate', 'specs', 'unit-a', 'notes.txt'), 'ignored')
   const listed = await fetch(`${origin}/__vh/specs`)
   expect(await listed.json()).toEqual({
     uploads: [{ name: '规范.md', size: Buffer.byteLength('# 标准\n'), uploadedAt: expect.any(Number) }],
@@ -156,8 +156,8 @@ it('stores, lists, and deletes correctness-gate uploads and packs', async () => 
 it('rejects invalid spec requests and deletes uploads and packs', async () => {
   const uploadUrl = (name: string): string => `${origin}/__vh/specs/upload?name=${encodeURIComponent(name)}`
   await fetch(uploadUrl('a.txt'), { method: 'POST', body: 'hello' })
-  mkdirSync(join(home, '.dsh', 'correctness-gate', 'specs', 'unit-a'), { recursive: true })
-  const pack = join(home, '.dsh', 'correctness-gate', 'specs', 'unit-a', 'scene-1.yaml')
+  mkdirSync(join(home, 'correctness-gate', 'specs', 'unit-a'), { recursive: true })
+  const pack = join(home, 'correctness-gate', 'specs', 'unit-a', 'scene-1.yaml')
   writeFileSync(pack, 'version: 1\n')
 
   expect((await fetch(uploadUrl('../evil.md'), { method: 'POST', body: 'x' })).status).toBe(400)
@@ -189,7 +189,7 @@ it('refuses the VOS operations panel', async () => {
 })
 
 it('reads and writes local OCR settings with a single auto model', async () => {
-  const path = join(home, '.dsh', 'reimbursement.json')
+  const path = join(home, 'reimbursement.json')
   const initial = await fetch(`${origin}/__vh/reimbursement/ocr`)
   expect(initial.status).toBe(200)
   expect(await initial.json()).toEqual({
@@ -201,7 +201,7 @@ it('reads and writes local OCR settings with a single auto model', async () => {
     enabled: false,
   })
 
-  mkdirSync(join(home, '.dsh'), { recursive: true })
+  mkdirSync(home, { recursive: true })
   writeFileSync(path, JSON.stringify({ recognition: 'local', other: 1 }))
   expect(await (await fetch(`${origin}/__vh/reimbursement/ocr`)).json()).toMatchObject({ localCompute: true, invoiceOcr: true, enabled: true, model: 'auto' })
   writeFileSync(path, 'not json')

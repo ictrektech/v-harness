@@ -19,7 +19,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { registryStaging, UNPUBLISHED_CLIENT_PACKAGES } from './vos-resources-policy.mjs'
+import { registryStaging, UNPUBLISHED_CLIENT_PACKAGES, verifyVosPayload } from './vos-resources-policy.mjs'
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, '..', '..', '..')
 const AGENT_PLUGIN_PACKAGES = readFileSync(join(REPOSITORY_ROOT, 'gateway/agent-plugins/plugins.txt'), 'utf8')
@@ -175,6 +175,14 @@ function stageAgentPlugins(out: string): void {
     rmSync(registryDir, { recursive: true, force: true })
   }
   cpSync(join(REPOSITORY_ROOT, 'gateway/agent-plugins/openmotion'), join(payload, 'node_modules/openmotion-dsh'), { recursive: true })
+  const carrierPatchPath = join(payload, 'node_modules/vh-agent-plugins/cordis.patch.yml')
+  const carrierPatch = readFileSync(carrierPatchPath, 'utf8')
+  const carrierTimeout = '        toolCallTimeoutMs: 120000\n'
+  if (!carrierPatch.includes(carrierTimeout)) throw new Error('vh-agent-plugins: MCPHub timeout marker not found; re-check the carrier patch')
+  // The desktop starts its Host before the user signs in to a VOS host, so the
+  // MCPHub client must keep reconnecting while the login is added.
+  writeFileSync(carrierPatchPath, carrierPatch.replace(carrierTimeout,
+    `${carrierTimeout}        reconnect:\n          maxAttempts: 100000\n          maxDelayMs: 30000\n`))
   stageUnpublishedClientPackages(join(payload, 'node_modules'))
   patchRegistryPlugins(join(payload, 'node_modules'))
   const manifestPath = join(payload, 'manifest.json')
@@ -213,6 +221,8 @@ function main(): void {
   if (!entries.includes('agent-plugins') || !entries.includes('skills') || !entries.includes('api-docs')) {
     throw new Error('vos resources incomplete')
   }
+  const issues = verifyVosPayload(join(out, 'agent-plugins'))
+  if (issues.length > 0) throw new Error(`vos resources incomplete:\n${issues.join('\n')}`)
 }
 
 if (import.meta.main) main()

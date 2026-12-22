@@ -1,6 +1,6 @@
 /** Shared rules for the v-harness Desktop VOS plugin payload. */
 
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 /** Registry plugins whose npm package the registry does not carry; the image stages them itself. */
@@ -13,6 +13,65 @@ export const UNPUBLISHED_CLIENT_PACKAGES = [
   'ui-services',
   'ui-mcphub',
 ]
+
+/** npm package names of the unpublished client panels staged into the payload. */
+export const UNPUBLISHED_CLIENT_PACKAGE_NAMES = UNPUBLISHED_CLIENT_PACKAGES.map(name => `@deepseek-ai/dsh-client-${name}`)
+
+/** Carrier bundle name mounted from the payload. */
+const CARRIER_PACKAGE_NAME = 'vh-agent-plugins'
+
+/** Read one JSON manifest while recording why it was unusable. @param {string} path - manifest path. @param {string[]} issues - issue sink. @returns {unknown} parsed JSON, or undefined. */
+function readJsonManifest(path, issues) {
+  try {
+    return JSON.parse(readFileSync(path, 'utf8'))
+  } catch (error) {
+    issues.push(`unreadable ${path}: ${error instanceof Error ? error.message : String(error)}`)
+    return undefined
+  }
+}
+
+/**
+ * Verify one staged plugin payload carries every package its manifests name.
+ * @param {string} payload - staged `agent-plugins` directory.
+ * @returns {string[]} human-readable issues; empty when complete.
+ */
+export function verifyVosPayload(payload) {
+  const issues = []
+  const manifest = readJsonManifest(join(payload, 'manifest.json'), issues)
+  const registry = readJsonManifest(join(payload, 'registry-plugins.json'), issues)
+  const modules = join(payload, 'node_modules')
+  if (!existsSync(modules)) {
+    issues.push(`missing payload packages: ${modules}`)
+    return issues
+  }
+  const required = new Set([CARRIER_PACKAGE_NAME, ...UNPUBLISHED_CLIENT_PACKAGE_NAMES])
+  if (manifest !== null && typeof manifest === 'object' && Array.isArray(manifest.plugins)) {
+    for (const name of manifest.plugins) if (typeof name === 'string' && name !== '') required.add(name)
+  }
+  if (registry !== null && typeof registry === 'object' && !Array.isArray(registry)) {
+    for (const name of Object.keys(registry)) required.add(name)
+  }
+  for (const name of [...required].sort()) {
+    if (!existsSync(join(modules, ...name.split('/'), 'package.json'))) issues.push(`missing payload package: ${name}`)
+  }
+  return issues
+}
+
+/**
+ * Verify the resources copied into a packaged Desktop application carry the VOS payload.
+ * @param {string} resourcesDir - Packaged application resources directory.
+ * @returns {string[]} human-readable issues; empty when complete.
+ */
+export function verifyVosInstalledResources(resourcesDir) {
+  const issues = verifyVosPayload(join(resourcesDir, 'vos', 'agent-plugins'))
+  const skills = join(resourcesDir, 'vos', 'skills')
+  if (!existsSync(skills)) issues.push(`missing VOS skills: ${skills}`)
+  for (const language of ['zh', 'en']) {
+    const file = join(resourcesDir, 'vos', 'api-docs', `api-${language}.md`)
+    if (!existsSync(file)) issues.push(`missing API documentation: ${file}`)
+  }
+  return issues
+}
 
 /**
  * Bundles the v-harness profile selects between the Web app template and the

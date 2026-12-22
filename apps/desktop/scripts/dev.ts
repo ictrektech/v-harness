@@ -18,6 +18,7 @@ const APP_ROOT = resolve(import.meta.dirname, '..')
 const REPOSITORY_ROOT = resolve(APP_ROOT, '..', '..')
 const BUILD_ROOT = join(APP_ROOT, '.desktop-build')
 const DEVELOPMENT_ROOT = join(BUILD_ROOT, 'development')
+const VOS_RESOURCES = join(DEVELOPMENT_ROOT, 'vos-resources')
 
 interface PackageManifest {
   readonly version?: string
@@ -111,6 +112,13 @@ async function main(): Promise<void> {
         console.warn(`desktop development: application capture helper not built: ${error instanceof Error ? error.message : String(error)}`)
       }
     }
+  }
+  const flavor = process.env.DSH_DESKTOP_FLAVOR ?? 'vos'
+  const vosFlavor = flavor === 'vos' || flavor === 'v-harness'
+  if (vosFlavor && (!values['skip-build'] || !existsSync(join(VOS_RESOURCES, 'agent-plugins', 'manifest.json')))) {
+    await run(process.execPath, [
+      '--import', 'tsx/esm', join(REPOSITORY_ROOT, 'apps/desktop/scripts/prepare-vos-resources.ts'), '--out', VOS_RESOURCES,
+    ], REPOSITORY_ROOT)
   }
   for (const path of [
     join(APP_ROOT, 'lib', 'main.js'),

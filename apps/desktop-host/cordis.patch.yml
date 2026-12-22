@@ -19,6 +19,12 @@
       workspace-write:
         sandbox: workspace-write
         approval: ask
+      vos-full-access:
+        sandbox: workspace-write
+        approval: ask
+        sessionOnly: true
+        name: !!js "process.env.VH_USER_LOCALE === 'en' ? 'Full access (VOS operations)' : '完全访问（VOS 运维）'"
+        description: !!js "process.env.VH_USER_LOCALE === 'en' ? 'Enable the VOS operations tool for this session after administrator authorization. Each write requires separate confirmation.' : '管理员授权后为当前会话开启 VOS 运维工具，写操作仍需逐项确认。'"
 - id: system-prompt
   config:
     personaPrefix: 'You are a coding agent powered by the {{model}} model.'

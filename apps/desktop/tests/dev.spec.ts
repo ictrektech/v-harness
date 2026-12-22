@@ -68,10 +68,13 @@ it.each(['darwin', 'win32'] as const)('builds the native addons before launching
     ['fixture-pnpm.cjs', 'run', 'build:native'],
     // macOS takes the capture helper from the Computer Use helper application, which builds its own copy.
     ...(platform === 'win32' ? [helperBuild] : []),
+    // The VOS payload is staged from the freshly built workspace before Electron launches.
+    ['--import', 'tsx/esm', expect.stringMatching(/prepare-vos-resources\.ts$/u), '--out', expect.stringMatching(/vos-resources$/u)],
   ])
   if (platform === 'win32') {
     expect(nativeBuildEnvironment).toHaveBeenCalledExactlyOnceWith('x64')
-    expect(calls.at(-2)![2]).toMatchObject({ env: { VSCMD_ARG_TGT_ARCH: 'x64' } })
+    expect(calls.find(call => Array.isArray(call[1]) && call[1].some(arg => typeof arg === 'string' && arg.endsWith('build.mjs')))?.[2])
+      .toMatchObject({ env: { VSCMD_ARG_TGT_ARCH: 'x64' } })
   } else {
     expect(nativeBuildEnvironment).not.toHaveBeenCalled()
   }
