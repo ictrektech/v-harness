@@ -98,6 +98,15 @@ it('omits gateway-only VOS settings sections when the deployment turns them off'
   expect(operations(c).hideSignIn).toBe(true)
 }, 60_000)
 
+it('registers the standard-spec @ source and chip when gateway VOS sections are on', async ({ start }) => {
+  vi.stubGlobal(CONTACT_CONFIG_GLOBAL, { hideSignIn: true, vosGatewaySections: true })
+  const c = await start()
+  expect(c.ctx.slots.entries('settings.section').some(entry => entry.options.id === 'vh-specs')).toBe(true)
+  expect(c.ctx.slots.entries('conversation.user.text.node').some(entry => entry.options.key === 'specDocument')).toBe(true)
+  await c.unload(SELF)
+  expect(c.ctx.slots.entries('conversation.user.text.node').some(entry => entry.options.key === 'specDocument')).toBe(false)
+}, 60_000)
+
 it('lets other plugins open sign-in from a click and withdraws the entry on unload', async ({ start, mock }) => {
   const open = vi.spyOn(window, 'open').mockReturnValue(null)
   const c = await start()

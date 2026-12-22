@@ -4,6 +4,8 @@ export type SpecsKey =
   | 'title' | 'description' | 'uploadLabel' | 'uploadHint' | 'uploading'
   | 'uploads' | 'uploadsEmpty' | 'packs' | 'packsEmpty' | 'delete'
   | 'loading' | 'failed' | 'uploadFailed' | 'deleteFailed'
+  | 'source.section' | 'source.root' | 'source.rootHint' | 'source.back'
+  | 'source.empty' | 'source.failed' | 'source.kindWord' | 'source.kindMarkdown' | 'source.kindText'
 
 /** English copy for the standard specs section in VOS settings. */
 export const specsEn = {
@@ -21,6 +23,15 @@ export const specsEn = {
   failed: 'Could not load standard specs. Reopen this section to retry.',
   uploadFailed: 'Upload failed. Check the file and connection, then try again.',
   deleteFailed: 'Delete failed. Check the connection and try again.',
+  'source.section': 'Specs',
+  'source.root': 'Specs',
+  'source.rootHint': 'Choose an uploaded spec document',
+  'source.back': 'Back',
+  'source.empty': 'No spec documents uploaded yet',
+  'source.failed': 'Could not read the spec document list',
+  'source.kindWord': 'Word document',
+  'source.kindMarkdown': 'Markdown document',
+  'source.kindText': 'Text file',
 } satisfies Record<SpecsKey, string>
 
 /** Chinese copy for the standard specs section in VOS settings. */
@@ -39,6 +50,15 @@ export const specsZh: Record<keyof typeof specsEn, string> = {
   failed: '无法加载规范列表，请重新打开此页面重试。',
   uploadFailed: '上传失败。请检查文件和连接后重试。',
   deleteFailed: '删除失败。请检查连接后重试。',
+  'source.section': '规范',
+  'source.root': '规范文档',
+  'source.rootHint': '选择已上传的规范文档',
+  'source.back': '返回',
+  'source.empty': '还没有上传规范文档',
+  'source.failed': '无法读取规范文档列表',
+  'source.kindWord': 'Word 文档',
+  'source.kindMarkdown': 'Markdown 文档',
+  'source.kindText': '文本文件',
 }
 
 /** Japanese copy for the standard specs section in VOS settings. */
@@ -57,6 +77,15 @@ export const specsJa = {
   failed: '規格一覧を読み込めませんでした。このセクションを再度開いて再試行してください。',
   uploadFailed: 'アップロードに失敗しました。ファイルと接続を確認して再試行してください。',
   deleteFailed: '削除に失敗しました。接続を確認して再試行してください。',
+  'source.section': '規格',
+  'source.root': '規格文書',
+  'source.rootHint': 'アップロード済みの規格文書を選択',
+  'source.back': '戻る',
+  'source.empty': '規格文書はまだアップロードされていません',
+  'source.failed': '規格文書一覧を読み込めませんでした',
+  'source.kindWord': 'Word 文書',
+  'source.kindMarkdown': 'Markdown 文書',
+  'source.kindText': 'テキストファイル',
 } satisfies Record<SpecsKey, string>
 
 /** Spanish copy for the standard specs section in VOS settings. */
@@ -75,6 +104,15 @@ export const specsEs = {
   failed: 'No se pudo cargar la lista de normas. Vuelve a abrir esta sección para intentarlo de nuevo.',
   uploadFailed: 'No se pudo subir el archivo. Revisa el archivo y la conexión e inténtalo de nuevo.',
   deleteFailed: 'No se pudo eliminar. Comprueba la conexión e inténtalo de nuevo.',
+  'source.section': 'Normas',
+  'source.root': 'Normas',
+  'source.rootHint': 'Elige un documento normativo subido',
+  'source.back': 'Atrás',
+  'source.empty': 'Aún no hay documentos normativos subidos',
+  'source.failed': 'No se pudo leer la lista de documentos normativos',
+  'source.kindWord': 'Documento Word',
+  'source.kindMarkdown': 'Documento Markdown',
+  'source.kindText': 'Archivo de texto',
 } satisfies Record<SpecsKey, string>
 
 /** French copy for the standard specs section in VOS settings. */
@@ -93,6 +131,15 @@ export const specsFr = {
   failed: 'Impossible de charger la liste des normes. Rouvrez cette section pour réessayer.',
   uploadFailed: 'Le téléversement a échoué. Vérifiez le fichier et la connexion, puis réessayez.',
   deleteFailed: 'La suppression a échoué. Vérifiez la connexion et réessayez.',
+  'source.section': 'Normes',
+  'source.root': 'Normes',
+  'source.rootHint': 'Choisir un document normatif téléversé',
+  'source.back': 'Retour',
+  'source.empty': 'Aucun document normatif téléversé pour le moment',
+  'source.failed': 'Impossible de lire la liste des documents normatifs',
+  'source.kindWord': 'Document Word',
+  'source.kindMarkdown': 'Document Markdown',
+  'source.kindText': 'Fichier texte',
 } satisfies Record<SpecsKey, string>
 
 /** German copy for the standard specs section in VOS settings. */
@@ -111,6 +158,15 @@ export const specsDe = {
   failed: 'Die Normliste konnte nicht geladen werden. Öffnen Sie diesen Abschnitt erneut, um es zu versuchen.',
   uploadFailed: 'Der Upload ist fehlgeschlagen. Prüfen Sie Datei und Verbindung und versuchen Sie es erneut.',
   deleteFailed: 'Löschen fehlgeschlagen. Prüfen Sie die Verbindung und versuchen Sie es erneut.',
+  'source.section': 'Normen',
+  'source.root': 'Normen',
+  'source.rootHint': 'Hochgeladenes Normdokument auswählen',
+  'source.back': 'Zurück',
+  'source.empty': 'Noch keine Normdokumente hochgeladen',
+  'source.failed': 'Die Liste der Normdokumente konnte nicht gelesen werden',
+  'source.kindWord': 'Word-Dokument',
+  'source.kindMarkdown': 'Markdown-Dokument',
+  'source.kindText': 'Textdatei',
 } satisfies Record<SpecsKey, string>
 
 /** Russian copy for the standard specs section in VOS settings. */
@@ -129,6 +185,15 @@ export const specsRu = {
   failed: 'Не удалось загрузить список регламентов. Откройте этот раздел снова, чтобы повторить попытку.',
   uploadFailed: 'Не удалось загрузить файл. Проверьте файл и соединение и повторите попытку.',
   deleteFailed: 'Не удалось удалить. Проверьте соединение и повторите попытку.',
+  'source.section': 'Регламенты',
+  'source.root': 'Регламенты',
+  'source.rootHint': 'Выберите загруженный нормативный документ',
+  'source.back': 'Назад',
+  'source.empty': 'Нормативные документы ещё не загружены',
+  'source.failed': 'Не удалось прочитать список нормативных документов',
+  'source.kindWord': 'Документ Word',
+  'source.kindMarkdown': 'Документ Markdown',
+  'source.kindText': 'Текстовый файл',
 } satisfies Record<SpecsKey, string>
 
 /** Portuguese copy for the standard specs section in VOS settings. */
@@ -147,4 +212,13 @@ export const specsPt = {
   failed: 'Não foi possível carregar a lista de normas. Reabra esta seção para tentar novamente.',
   uploadFailed: 'O envio falhou. Verifique o arquivo e a conexão e tente novamente.',
   deleteFailed: 'A exclusão falhou. Verifique a conexão e tente novamente.',
+  'source.section': 'Normas',
+  'source.root': 'Normas',
+  'source.rootHint': 'Escolha um documento normativo enviado',
+  'source.back': 'Voltar',
+  'source.empty': 'Nenhum documento normativo enviado ainda',
+  'source.failed': 'Não foi possível ler a lista de documentos normativos',
+  'source.kindWord': 'Documento Word',
+  'source.kindMarkdown': 'Documento Markdown',
+  'source.kindText': 'Arquivo de texto',
 } satisfies Record<SpecsKey, string>

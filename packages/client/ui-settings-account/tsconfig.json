@@ -8,7 +8,9 @@
     "src"
   ],
   "references": [
-    { "path": "../ui-session" },
+    {
+      "path": "../ui-session"
+    },
     {
       "path": "../../../vendor/cordis"
     },
@@ -62,6 +64,12 @@
     },
     {
       "path": "../product-analytics/tsconfig.client.json"
+    },
+    {
+      "path": "../ui-conversation/tsconfig.client.json"
+    },
+    {
+      "path": "../ui-input-trigger"
     }
   ]
 }

@@ -9,6 +9,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
+import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {} from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import type {} from '@deepseek-ai/dsh-api-remote-access/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type { AccountUpdate, AccountDetails } from '@deepseek-ai/dsh-deepseek-account/types'
@@ -24,6 +26,9 @@ import { ApiDocsSection, apiDocsEn, apiDocsZh, apiDocsJa, apiDocsEs, apiDocsFr, 
 import { VosOpsConfirmation, VosOpsSection, vosOpsEn, vosOpsZh, vosOpsJa, vosOpsEs, vosOpsFr, vosOpsDe, vosOpsRu, vosOpsPt, type VosOpsKey } from './VosOpsSection.tsx'
 import { SkillTogglesSection } from './SkillTogglesSection.tsx'
 import { SpecsSection } from './SpecsSection.tsx'
+import { SpecsDocumentChip } from './SpecsDocumentChip.tsx'
+import { specDocumentRule } from './specs-markers.ts'
+import { specsSource } from './specs-source.ts'
 import { DesktopVosSection } from './VosHostsSection.tsx'
 import { vosHostsEn, vosHostsZh, vosHostsJa, vosHostsEs, vosHostsFr, vosHostsDe, vosHostsRu, vosHostsPt, type VosHostsKey } from './locales/vos-hosts.ts'
 import { specsEn, specsZh, specsJa, specsEs, specsFr, specsDe, specsRu, specsPt, type SpecsKey } from './locales/specs.ts'
@@ -112,6 +117,15 @@ export function apply(ctx: Context): void {
       name: 'settings.section', id: 'vh-specs', order: 93, label: () => specs('title'),
       locale: 'settings.vh-specs',
     }, SpecsSection))
+    // Uploaded standard documents are also reachable from the composer's `@`
+    // menu, so a conversation can point at the spec it is checked against.
+    ctx.inject(['inputTriggers', 'uiConversation', 'slots'], (scope) => {
+      scope.effect(() => scope.inputTriggers.registerSource(specsSource(specs)), 'VOS standard specs: @ source')
+      scope.effect(() => scope.uiConversation.userText.register(specDocumentRule), 'VOS standard specs: document rule')
+      scope.slots.inject('conversation.user.text.node', () => scope.slots.register({
+        name: 'conversation.user.text.node', key: 'specDocument', priority: 100, locale: 'settings.vh-specs',
+      }, SpecsDocumentChip))
+    })
     ctx.slots.inject('shell.overlay', () => ctx.slots.register({
       name: 'shell.overlay', id: 'vh-ops-confirmation', locale: 'settings.vh-ops',
     }, VosOpsConfirmation))

@@ -20,6 +20,7 @@ metadata:
 - 内置默认规范：`/opt/v-harness/skills/correctness-gate/specs/default/<场景>.yaml`
 - 用户上传的规范文档：`$HOME/.dsh/correctness-gate/uploads/`（设置页「规范管理」上传，只读使用）
 - 编译后的客户规范包：`$HOME/.dsh/correctness-gate/specs/<单位>/<场景>.yaml`（经用户确认后写入）
+- 对话里 `@规范文档` 选中的文档以 `<spec-document>文件名</spec-document>` 出现在消息中，对应 `$HOME/.dsh/correctness-gate/uploads/<文件名>`。
 
 ## 一、六条红线（任何场景、任何客户规范都不可覆盖）
 
