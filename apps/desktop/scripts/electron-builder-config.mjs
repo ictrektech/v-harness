@@ -2,7 +2,7 @@ import { readInstallerLocales, renderInstallerStrings } from './installer-locale
 import { officePackageDirectories } from '../../../scripts/libreoffice-packages.mjs'
 import { sharedTextureAddonNames, verifySharedTextureAddons } from './verify-shared-texture.mjs'
 import { X509Certificate } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -251,6 +251,19 @@ export function createElectronBuilderConfig(
           context.packager.appInfo.updaterCacheDirName)
       }
       await verifyDesktopRuntime(buildPaths.dsh, productVersion, { platform: resolvedPlatform, arch: resolvedArch })
+      // A deployed application once booted straight into ENOENT because the
+      // packed ASAR lacked a shared package its runtime descriptor promised;
+      // the tree-level verification above cannot see into the archive. Assert
+      // every promised package really made it into the ASAR.
+      const asarPath = join(resourcesDir, 'app.asar')
+      if (existsSync(asarPath)) {
+        const { readAsar } = await import('app-builder-lib/out/asar/asar.js')
+        const archive = await readAsar(asarPath)
+        const runtimeDescriptor = await verifyDesktopRuntime(buildPaths.dsh, productVersion, { platform: resolvedPlatform, arch: resolvedArch })
+        for (const sharedPackage of runtimeDescriptor.sharedPackages) {
+          archive.getFile(join('dsh', sharedPackage.path, 'package.json'), false)
+        }
+      }
       if (vosFlavor) {
         const issues = verifyVosInstalledResources(resourcesDir)
         if (issues.length > 0) throw new Error(`desktop package: VOS resources are incomplete:\n${issues.join('\n')}`)
