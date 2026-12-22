@@ -1,6 +1,6 @@
 # ViviHarness
 
-ViviHarness 与 ViviPi、ViviChamber、ViviCode 同属 ViviAgents 系列。
+ViviHarness 与 ViviPi、ViviChamber、ViviCode 同属 ViviAgent 系列。
 
 升级时保留应用存储，为旧 `amd` 和 `arm` 分别选择 `amd-cpu` 和 `arm-cpu`。通过 VOS API 升级时显式传入新 `profiles`。回退时选择旧版本对应选项。应用 API 保持一致。
 

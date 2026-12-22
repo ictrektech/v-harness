@@ -81,7 +81,7 @@ jobs:
           export PUBLIC_TAG
           PREVIOUS="$(gh release list --limit 100 --json tagName,publishedAt --jq '[.[] | select(.tagName != env.PUBLIC_TAG) | select((.tagName | startswith("v")) or (.tagName | startswith(env.TAG_PREFIX)))] | sort_by(.publishedAt) | reverse | .[0].tagName // ""')"
           {
-            echo "ViviHarness · ViviAgents for macOS, Windows and VOS."
+            echo "ViviHarness · ViviAgent for macOS, Windows and VOS."
             echo
             if [[ -n "$PREVIOUS" ]]; then
               echo "Changes since ${PREVIOUS}:"
