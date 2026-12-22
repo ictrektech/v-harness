@@ -103,9 +103,11 @@ it('routes desktop VOS windows through the trusted application bridge', async ()
   electron.ipcRenderer.invoke.mockResolvedValue(undefined)
   await import('../src/preload-app.ts')
   const api = electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === 'dshDesktop')?.[1] as DshDesktopProductApi
+  await api.desktopVos!.openMail()
   await api.desktopVos!.openHosts()
   await api.desktopVos!.openMiniSkydive()
   expect(electron.ipcRenderer.invoke.mock.calls).toEqual([
+    [DESKTOP_IPC.desktopVos, 'open-mail'],
     [DESKTOP_IPC.desktopVos, 'open-hosts'],
     [DESKTOP_IPC.desktopVos, 'open-miniskydive'],
   ])

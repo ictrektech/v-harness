@@ -384,6 +384,8 @@ vi.mock('../src/vos-desktop.ts', () => ({
   loadVosDesktopRuntime: async () => ({
     configureVosAsr: async () => ({ origin: 'http://127.0.0.1:1', key: 'desktop-test-bridge-key' }),
     showVosHosts() {},
+    showMail: async () => {},
+    updateMailLocale: () => {},
     showMiniSkydive: async () => {},
     closeVosRuntime() {},
     isVosWindow: () => false,

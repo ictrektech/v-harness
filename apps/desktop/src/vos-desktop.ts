@@ -20,6 +20,8 @@ export interface VosDesktopRuntime {
     capabilityPort?: number
   }>
   showVosHosts(): void
+  showMail(locale: string): Promise<void>
+  updateMailLocale(locale: string): void
   showMiniSkydive(directory: string, locale: string): Promise<void>
   closeVosRuntime(): void
   isVosWindow(window: unknown): boolean

@@ -43,6 +43,7 @@ function createProductApi(): DshDesktopProductApi {
     ...(vosHostsFlavor ? {
       desktopVos: {
         openHosts: () => ipcRenderer.invoke(DESKTOP_IPC.desktopVos, 'open-hosts') as Promise<void>,
+        openMail: () => ipcRenderer.invoke(DESKTOP_IPC.desktopVos, 'open-mail') as Promise<void>,
         openMiniSkydive: () => ipcRenderer.invoke(DESKTOP_IPC.desktopVos, 'open-miniskydive') as Promise<void>,
       },
     } : {}),

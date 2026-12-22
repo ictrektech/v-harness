@@ -3,7 +3,7 @@ import { officePackageDirectories } from '../../../scripts/libreoffice-packages.
 import { sharedTextureAddonNames, verifySharedTextureAddons } from './verify-shared-texture.mjs'
 import { X509Certificate } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
-import { readFile, writeFile } from 'node:fs/promises'
+import { access, readFile, writeFile } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFile } from 'node:child_process'
@@ -198,6 +198,11 @@ export function createElectronBuilderConfig(
         // the payload packages need an entry rooted inside node_modules to reach the installer.
         { from: join(buildPaths.vosResources, 'agent-plugins', 'node_modules'), to: 'vos/agent-plugins/node_modules', filter: ['**/*'] },
         { from: join(buildPaths.vosResources, 'api-docs'), to: 'vos/api-docs', filter: ['**/*'] },
+        {
+          from: fileURLToPath(new URL('../../../scripts/openmail', import.meta.url)),
+          to: 'openmail',
+          filter: ['bridge.mjs', 'desktop.mjs', 'dock.mjs', 'SKILL.md', 'runtime/**/*'],
+        },
         { from: fileURLToPath(new URL('../../../scripts/miniskydive', import.meta.url)), to: 'miniskydive' },
       ] : []),
     ],
@@ -265,6 +270,10 @@ export function createElectronBuilderConfig(
       }
       if (vosFlavor) {
         const issues = verifyVosInstalledResources(resourcesDir)
+        for (const file of ['bridge.mjs', 'desktop.mjs', 'dock.mjs', 'SKILL.md', 'runtime/service.mjs',
+          'runtime/server/index.mjs', 'runtime/node_modules/yauzl/package.json', 'runtime/LICENSE']) {
+          await access(join(resourcesDir, 'openmail', file))
+        }
         if (issues.length > 0) throw new Error(`desktop package: VOS resources are incomplete:\n${issues.join('\n')}`)
       }
       // Unsigned Windows builds skip electron-builder's afterSign hook.
