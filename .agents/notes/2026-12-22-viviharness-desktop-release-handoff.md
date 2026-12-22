@@ -1,7 +1,7 @@
 # ViviHarness 桌面版发布交接文档（2026-12-22 晚）
 
-**接手人必读**：main = `8262b10e35d`，已推送。VERSION = `0.3.0-rc.1.vos.04`。
-正式发布只差一步：触发一次 VOS Desktop 构建（`gh workflow run vos-desktop.yml --ref main`），当前排队的 run `51034437235` 出的包**不含**最后的 asar 门槛（`8262b10e35d`），建议取消它从最新 main 重触发。
+**接手人必读**：main = `bb8cf3aada5`，已推送。VERSION = `0.3.0-rc.1.vos.05`。
+发布 run `51052206247`（workflow_dispatch on main）三平台桌面包全部构建成功，正在进行 `publish-desktop` 签名/公证（macOS 托管 runner 容量受限，首次失败作业已重跑）；完成后自动挂 GitHub Release `v0.3.0-rc.1.vos.05` 并触发 App Store 上架。
 
 ---
 
@@ -15,13 +15,14 @@
 | 4 | 模型列表 404 | 桥接层 `/v1` 重复拼接 | `40b361a96fb` 内 | 实测 11 模型、chat 200 |
 | 5 | 安装包解压慢 + 载荷损坏风险 | 插件载荷 18,473 文件（16 份重复嵌套 zod 9,536 文件 + 测试/文档/类型声明） | `115003e8010`：暂存后自动裁剪 → 5,261 文件（-72%） | 实测裁剪后插件可加载 |
 | 6 | 技能启动即 ERR_MODULE_NOT_FOUND | 安装包 skills 目录丢失 `.skill-guard.mjs` / `.capability-socket.mjs`（electron-builder `**/*` 过滤器不带点文件） | `41eb864454f`：copy filter 显式带上 + `verifyVosInstalledResources` 加校验门槛 | 单测：缺失时校验报错 |
-| 7 | mac x64 打包失败（LibreOffice 冒烟转换超时） | 共享 runner 冷启动 soffice 超过 office-kit 默认 60s | `dd628200b6c`：冒烟 profile 超时放宽 300s | 同代码昨日成功，属偶发+已加固 |
+| 7 | mac x64 打包失败（LibreOffice 冒烟转换超时/卡死） | 共享 Intel runner 上 LibreOffice 原生操作偶发卡死（成功构建同一阶段仅 34–50s）；`dd628200b6c` 把引擎超时放宽到 300s 仍不够，且冒烟客户端 fetch 超时（120s/240s）比引擎超时更短，直接暴露成 undici `TimeoutError` | `dd628200b6c` + `bb8cf3aada5`：每个 Office 操作拆为独立 HTTP 请求并记录阶段日志；客户端超时 330s 大于引擎 300s；整次冒烟超时后换新 Host 重试一次 | run `51052206247` mac x64 冒烟全阶段通过（`smoke-runtime.spec.ts` / `prepared-runtime-smoke.spec.ts` 9 passed） |
 | 8 | 安装后启动 ENOENT `dsh\node_modules\@deepseek-ai\dsh-desktop-host not found in ...app.asar` | **不是 asar 缺包**：`stageDesktopHostPackage` 用 `fs.cpSync` 从密封 `app.asar` 目录树复制整个 Host 包，Electron 44 的 ASAR 层不代理 `cpSync`，对 asar 内目录必抛这个误导性的 ENOENT（`existsSync`/`statSync`/`readdirSync`/`readFileSync` 都正常；已在 Electron 44.22 用 asar 夹具实锤） | 本次修复提交：改为递归 `statSync`+`readdirSync`+`readFileSync`/`writeFileSync` 的 asar 兼容复制；`0ba4e7a5273`+`8262b10e35d` 保留 asar 逐包门槛 | Electron 44 实测旧实现抛同错、新实现复制成功；单测 `project-manager.spec.ts` 覆盖嵌套目录与覆盖旧文件 |
 
-## 二、发布流程现状（ViviHarness / vos.04）
+## 二、发布流程现状（ViviHarness / vos.05）
 
-- VERSION = `0.3.0-rc.1.vos.04`（同事 huluxiaohuowa 已 bump，tag `vos-v-harness-v0.3.0-rc.1.vos.04` 已推送）。
-- web 发布（vos-release）上次 dispatch 失败：原因就是上表 #7 mac-x64 冒烟超时（win ✅ / mac arm64 ✅）。**从最新 main 重触发即可**。
+- VERSION = `0.3.0-rc.1.vos.05`，main = `bb8cf3aada5`（含 #1–#8 与冒烟修复）；tag `vos-v-harness-v0.3.0-rc.1.vos.05` 指向 `12491b588f3`（代码同源，仅缺构建脚本修复，不影响产物）。
+- 发布 run `51052206247` 为 `vos-release.yml` workflow_dispatch on main：release ✅、mac x64 ✅、mac arm64 ✅、win x64 ✅；`publish-desktop / source` ✅。
+- 2026-12-22 21:07 CST 首次 `publish-desktop / sign (arm64|x64)` 因 GitHub macOS 托管 runner 容量不足未被领取（注解 `The job was not acquired by Runner of type hosted even after multiple attempts`）被取消；已执行 `POST /actions/runs/51052206247/rerun-failed-jobs` 重跑，等待签名、发布与 appstore。
 - 同事新建了配对发布流程：`vos-release.yml` 只暂存 web 包 artifact；`vos-publish-desktop.yml` 取桌面包+web 包校验后一起挂 GitHub Release；App Store 上架在桌面发布完成之后。桌面构建已支持 workflow_call。
 - 桌面构建产物上传已改为**仅单个安装包文件**（不再带 2.7 万文件的 win-unpacked）。
 
@@ -35,7 +36,7 @@ gh run download <run-id> -n v-harness-win-x64-<run号> -D win-x64
 
 # 2. web 包 + 配对发布（web 包会 stage，桌面包可选 build_run_id 回填或取最新）
 gh workflow run vos-release.yml --ref main
-# 之后 vos-publish-desktop 自动把两者挂上 GitHub Release v0.3.0-rc.1.vos.04 并上架 App Store
+# 之后 vos-publish-desktop 自动把两者挂上 GitHub Release v0.3.0-rc.1.vos.05 并上架 App Store
 ```
 
 **安装包验证清单（装前装后各一遍）**：
