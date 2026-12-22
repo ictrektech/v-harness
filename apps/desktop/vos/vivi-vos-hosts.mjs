@@ -12,6 +12,8 @@ import { certFingerprint, vosOrigin, vosRequest } from './vivi-vos-client.mjs';
 import { createVosGateway } from './vivi-vos-gateway.mjs';
 import { createVosHttpTransport } from './vivi-vos-http.mjs';
 import { startVosCapabilityGateway } from './vivi-vos-capabilities.mjs';
+import fsSync from 'node:fs';
+import os from 'node:os';
 
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
 const projectDir = () => moduleDir;
@@ -51,6 +53,24 @@ async function approveSkill(host, id, operation) {
 let agentSkills;
 const ssh = sshSessions(refreshSkills);
 app.once('before-quit', () => ssh.close());
+
+/**
+ * Overlay the packaged capability transport onto the desktop profile.
+ *
+ * The profile's `node_modules` resolves before the bundled dsh installation,
+ * so a packaged application gains an updated `vh-capabilities` transport
+ * without rebuilding its sealed ASAR. `resources/vos/capability-transport`
+ * carries the compiled package; absent (source and fresh CI builds), the
+ * bundled copy wins and this is a no-op.
+ */
+function stageCapabilityTransport() {
+  const source = path.join(moduleDir, 'capability-transport');
+  if (!fsSync.existsSync(path.join(source, 'package.json'))) return;
+  const home = process.env.DSH_HOME ?? path.join(os.homedir(), '.dsh');
+  const target = path.join(home, 'profiles', 'desktop', 'node_modules', '@deepseek-ai', 'dsh-host-vh-capabilities');
+  fsSync.cpSync(source, target, { recursive: true, force: true, dereference: true });
+}
+
 async function approveSsh(host, command) {
   const zh = app.getLocale().startsWith('zh');
   const { sshUser, sshPort } = connectionOptions(host);
@@ -487,6 +507,7 @@ export async function configureVosAsr() {
     ...(capabilityGateway === undefined ? {} : { capabilityPort: capabilityGateway.port }),
   });
   if (asrBridge) return environment();
+  stageCapabilityTransport();
   const gatewayTransport = createVosHttpTransport();
   vosGateway = createVosGateway({
     loadHosts,
