@@ -32,6 +32,12 @@ export function vosExtraBundles(registry: Readonly<Record<string, string>>, opti
  */
 export function verifyVosPayload(payload: string): string[]
 /**
+ * Remove non-runtime files and collapse duplicate nested packages so the
+ * installer extracts far fewer files on Windows.
+ * @param payload - staged `agent-plugins` directory.
+ */
+export function pruneVosPayload(payload: string): void
+/**
  * Verify the resources copied into a packaged Desktop application carry the VOS payload.
  * @param resourcesDir - Packaged application resources directory.
  * @returns human-readable issues; empty when complete.

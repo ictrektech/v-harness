@@ -1,12 +1,13 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import {
   PAYLOAD_ONLY_PLUGINS,
   UNPUBLISHED_CLIENT_PACKAGES,
   VOS_EXTRA_HEAD,
+  pruneVosPayload,
   registryStaging,
   verifyVosInstalledResources,
   verifyVosPayload,
@@ -99,6 +100,46 @@ describe('VOS Desktop payload policy', () => {
     expect(args.at(-1)).toBe('dshmarket@1.88.2')
     expect(args.indexOf('--os')).toBeLessThan(args.indexOf('dshmarket@1.88.2'))
     expect(args.indexOf('--cpu')).toBeLessThan(args.indexOf('dshmarket@1.88.2'))
+  })
+
+  it('prunes non-runtime files and collapses duplicate nested packages', () => {
+    const root = mkdtempSync(join(tmpdir(), 'dsh-vos-prune-'))
+    try {
+      const payload = join(root, 'agent-plugins')
+      const modules = join(payload, 'node_modules')
+      const write = (path: string, text: string): void => {
+        mkdirSync(dirname(path), { recursive: true })
+        writeFileSync(path, text)
+      }
+      write(join(modules, 'zod', 'package.json'), JSON.stringify({ name: 'zod', version: '4.6.7' }))
+      for (const plugin of ['@jimp/plugin-a', '@jimp/plugin-b']) {
+        const nested = join(modules, ...plugin.split('/'), 'node_modules', 'zod')
+        write(join(nested, 'package.json'), JSON.stringify({ name: 'zod', version: '3.25.76' }))
+        write(join(nested, 'index.js'), 'module.exports = {}\n')
+        write(join(nested, 'index.d.ts'), 'export {}\n')
+        write(join(nested, 'index.js.map'), '{}\n')
+        write(join(nested, 'README.md'), '# zod\n')
+        write(join(nested, 'LICENSE'), 'MIT\n')
+        write(join(nested, 'test', 'basic.test.js'), 'test\n')
+        write(join(nested, 'src', 'index.ts'), 'export {}\n')
+      }
+      pruneVosPayload(payload)
+
+      const hoisted = join(modules, '@jimp', 'node_modules', 'zod')
+      expect(readFileSync(join(hoisted, 'package.json'), 'utf8')).toContain('3.25.76')
+      expect(existsSync(join(hoisted, 'index.js'))).toBe(true)
+      expect(existsSync(join(hoisted, 'LICENSE'))).toBe(true)
+      expect(existsSync(join(hoisted, 'src', 'index.ts'))).toBe(true)
+      expect(existsSync(join(hoisted, 'index.d.ts'))).toBe(false)
+      expect(existsSync(join(hoisted, 'index.js.map'))).toBe(false)
+      expect(existsSync(join(hoisted, 'README.md'))).toBe(false)
+      expect(existsSync(join(hoisted, 'test'))).toBe(false)
+      expect(existsSync(join(modules, '@jimp', 'plugin-a', 'node_modules', 'zod'))).toBe(false)
+      expect(existsSync(join(modules, '@jimp', 'plugin-b', 'node_modules', 'zod'))).toBe(false)
+      expect(readFileSync(join(modules, 'zod', 'package.json'), 'utf8')).toContain('4.6.7')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 
   it('verifies every package the staged payload declares before and after packaging', () => {

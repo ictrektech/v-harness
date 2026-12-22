@@ -1,7 +1,7 @@
 /** Shared rules for the v-harness Desktop VOS plugin payload. */
 
-import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { dirname, join, relative, sep } from 'node:path'
 
 /** Registry plugins whose npm package the registry does not carry; the image stages them itself. */
 export const PAYLOAD_ONLY_PLUGINS = new Set(['openmotion-dsh'])
@@ -55,6 +55,146 @@ export function verifyVosPayload(payload) {
     if (!existsSync(join(modules, ...name.split('/'), 'package.json'))) issues.push(`missing payload package: ${name}`)
   }
   return issues
+}
+
+const NON_RUNTIME_FILE_SUFFIXES = ['.d.ts', '.d.mts', '.d.cts', '.map', '.log']
+const NON_RUNTIME_DIRECTORIES = new Set([
+  'test',
+  'tests',
+  '__tests__',
+  '__snapshots__',
+  '__image_snapshots__',
+  '.turbo',
+  '.tshy',
+])
+
+/** Remove files and directories that no Desktop runtime reads. @param {string} directory - module tree root. */
+function removeNonRuntimeFiles(directory) {
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const path = join(directory, entry.name)
+    if (entry.isDirectory()) {
+      if (NON_RUNTIME_DIRECTORIES.has(entry.name)) {
+        rmSync(path, { recursive: true, force: true })
+        continue
+      }
+      removeNonRuntimeFiles(path)
+      continue
+    }
+    if (!entry.isFile()) continue
+    const lower = entry.name.toLowerCase()
+    const documentation = lower.endsWith('.md') && !/^(?:license|copying|notice)/u.test(lower)
+    if (documentation || NON_RUNTIME_FILE_SUFFIXES.some(suffix => lower.endsWith(suffix))) rmSync(path, { force: true })
+  }
+}
+
+/** Collect package roots nested below a top-level package. @param {string} modules - top-level node_modules directory. @returns {Array<{ path: string, name: string, version: string, host: string }>} nested packages. */
+function collectNestedPackages(modules) {
+  const found = []
+  const visit = (directory, parts) => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue
+      const nextParts = [...parts, entry.name]
+      const path = join(directory, entry.name)
+      if (entry.name === 'node_modules') {
+        visit(path, nextParts)
+        continue
+      }
+      const manifestPath = join(path, 'package.json')
+      if (existsSync(manifestPath)) {
+        let manifest
+        try {
+          manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+        } catch (_error) {
+          // A malformed nested manifest cannot name a hoistable package.
+          manifest = undefined
+        }
+        const name = typeof manifest?.name === 'string' ? manifest.name : undefined
+        const version = typeof manifest?.version === 'string' ? manifest.version : undefined
+        if (name !== undefined && version !== undefined) {
+          const nameParts = name.split('/')
+          const start = nextParts.length - nameParts.length - 1
+          if (start >= 0 && nextParts[start] === 'node_modules'
+            && nextParts.slice(start + 1).join('/') === name) {
+            found.push({ path, name, version, host: join(modules, ...nextParts.slice(0, start)) })
+          }
+        }
+      }
+      visit(path, nextParts)
+    }
+  }
+  visit(modules, [])
+  return found
+}
+
+/** Common path prefix of module-relative directories. @param {readonly string[]} paths - relative directory paths. @returns {string} relative common prefix. */
+function commonDirectory(paths) {
+  let common = paths[0] === undefined ? [] : paths[0].split(sep)
+  for (const path of paths.slice(1)) {
+    const parts = path.split(sep)
+    let index = 0
+    while (index < common.length && index < parts.length && common[index] === parts[index]) index += 1
+    common = common.slice(0, index)
+  }
+  return common.join(sep)
+}
+
+/** Hoist identical nested packages to their hosts' common ancestor. @param {string} modules - top-level node_modules directory. */
+function deduplicateNestedPackages(modules) {
+  for (let pass = 0; pass < 256; pass += 1) {
+    const groups = new Map()
+    for (const pkg of collectNestedPackages(modules)) {
+      const key = `${pkg.name}\u0000${pkg.version}`
+      const group = groups.get(key) ?? []
+      group.push(pkg)
+      groups.set(key, group)
+    }
+    let moved = false
+    for (const group of groups.values()) {
+      if (group.length < 2) continue
+      const common = commonDirectory(group.map(pkg => relative(modules, pkg.host)))
+      const nameParts = group[0].name.split('/')
+      const target = common === '' ? join(modules, ...nameParts) : join(modules, common, 'node_modules', ...nameParts)
+      if (existsSync(target)) continue
+      const groupPaths = new Set(group.map(pkg => pkg.path))
+      const stop = common === '' ? modules : join(modules, common)
+      let shadowed = false
+      for (const pkg of group) {
+        let current = pkg.host
+        while (current !== stop) {
+          const candidate = join(current, 'node_modules', ...nameParts)
+          if (existsSync(candidate) && !groupPaths.has(candidate)) {
+            shadowed = true
+            break
+          }
+          const parent = dirname(current)
+          if (parent === current) break
+          current = parent
+        }
+        if (shadowed) break
+      }
+      if (shadowed) continue
+      mkdirSync(dirname(target), { recursive: true })
+      cpSync(group[0].path, target, { recursive: true, dereference: true })
+      for (const pkg of group) rmSync(pkg.path, { recursive: true, force: true })
+      moved = true
+      break
+    }
+    if (!moved) return
+  }
+  throw new Error('vos resources: nested package deduplication did not converge')
+}
+
+/**
+ * Remove non-runtime files and collapse duplicate nested packages so the
+ * installer extracts far fewer files on Windows.
+ * @param {string} payload - staged `agent-plugins` directory.
+ * @returns {void}
+ */
+export function pruneVosPayload(payload) {
+  const modules = join(payload, 'node_modules')
+  if (!existsSync(modules)) return
+  deduplicateNestedPackages(modules)
+  removeNonRuntimeFiles(modules)
 }
 
 /**

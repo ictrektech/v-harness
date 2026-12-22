@@ -19,7 +19,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { registryStaging, UNPUBLISHED_CLIENT_PACKAGES, verifyVosPayload } from './vos-resources-policy.mjs'
+import { pruneVosPayload, registryStaging, UNPUBLISHED_CLIENT_PACKAGES, verifyVosPayload } from './vos-resources-policy.mjs'
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, '..', '..', '..')
 const AGENT_PLUGIN_PACKAGES = readFileSync(join(REPOSITORY_ROOT, 'gateway/agent-plugins/plugins.txt'), 'utf8')
@@ -192,6 +192,7 @@ function stageAgentPlugins(out: string): void {
   writeFileSync(manifestPath, `${JSON.stringify(manifest, undefined, 2)}\n`)
   cpSync(REGISTRY_PLUGIN_FILE, join(payload, 'registry-plugins.json'))
   cpSync(OPTIONAL_BUNDLES_FILE, join(payload, 'optional-bundles.json'))
+  pruneVosPayload(payload)
 }
 
 /**
