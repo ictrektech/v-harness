@@ -168,20 +168,10 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
               style="display: contents;"
             >
               <span
-                class="localBuildBrand copyVersion"
+                class="fallbackBrandName copyVersion"
                 data-copy-version="true"
               >
-                <span
-                  class="localBuildTitle"
-                >
-                  v-harness
-                </span>
-                <span
-                  class="buildVersion"
-                  title="1.2.3-rc.4-abc1234-dirty"
-                >
-                  1.2.3-rc.4-abc1234-dirty
-                </span>
+                v-harness
               </span>
             </div>
           </span>
@@ -474,20 +464,10 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, capsul
               style="display: contents;"
             >
               <span
-                class="localBuildBrand copyVersion"
+                class="fallbackBrandName copyVersion"
                 data-copy-version="true"
               >
-                <span
-                  class="localBuildTitle"
-                >
-                  v-harness
-                </span>
-                <span
-                  class="buildVersion"
-                  title="1.2.3-rc.4-abc1234-dirty"
-                >
-                  1.2.3-rc.4-abc1234-dirty
-                </span>
+                v-harness
               </span>
             </div>
           </span>
@@ -648,20 +628,10 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
               style="display: contents;"
             >
               <span
-                class="localBuildBrand copyVersion"
+                class="fallbackBrandName copyVersion"
                 data-copy-version="true"
               >
-                <span
-                  class="localBuildTitle"
-                >
-                  v-harness
-                </span>
-                <span
-                  class="buildVersion"
-                  title="1.2.3-rc.4-abc1234-dirty"
-                >
-                  1.2.3-rc.4-abc1234-dirty
-                </span>
+                v-harness
               </span>
             </div>
           </span>

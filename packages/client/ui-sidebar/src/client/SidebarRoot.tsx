@@ -238,7 +238,7 @@ export function SidebarRoot({
   }
 
   const buildVersion = localBuildVersion()
-  // The local-build fallbacks copy the badge text; the brand button below
+  // The local-build fallbacks copy the build version; the brand button below
   // skips New Session for clicks inside them. The click still bubbles, so
   // document-level outside-click listeners see it.
   // Each successful copy bumps the key so a repeated copy replays the toast.
@@ -327,10 +327,8 @@ export function SidebarRoot({
                   fallback: buildVersion === undefined
                     ? <span className={css.fallbackBrandName}>{t('brand.localBuild')}</span>
                     : (
-                      <span className={clsx(css.localBuildBrand, css.copyVersion)} data-copy-version onClick={copyVersion(buildVersion)}>
-                        <span className={css.localBuildTitle}>{t('brand.localBuild')}</span>
-                        {/* The chip may truncate a long release string; the hover title carries the full one. */}
-                        <span className={css.buildVersion} title={buildVersion}>{buildVersion}</span>
+                      <span className={clsx(css.fallbackBrandName, css.copyVersion)} data-copy-version onClick={copyVersion(buildVersion)}>
+                        {t('brand.localBuild')}
                       </span>
                     ),
                 })}

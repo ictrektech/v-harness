@@ -333,28 +333,12 @@
   white-space: nowrap;
 }
 
-.localBuildBrand {
-  flex: none;
-  display: inline-flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 6px;
-  height: 24px;
-  white-space: nowrap;
-}
-
 /* Local-build fallbacks copy the version, also on macOS, where the
    surrounding brand is a window-drag surface. */
 .copyVersion {
   display: inline-flex;
   cursor: pointer;
   -webkit-app-region: no-drag;
-}
-
-.localBuildTitle {
-  font-size: 15px;
-  line-height: 24px;
-  letter-spacing: 0;
 }
 
 .iconButton {
@@ -420,26 +404,6 @@
    secondary icon-button ink. */
 .collapsed .iconButton {
   color: var(--dsw-alias-label-primary);
-}
-
-.buildVersion {
-  flex: none;
-  display: inline-block;
-  height: 13px;
-  padding: 0 5px;
-  border-radius: 3px;
-  color: var(--dsw-alias-label-primary-inverted);
-  background: var(--dsw-alias-label-primary);
-  font-family: var(--ds-font-family-code);
-  font-size: 8px;
-  font-weight: 500;
-  line-height: 13px;
-  /* A release string is longer than the commit hash the badge was sized for;
-     cap the chip and let the hover title carry the full version. */
-  max-width: 118px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* New session fills the row; the session-action HOC layer renders it, then the occupant's controls. */
