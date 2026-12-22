@@ -312,6 +312,7 @@ Function InstallerPaintButton
     !insertmacro InstallerRoundPath $R6 $R7 $R8 $R3
     System::Call 'gdiplus::GdipFillPath(p R5, p R1, p R6)'
     ${If} $R0 == $InstallerBrowse
+    ${OrIf} $R0 == $InstallerChoose
         System::Call 'gdiplus::GdipCreatePen1(i $InstallerBorder, i 0x40000000, i 2, *p .r2)'
         System::Call 'gdiplus::GdipDrawPath(p R5, p r2, p R6)'
         System::Call 'gdiplus::GdipDeletePen(p r2)'
