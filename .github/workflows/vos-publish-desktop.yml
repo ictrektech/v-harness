@@ -3,9 +3,13 @@ on:
   workflow_dispatch:
     inputs:
       build_run_id:
-        description: Successful VOS Desktop run on main for the current VOS release
+        description: Main run ID for desktop backfill or recovery of a failed paired release
         required: true
         type: string
+      intel_signing:
+        description: Use Intel macOS runners for signing when ARM capacity is unavailable
+        type: boolean
+        default: false
   workflow_call:
     secrets:
       APPLE_P12_BASE64: { required: true }
@@ -23,6 +27,8 @@ jobs:
       number: ${{ steps.check.outputs.number }}
       id: ${{ steps.check.outputs.id }}
       sha: ${{ steps.check.outputs.sha }}
+      recovery: ${{ steps.check.outputs.recovery }}
+      version: ${{ steps.check.outputs.version }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -41,11 +47,19 @@ jobs:
           if [[ -n "$BUILD_ID" ]]; then
             [[ "$GITHUB_REF" == refs/heads/main && "$BUILD_ID" =~ ^[0-9]+$ ]]
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_ID" > run.json
-            jq -e '.path == ".github/workflows/vos-desktop.yml" and .head_branch == "main" and
-              .head_repository.full_name == env.GITHUB_REPOSITORY and .event == "workflow_dispatch" and
-              .conclusion == "success"' run.json
-            gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$version" |
-              jq -e --arg vos "ViviHarness_${version}_pull.tar" '(.draft or .prerelease | not) and any(.assets[]; .name == $vos)'
+            jq -e '.head_branch == "main" and .head_repository.full_name == env.GITHUB_REPOSITORY
+              and .event == "workflow_dispatch" and .status == "completed"' run.json
+            if jq -e '.path == ".github/workflows/vos-release.yml" and .conclusion == "failure"' run.json; then
+              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_ID/jobs?per_page=100" |
+                jq -e '[.jobs[] | select(.conclusion == "success") | .name] as $ok |
+                  (["release", "desktop / mac arm64", "desktop / mac x64", "desktop / win x64"] - $ok) == []'
+              echo "recovery=true" >> "$GITHUB_OUTPUT"
+              echo "version=$version" >> "$GITHUB_OUTPUT"
+            else
+              jq -e '.path == ".github/workflows/vos-desktop.yml" and .conclusion == "success"' run.json
+              gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$version" |
+                jq -e --arg vos "ViviHarness_${version}_pull.tar" '(.draft or .prerelease | not) and any(.assets[]; .name == $vos)'
+            fi
             sha=$(jq -r .head_sha run.json)
             number=$(jq -r .run_number run.json)
             git merge-base --is-ancestor "$sha" "$GITHUB_SHA"
@@ -59,7 +73,7 @@ jobs:
 
   sign:
     needs: source
-    runs-on: macos-15
+    runs-on: ${{ inputs.intel_signing && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -114,13 +128,29 @@ jobs:
           name: v-harness-win-x64-${{ needs.source.outputs.number }}
           path: input
       - uses: actions/download-artifact@v7
-        if: ${{ !inputs.build_run_id }}
+        if: ${{ !inputs.build_run_id || needs.source.outputs.recovery == 'true' }}
         with:
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.source.outputs.id }}
           name: vos-package
           path: vos
       - name: Attach installers and verify GitHub asset digests
         env:
           GH_TOKEN: ${{ github.token }}
-          BACKFILL: ${{ inputs.build_run_id != '' }}
+          BACKFILL: ${{ inputs.build_run_id != '' && needs.source.outputs.recovery != 'true' }}
           BUILD_SHA: ${{ needs.source.outputs.sha }}
         run: bash .github/scripts/publish-harness.sh
+
+  recover-appstore:
+    needs: [source, publish]
+    if: needs.source.outputs.recovery == 'true'
+    environment: vos-appstore
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: ictrektech/V-Scheduler/.github/actions/request-vos@5cb416b2d000f2af687a999d03a5f7c2411360d5
+        with:
+          app-id: com.ictrek.v-harness
+          version: ${{ needs.source.outputs.version }}
