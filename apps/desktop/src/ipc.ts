@@ -101,6 +101,8 @@ export interface DesktopVosBridge {
   openHosts(): Promise<void>
   /** Open or focus the MiniSkydive settings window. */
   openMiniSkydive(): Promise<void>
+  /** Open the embedded mailbox in the workspace. */
+  openMail(): Promise<void>
 }
 
 /** Product documents cannot supply update versions, package URLs, or installation authorization. */

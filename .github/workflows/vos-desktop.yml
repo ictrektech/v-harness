@@ -79,6 +79,20 @@ jobs:
           python-version: '3.12'
           architecture: ${{ matrix.arch }}
 
+      - name: Resolve CitrusMail revision
+        shell: bash
+        run: echo "MAIL_REV=$(cat scripts/openmail/revision)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v6
+        with:
+          repository: citrusmail/citrusmail
+          ref: ${{ env.MAIL_REV }}
+          path: citrusmail-source
+          persist-credentials: false
+      - name: Build embedded CitrusMail
+        run: python scripts/openmail/build.py citrusmail-source
+      - name: Smoke test the local mail listener
+        run: node --test scripts/openmail-smoke.test.mjs
+
       - name: Freeze MiniSkydive for the target desktop
         shell: bash
         run: python scripts/miniskydive/build.py mini-source

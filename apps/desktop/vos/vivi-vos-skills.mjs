@@ -86,7 +86,7 @@ async function mergeShippedSkills(dir, staticDir, reimbursement) {
   }
 }
 
-export async function startAgentSkills({root, reimbursement, staticSkillsDir, hosts, call, approve, ssh, approveSsh, approveRepair = async () => false}) {
+export async function startAgentSkills({root, mail, reimbursement, staticSkillsDir, hosts, call, approve, ssh, approveSsh, approveRepair = async () => false}) {
   const dir = join(root, 'skills');
   await mergeShippedSkills(dir, staticSkillsDir, reimbursement);
   const index = new Map();
@@ -96,6 +96,7 @@ export async function startAgentSkills({root, reimbursement, staticSkillsDir, ho
       res.end(JSON.stringify(data));
     };
     try {
+      if (mail && req.url === '/openmail') return await mail.handle(req, send);
       const item = index.get(req.url);
       if (!item || req.headers.origin || req.headers.authorization !== 'Bearer '+item.key) return send(403,{error:'denied'});
       const host = (await hosts()).find(h => h.id === item.id && (item.ssh || h.password) && h.origin === item.origin && h.username === item.username);
@@ -174,6 +175,13 @@ export async function startAgentSkills({root, reimbursement, staticSkillsDir, ho
   });
   await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve));
   server.unref();
+  if (mail) {
+    try {
+      await mail.install(root, dir, server.address().port);
+    } catch {
+      console.warn('Could not install the local mail skill');
+    }
+  }
   let tail = Promise.resolve();
   function refresh() {
     tail = tail.catch(()=>{}).then(async () => {

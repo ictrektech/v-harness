@@ -157,7 +157,7 @@ describe('installer preparation preserves application dependencies', () => {
     expect(config.extraMetadata).not.toHaveProperty('dshMandatoryUpdatePolicy')
     expect(config.productName).toBe('v-harness')
     const resourceTargets = (config.extraResources as { to: string; from: string }[]).map(entry => entry.to)
-    expect(resourceTargets).toEqual(expect.arrayContaining(['vos', 'vos/skills', 'vos/agent-plugins', 'vos/agent-plugins/node_modules', 'vos/api-docs', 'miniskydive']))
+    expect(resourceTargets).toEqual(expect.arrayContaining(['vos', 'vos/skills', 'vos/agent-plugins', 'vos/agent-plugins/node_modules', 'vos/api-docs', 'openmail', 'miniskydive']))
     expect(resourceTargets).not.toContain('vos/reimbursement')
     for (const target of ['vos/skills', 'vos/agent-plugins', 'vos/agent-plugins/node_modules', 'vos/api-docs']) {
       const entry = (config.extraResources as { to: string; from: string }[]).find(item => item.to === target)

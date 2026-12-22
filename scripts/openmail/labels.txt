@@ -1,0 +1,315 @@
+Sign in with the email you already have|登录已有邮箱
+Gmail, iCloud, Fastmail, your company’s server or any other IMAP account. Vivi Mail looks up the settings for you.|输入邮箱地址即可自动查找服务器设置，支持企业邮箱、Gmail、iCloud 和其他 IMAP 邮箱。
+Use your email password or app password. Your session is encrypted.|请使用邮箱密码或客户端授权码。登录会话会加密保存。
+Sign in to another address. You can switch between them from the menu at the bottom of the sidebar.|登录其他邮箱后，可从侧栏底部菜单切换账户。
+Vivi Mail fills these in from your address. Change them only if your provider gave you different ones.|已根据邮箱地址自动填写。若服务商提供了其他设置，请在此修改。
+Email address|邮箱地址
+Enter server settings yourself|手动设置服务器
+Sign in|登录
+Sign out|退出登录
+Sign in with Microsoft|使用 Microsoft 登录
+Add with Microsoft|添加 Microsoft 邮箱
+Connecting|正在连接
+Add mailbox|添加邮箱
+Add a mailbox|添加邮箱
+Back to your mail|返回邮箱
+Password|密码
+Show password|显示密码
+Hide password|隐藏密码
+Server settings|服务器设置
+Account|账户
+Accounts|账户
+Your name|你的姓名
+Shown to the people you write to.|收件人会看到此名称。
+Only if it isn’t your email address.|仅当登录名与邮箱地址不同时填写。
+Username|用户名
+Incoming|收件
+Outgoing|发件
+Outgoing (optional)|发件（可选）
+Incoming mail|收件服务器
+Outgoing mail (SMTP)|发件服务器（SMTP）
+Server|服务器
+Host|主机
+Port|端口
+Security|安全性
+Encryption|加密
+Protocol|协议
+Calendar & contacts|日历与通讯录
+Calendar (CalDAV)|日历（CalDAV）
+Calendar address (CalDAV)|日历地址（CalDAV）
+Contacts (CardDAV)|通讯录（CardDAV）
+Contacts address (CardDAV)|通讯录地址（CardDAV）
+Leave empty to skip the calendar.|留空即可跳过日历。
+Leave empty to skip contacts.|留空即可跳过通讯录。
+Leave empty to turn contacts off.|留空可关闭通讯录。
+Create app password|创建应用密码
+Mail|邮件
+Contacts|通讯录
+Calendar|日历
+Calendars|日历
+Address book|通讯录
+All contacts|所有联系人
+New contact|新建联系人
+Add email|添加邮箱地址
+Add phone|添加电话
+Add an address|添加地址
+Add Notes|添加备注
+Contact deleted|已删除联系人
+Delete contact|删除联系人
+Edit contact|编辑联系人
+No contact selected|未选择联系人
+Company|公司
+Job title|职位
+Name|姓名
+First name|名
+Last name|姓
+Email|电子邮箱
+Phone|电话
+Birthday|生日
+Note|备注
+Notes|备注
+Home|家庭
+Work|工作
+Other|其他
+Mobile|手机
+Location|地点
+New event|新建日程
+New Event|新建日程
+Create quick event|快速创建日程
+Events|日程
+Event|日程
+Delete Event|删除日程
+Delete event|删除日程
+Start time|开始时间
+End time|结束时间
+All day|全天
+Today|今天
+Tomorrow|明天
+Yesterday|昨天
+Tonight|今晚
+Tomorrow morning|明天上午
+Tomorrow afternoon|明天下午
+Monday morning|周一上午
+Go to today|回到今天
+Time|时间
+Day|日
+Week|周
+Month|月
+Year|年
+Day, week, month, year|日、周、月、年
+Movie at 7pm on Friday|周五晚上七点看电影
+Custom time…|自定义时间…
+Repeat|重复
+Search|搜索
+Search mail|搜索邮件
+Search contacts|搜索联系人
+Search calendar|搜索日程
+Clear search|清空搜索
+No matches|没有匹配项
+Name or address|姓名或地址
+Inbox|收件箱
+All Inboxes|全部收件箱
+All mail|所有邮件
+Archive|归档
+Junk|垃圾邮件
+Spam|垃圾邮件
+Trash|废纸篓
+Drafts|草稿箱
+Sent|已发送
+Outbox|发件箱
+Scheduled|定时发送
+Folders|文件夹
+New folder|新建文件夹
+New folder…|新建文件夹…
+Rename folder|重命名文件夹
+New folder inside|在此新建子文件夹
+Choose or type a new folder|选择或输入新文件夹
+Find or name a folder|查找或命名文件夹
+Top level|顶层
+New message|写邮件
+Compose|写邮件
+Write|撰写
+Write your message|撰写邮件正文
+Write your reply first|请先输入回复
+Message body|邮件正文
+Send|发送
+Send later|稍后发送
+Send now|立即发送
+Don’t send|暂不发送
+Message sent|已发送
+Draft closed|已关闭草稿
+Draft discarded|已丢弃草稿
+Save draft|保存草稿
+Discard|丢弃
+Discard draft|丢弃草稿
+Start a new message?|新建邮件？
+You have an unsent message|有一封未发送的邮件
+Continue writing|继续撰写
+Continue editing|继续编辑
+Add someone to send this to|请添加收件人
+From|发件人
+To|收件人
+Cc|抄送
+Bcc|密送
+Subject|主题
+No subject|无主题
+Attach files|添加附件
+Attachments|附件
+Attachment|附件
+Has attachments|有附件
+Attachments are over 25 MB|附件超过 25 MB
+Download|下载
+Download all|全部下载
+Reply|回复
+Reply all|回复全部
+Forward|转发
+Flag|标记
+Flagged|已标记
+Unflag|取消标记
+Unread|未读
+Mark unread|标为未读
+Mark read|标为已读
+Mark as read|标为已读
+Mark as unread|标为未读
+All read|全部已读
+Nothing flagged|没有标记的邮件
+You’re caught up.|已读完所有邮件。
+No message selected|未选择邮件
+Back to inbox|返回收件箱
+Back to the list|返回列表
+Check for new mail|检查新邮件
+Show pictures from the web|显示网络图片
+Show the quoted message|显示引用内容
+Always allow this sender|始终允许此发件人
+Move to folder|移至文件夹
+Move to|移至
+Move it to|移动到
+Filter messages|筛选邮件
+Filter mail into this folder|将邮件筛选至此文件夹
+Find a sender|查找发件人
+Subscriptions|订阅
+Unsubscribe|退订
+No mailing lists found|没有找到订阅列表
+AI Reply|AI 回复
+Ask AI about all your mail|向 AI 询问邮件内容
+Summary|摘要
+Summarize this message|总结邮件
+Close summary|关闭摘要
+Translate|翻译
+Show original|显示原文
+Write it|开始撰写
+Write it again|重新撰写
+Write reply|撰写回复
+More formal|更正式
+Shorter|更简短
+Longer|更详细
+What the reply should say|希望如何回复
+Model|模型
+Provider|服务商
+Settings|设置
+General|通用
+Appearance|外观
+Theme|主题
+Dark|深色
+Light|浅色
+System|跟随系统
+Color|颜色
+Accent|强调色
+Background|背景
+Brightness|亮度
+Blur|模糊
+Font|字体
+Text size|字号
+Layout|布局
+Switch layout|切换布局
+List only|仅列表
+List and message|列表与邮件
+Show sidebar|显示侧栏
+Hide sidebar|隐藏侧栏
+Open menu|打开菜单
+Close menu|关闭菜单
+Open in new window|在新窗口中打开
+Profile|个人资料
+Profile saved|个人资料已保存
+Signature|签名
+Signature preview|签名预览
+Leave out the signature|不添加签名
+Add it to replies and forwards too|回复和转发时也添加
+Reading|阅读
+Writing|撰写
+Rules|规则
+New rule|新建规则
+No rules yet|还没有规则
+Add condition|添加条件
+Remove condition|移除条件
+Also mark it as read|同时标为已读
+Notifications|通知
+Notify me about new mail|新邮件通知
+Quiet hours|免打扰时段
+Volume|音量
+No sound|静音
+Banners|横幅
+Tracking|跟踪
+Track delivery and opens|跟踪投递和打开状态
+Read receipt request|已读回执请求
+Delivery report|投递报告
+Receipts|回执
+Allowed|已允许
+Blocked|已屏蔽
+Privacy|隐私
+Always|始终
+Ask every time|每次询问
+Keyboard|键盘
+Keyboard shortcuts|键盘快捷键
+Shortcuts|快捷键
+Show shortcuts|显示快捷键
+Your language|你的语言
+Language|语言
+About|关于
+Source code|源代码
+Save|保存
+Save changes|保存更改
+Edit|编辑
+Done|完成
+Next|下一步
+Previous|上一步
+Back|返回
+Add|添加
+Remove|移除
+Delete|删除
+Cancel|取消
+Close|关闭
+Rename|重命名
+Open|打开
+More|更多
+View|查看
+Views|视图
+Show|显示
+All|全部
+Any time|不限时间
+Default|默认
+Custom|自定义
+None|无
+Clear|清除
+Copy|复制
+Undo|撤销
+Stop|停止
+Try again|重试
+Check again|重新检查
+Loading more|正在加载更多
+Couldn’t save|保存失败
+Couldn’t save the contact|无法保存联系人
+Couldn’t delete the contact|无法删除联系人
+Couldn’t load this folder|无法加载此文件夹
+Couldn’t open that mailbox|无法打开邮箱
+Couldn’t open this message|无法打开这封邮件
+Couldn’t move the message|无法移动邮件
+Couldn’t update the message|无法更新邮件
+Couldn’t delete the message|无法删除邮件
+Pick a message from the list, or use j and k to move through it.|从列表中选择邮件，或按 j 和 k 切换。
+New mail shows up here on its own.|新邮件会自动显示在这里。
+Press S on a message to flag it for later.|选中邮件后按 S 键添加标记。
+Ask about any message, then press Enter|输入关于邮件的问题，按回车键提问
+This folder|此文件夹
+Images hidden|已隐藏外部图片
+Loading them tells the sender you opened this message.|加载图片可能会让发件人知道你已打开这封邮件。

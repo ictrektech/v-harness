@@ -1,0 +1,177 @@
+import {randomUUID} from 'node:crypto'
+import {reimbursement} from './archive.mjs'
+let files=[]
+let current=null, archive=null, pending, busy=false, revision=0
+function display(item) {
+  current=item
+  revision++
+}
+function confirm(item) {
+  return new Promise(resolve=>{
+    const id=randomUUID(), previous=current
+    const timer=setTimeout(()=>finish(null),180000)
+    function finish(value) {
+      clearTimeout(timer)
+      pending=null
+      display(previous)
+      resolve(value)
+    }
+    pending={id,finish}
+    display({...item,id})
+  })
+}
+export function review(name,args=[]) {
+  if(name==='mail:preview')return current
+  if(name==='state')return args[0]===revision?null:{revision,item:current}
+  if(name==='mail:answer' && pending && args[0]===pending.id) {
+    pending.finish(args[1])
+    return true
+  }
+  if(name==='mail:file' && current?.mail?.archive && current.draftId===args[0] && Number.isInteger(args[1])) {
+    const file=archive.files[args[1]]
+    if(!file) throw Error('invalid_archive')
+    const base64=file.data.toString('base64')
+    return args[1]===0?{base64,sheet:archive.sheet,strings:archive.strings}:{base64}
+  }
+  throw Error('invalid_request')
+}
+const resources={
+  messages:['list','get','update','move','delete','attachment'], contacts:['list','search','create','update','delete'],
+  calendars:['list'], books:['list'], events:['list','create','update','delete'],
+  folders:['list','create','update','delete'], settings:['get','update'], rules:['list','replace'],
+  senders:['list','replace'],scheduled:['list','update','delete'], subscriptions:['list']
+}
+const extra={
+  'push:key':['push/key','GET'],'push:subscribe':['push/subscribe','POST'],'push:unsubscribe':['push/unsubscribe','POST'],
+  'rules:run':['rules/run','POST'],'subscriptions:unsubscribe':['unsubscribe','POST'],
+  'drafts:save':['drafts','POST'],'drafts:delete':['drafts','DELETE'],
+  'background:get':['background','GET'],'background:set':['background','PUT'],'avatar:get':['avatar','GET'],
+  'notifications:check':['notifications/check','POST'],'receipts:check':['receipts/check','POST'],
+  'receipts:status':['receipts/faivelo','GET'],'receipts:test':['receipts/faivelo','POST'],
+  'ai:get':['ai','GET'],'ai:configure':['ai/keys','PUT'],'ai:reply':['ai/reply','POST'],
+  'ai:translate':['ai/translate','POST'],'ai:summarize':['ai/summarize','POST'],'ai:search':['ai/search','POST'],
+  'accounts:upgrade':['session/upgrade','POST'],'accounts:discover':['discover','POST']
+}
+const actions=Object.keys(extra).concat(['accounts:list','accounts:add','accounts:prepareSend','accounts:remove','accounts:switch',
+  'accounts:get','accounts:update','draft:update','draft:discard','draft:send',
+  ...Object.entries(resources).flatMap(([group,verbs])=>verbs.map(v=>group+':'+v))])
+const isText=value=>typeof value==='string'
+function address(value) {
+  if(!isText(value)||!/^[^\s<>,;@"\\]+@[^\s<>,;@"\\]+$/.test(value))throw Error('invalid_address')
+  return {address:value}
+}
+async function execute({action,args=[]},api) {
+  if(action==='help')return actions
+  if(!actions.includes(action))throw Error('unsupported')
+  if(!Array.isArray(args))throw Error('invalid_request')
+  const [input={}]=args
+  if(action==='draft:discard'){
+    if(!current?.draftId||input!==current.draftId)throw Error('invalid_draft')
+    files=[]
+    archive=null
+    display(null)
+    return {status:'discarded'}
+  }
+  const setup=()=>{
+    display({phase:'setup'})
+    return {status:'configuration_required',step:'add_account'}
+  }
+  if(action==='accounts:add')return setup()
+  if(action==='accounts:discover')return api('discover','POST',{email:address(input.email).address})
+  if(action==='ai:configure' && input.body?.key!==undefined)throw Error('invalid_request')
+  const user=(await api('_auth/session')).user
+  if(!user?.email)return setup()
+  const accounts=user.mailboxes.map(({email,name})=>({id:email,email,label:name}))
+  if(action==='accounts:prepareSend')return {status:'choose_sender',count:accounts.length}
+  if(action==='draft:update') {
+    if(input.draftId&&input.draftId!==current?.draftId)throw Error('invalid_draft')
+    if(current?.mail?.archive&&['writing','cancelled'].includes(current.phase)&&!input.archive&&!input.draftId)
+      throw Error('invalid_draft')
+    const {subject='',bodyText='',accountId='',inReplyToMessageId}=input
+    if(!isText(subject)||!isText(bodyText)||/[\r\n]/.test(subject)||
+       (inReplyToMessageId&&!/^[^\s<>]+$/.test(inReplyToMessageId)))throw Error('invalid_draft')
+    if(accountId&&!accounts.some(a=>a.id===accountId))throw Error('unknown_account')
+    if(input.sendAt && (!/^\d{4}-\d\d-\d\dT/.test(input.sendAt)||!(Date.parse(input.sendAt)>Date.now()+60000)))throw Error('invalid_draft')
+    const mail={sendAt:input.sendAt,bcc:(input.bcc||[]).map(address),subject,bodyText,to:(input.to||[]).map(address),cc:(input.cc||[]).map(address),inReplyToMessageId}
+    const attached=input.attachments??(input.draftId?files:[])
+    if(!Array.isArray(attached)||attached.length>49)throw Error('invalid_draft')
+    const validated=attached.map(({filename,contentType,content})=>{
+      if(!isText(filename)||!filename||filename.length>255||/[\\/:\u0000-\u001f\u202a-\u202e\u2066-\u2069]/.test(filename)
+        ||!isText(contentType)||!/^[-+.\w]+\/[-+.\w]+$/.test(contentType)
+        ||!isText(content)||Buffer.from(content,'base64').toString('base64')!==content)throw Error('invalid_draft')
+      return {filename,contentType,content}
+    })
+    mail.attachments=validated.map(({filename,content})=>({filename,size:Buffer.byteLength(content,'base64')}))
+    mail.readReceipt=input.readReceipt===true
+    archive=input.archive?await reimbursement(input.archive):input.draftId?archive:null
+    files=validated
+    if(archive)mail.archive={name:archive.name,size:archive.bytes.length,files:archive.files.map(f=>({name:f.name,size:f.data.length}))}
+    const draftId=randomUUID()
+    display({phase:'writing',draftId,mail,from:accountId})
+    return {status:'preview',draftId}
+  }
+  if(action==='draft:send') {
+    const item=current
+    if(!item?.draftId||item.draftId!==input||!['writing','cancelled'].includes(item.phase))throw Error('invalid_draft')
+    const {to,cc,bcc,sendAt,subject,bodyText:text,inReplyToMessageId:inReplyTo}=item.mail
+    if(!to.length)throw Error('missing_recipient')
+    const selected=await confirm({...item,phase:'review',senders:accounts})
+    if(!accounts.some(a=>a.id===selected)){
+      display({...item,phase:'cancelled'})
+      return {status:'cancelled'}
+    }
+    const html='<div style="white-space:pre-wrap">'+text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')+'</div>'
+    const attachments=archive?[{filename:archive.name,contentType:'application/zip',content:archive.bytes.toString('base64')}]:[]
+    attachments.push(...files)
+    if(sendAt&&Date.parse(sendAt)<=Date.now()+30000)throw Error('invalid_draft')
+    display({...item,from:selected,phase:'sending'})
+    try {
+      const {messageId,scheduled}=await api('send','POST',{sendAt,message:{to,cc,bcc,subject,text,html,inReplyTo,attachments,readReceipt:item.mail.readReceipt}},selected)
+      if(scheduled){display({...item,from:selected,phase:'scheduled'});return {status:'scheduled',scheduled}}
+      display({...item,from:selected,phase:'sent'})
+      return {status:'sent',from:selected,messageId}
+    } catch(e) {
+      if(e.message==='configuration_required')return setup()
+      display({...item,phase:'failed'})
+      throw Error('send_unconfirmed')
+    }
+  }
+  const account=input.accountId||user.email
+  if(!accounts.some(a=>a.id===account))throw Error('unknown_account')
+  if(await confirm({phase:'approval',detail:account+'\n'+action+'\n'+JSON.stringify(input,null,2)})!==true)
+    return {status:'cancelled'}
+  if(action==='accounts:list')return accounts
+  if(action==='accounts:remove')return api('session/mailbox?email='+encodeURIComponent(account),'DELETE')
+  if(action==='accounts:switch')return api('session/switch','POST',{email:account})
+  if(action==='accounts:update' && account!==user.email)throw Error('unknown_account')
+  const [group,verb]=action.split(':')
+  if(Object.hasOwn(extra,action)){
+    const [route,method]=extra[action]
+    const query=new URLSearchParams(input.query)
+    return api(route+(query.size?'?'+query:''),method,input.body,account)
+  }
+  let path=group==='accounts'?'account':group
+  const method={attachment:'GET',list:'GET',get:'GET',search:'GET',update:group==='contacts'?'PUT':'PATCH',
+    move:'POST',create:'POST',delete:'DELETE',replace:'PUT'}[verb]
+  if((group==='messages'&&verb!=='list')||(['events','contacts','scheduled'].includes(group)&&['update','delete'].includes(verb))) {
+    if(!input.id||/^\.+$/.test(input.id))throw Error('invalid_request')
+    path+='/'+encodeURIComponent(input.id)+(verb==='move'?'/move':'')
+  }
+  if(verb==='attachment'){
+    if(!Number.isSafeInteger(input.index)||input.index<0)throw Error('invalid_request')
+    path+='/attachments/'+input.index
+  }
+  const query=new URLSearchParams(input.query)
+  if(group==='messages'&&!query.has('folder'))query.set('folder','INBOX')
+  if(query.size)path+='?'+query
+  const result=await api(path,method,['GET','DELETE'].includes(method)?undefined:input.body,account,input.timezone)
+  if(action==='contacts:search')return result.filter(c=>[c.name,...c.emails].some(t=>t.toLowerCase().includes(String(input.search||'').toLowerCase()))).slice(0,30)
+  return result
+}
+export async function dispatch(input,api) {
+  if(busy)throw Error('busy')
+  busy=true
+  try{return await execute(input,api)}
+  catch(e){if(e.message==='configuration_required'){display({phase:'setup'});return {status:'configuration_required',step:'add_account'}}throw e}
+  finally{busy=false}
+}

@@ -520,6 +520,7 @@ async function main(): Promise<void> {
   let locale = brandDesktopLocale(windowsLanguage === undefined
     ? resolveDesktopStartupLocale(null, systemLanguages) : resolveDesktopLocale(windowsLanguage), desktopProductName)
   windowsLanguage = locale.id
+  vosRuntime?.updateMailLocale(locale.id)
   let mandatoryPolicy: DesktopMandatoryUpdatePolicy | undefined
   let mandatoryUI: DesktopMandatoryUpdateWindow | undefined
   let policyAuth: DesktopPolicyTestAuth | undefined
@@ -1055,6 +1056,7 @@ async function main(): Promise<void> {
     writeDesktopLocaleCache(app.getPath('userData'), current.id)
     if (current.id === locale.id) return
     locale = current
+    vosRuntime?.updateMailLocale(locale.id)
     platformView.notifyLocaleChanged()
     windowsLanguage = locale.id
     refreshApplicationMenu()
@@ -1156,6 +1158,7 @@ async function main(): Promise<void> {
   if (vosFlavor) ipcMain.handle(DESKTOP_IPC.desktopVos, async (event, action: unknown) => {
     assertProductSender(event)
     if (vosRuntime === undefined) throw new Error('Desktop VOS runtime is unavailable.')
+    if (action === 'open-mail') return vosRuntime.showMail(locale.id)
     if (action === 'open-hosts') { vosRuntime.showVosHosts(); return }
     if (action === 'open-miniskydive') {
       await vosRuntime.showMiniSkydive(join(app.getPath('userData'), 'MiniSkydive'), locale.id)
@@ -1682,6 +1685,7 @@ async function main(): Promise<void> {
     locale = brandDesktopLocale(resolveDesktopStartupLocale(state.localePreference, systemLanguages), desktopProductName)
     writeDesktopLocaleCache(app.getPath('userData'), locale.id)
     windowsLanguage = locale.id
+    vosRuntime?.updateMailLocale(locale.id)
     refreshApplicationMenu()
     if (!vosFlavor && !enteredWorkspace && needsWelcome({ loggedIn: state.loggedIn, hasApiKey: state.hasApiKey })) {
       // A later login must retain its own activation policy instead of replaying startup focus.

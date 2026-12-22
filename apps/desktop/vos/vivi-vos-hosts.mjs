@@ -80,13 +80,30 @@ async function skillCall(host, route, options) {
   return client(host, route, { ...options, token });
 }
 
+let mail;
+export function updateMailLocale(locale) {
+  mail?.updateLocale(locale);
+}
+export async function showMail(locale) {
+  if (!mail) throw new Error('Mail unavailable');
+  await mail.show(locale);
+}
+
 async function setupSkills() {
+  const entry = app.isPackaged
+    ? path.join(process.resourcesPath, 'openmail', 'bridge.mjs')
+    : path.resolve(moduleDir, '../../../scripts/openmail/bridge.mjs');
+  try {
+    mail = await import(pathToFileURL(entry).href);
+  } catch {
+    console.warn('Could not load the mail adapter');
+  }
   const root = path.join(app.getPath('userData'), 'agent');
   const staticSkillsDir = app.isPackaged ? path.join(moduleDir, 'skills')
     : path.resolve(moduleDir, '../../../skills');
   const reimbursement = path.join(staticSkillsDir, 'reimbursement');
   agentSkills = await startAgentSkills({
-    root, reimbursement, staticSkillsDir, hosts: loadHosts, ssh, approveSsh,
+    root, reimbursement, staticSkillsDir, mail: mail?.mailBridge(), hosts: loadHosts, ssh, approveSsh,
     call: skillCall,
     approve: approveSkill,
     approveRepair: approveSkill,

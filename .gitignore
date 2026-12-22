@@ -70,3 +70,4 @@ wish-*-view.png
 /Heap.*.heapsnapshot
 /report.*.json
 scripts/miniskydive/runtime/
+/scripts/openmail/runtime/

@@ -22,7 +22,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import clsx from 'clsx'
 import {
-  FishLogo, IconAppsAddOutlineRegular, IconNewChatOutlineMedium, IconNewChatOutlineRegular,
+  FishLogo, IconAppsAddOutlineRegular, IconMailReadOutlineRegular, IconNewChatOutlineMedium, IconNewChatOutlineRegular,
   IconPanelLeftOutlineRegular, IconPinFillRegular, focusWithoutRing, isBehindModal, isDarwinDesktop, Menu, ShortcutKeys, Toast,
   Tooltip, useModalLayer, writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -242,6 +242,11 @@ export function SidebarRoot({
   // skips New Session for clicks inside them. The click still bubbles, so
   // document-level outside-click listeners see it.
   // Each successful copy bumps the key so a repeated copy replays the toast.
+  const openMail = (globalThis as typeof globalThis & {
+    dshDesktop?: { desktopVos?: { openMail?: () => Promise<void> } }
+  }).dshDesktop?.desktopVos?.openMail
+  const [mailFailed, setMailFailed] = useState(false)
+  const clearMailError = useCallback(() => setMailFailed(false), [])
   const [copiedToast, setCopiedToast] = useState<number | null>(null)
   const clearCopiedToast = useCallback((): void => { setCopiedToast(null) }, [])
   const openPanel = useCallback((id: string): void => {
@@ -297,6 +302,7 @@ export function SidebarRoot({
         !drawer && collapsed && wide && css.fading, !pointerInside && css.quietBars,
       )}
       style={wide ? { width: !drawer && collapsed ? lastWideWidth.current : width } : undefined}
+      data-vivi-sidebar={openMail ? '' : undefined}
       data-sidebar-animating={animating || undefined}
       onPointerEnter={trackPointer}
       onPointerMove={trackPointer}
@@ -383,6 +389,21 @@ export function SidebarRoot({
           })}
         </div>
       )}
+
+      {openMail && (
+        <div className={css.newSessionRow}>
+          <Tooltip label={t('mail.open')} side={captionTooltipSide} disabled={wide}>
+            <button type="button" data-vivi-mail="" className={css.newSession} aria-label={t('mail.open')}
+              onClick={() => { void openMail().catch(() => setMailFailed(true)) }}>
+              <span className={css.newSessionContent}>
+                <IconMailReadOutlineRegular size={wide ? 14 : 18} />
+                {wide && <span className={clsx(css.newSessionLabel, css.wide)}>{t('mail.open')}</span>}
+              </span>
+            </button>
+          </Tooltip>
+        </div>
+      )}
+      {mailFailed && <Toast text={t('mail.failed')} onDone={clearMailError} />}
 
       <div className={css.scrollRegion}>
         <div
