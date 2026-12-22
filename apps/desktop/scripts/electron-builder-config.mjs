@@ -250,7 +250,7 @@ export function createElectronBuilderConfig(
         await writeMacOSAppUpdateConfig(resourcesDir, resolveMacOSAppUpdateFeed(context.packager.config.publish),
           context.packager.appInfo.updaterCacheDirName)
       }
-      await verifyDesktopRuntime(buildPaths.dsh, productVersion, { platform: resolvedPlatform, arch: resolvedArch })
+      const runtimeDescriptor = await verifyDesktopRuntime(buildPaths.dsh, productVersion, { platform: resolvedPlatform, arch: resolvedArch })
       // A deployed application once booted straight into ENOENT because the
       // packed ASAR lacked a shared package its runtime descriptor promised;
       // the tree-level verification above cannot see into the archive. Assert
@@ -259,7 +259,6 @@ export function createElectronBuilderConfig(
       if (existsSync(asarPath)) {
         const { readAsar } = await import('app-builder-lib/out/asar/asar.js')
         const archive = await readAsar(asarPath)
-        const runtimeDescriptor = await verifyDesktopRuntime(buildPaths.dsh, productVersion, { platform: resolvedPlatform, arch: resolvedArch })
         for (const sharedPackage of runtimeDescriptor.sharedPackages) {
           archive.getFile(join('dsh', sharedPackage.path, 'package.json'), false)
         }
