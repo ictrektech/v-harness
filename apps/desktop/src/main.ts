@@ -448,7 +448,7 @@ async function main(): Promise<void> {
   const paths = resolveDesktopPaths()
   const development = !app.isPackaged
   let vosRuntime: VosDesktopRuntime | undefined
-  let vosEnvironment: { origin: string; key: string; skillsDir?: string; gateway?: VosGatewayProxy } | undefined
+  let vosEnvironment: Awaited<ReturnType<VosDesktopRuntime['configureVosAsr']>> | undefined
   if (vosFlavor) {
     try {
       vosRuntime = await loadVosDesktopRuntime({

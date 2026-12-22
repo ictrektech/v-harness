@@ -5,6 +5,7 @@ on:
   push:
     tags: ["vos-desktop-v*"]
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -93,7 +94,7 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: v-harness-${{ matrix.platform }}-${{ matrix.arch }}-${{ github.run_number }}
-          path: apps/desktop/.desktop-build/targets/${{ matrix.target }}/unsigned-artifacts/*
+          path: apps/desktop/.desktop-build/targets/${{ matrix.target }}/unsigned-artifacts/*-unsigned.${{ matrix.platform == 'mac' && 'dmg' || 'exe' }}
           if-no-files-found: error
           retention-days: 14
 
