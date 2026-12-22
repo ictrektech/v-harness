@@ -44,6 +44,36 @@ it('retains payload progress and termination details when the child fails', asyn
   expect(smokeDesktopRuntime).not.toHaveBeenCalled()
 })
 
+it('retries the runtime smoke once after a stalled Office timeout', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'prepared-runtime-retry-'))
+  roots.push(root)
+  const fixture = runtimeFixture(root)
+  const target = { platform: 'darwin' as const, arch: 'x64' }
+  writeDesktopRuntime(root, fixture.release, fixture.sharedPackages.map(entry => entry.name), target)
+  const descriptor = await verifyDesktopRuntime(root, fixture.release.version, target)
+  vi.mocked(smokeDesktopRuntime).mockRejectedValueOnce(
+    new DOMException('The operation was aborted due to timeout', 'TimeoutError'),
+  )
+  const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true)
+  await smokePreparedRuntime(root, join(root, 'target-electron'), join(root, 'runtime'), descriptor)
+  expect(smokeDesktopRuntime).toHaveBeenCalledTimes(2)
+  expect(stderr).toHaveBeenCalledWith(expect.stringContaining('retrying with a fresh Host'))
+})
+
+it('does not retry a deterministic runtime smoke failure', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'prepared-runtime-failure-'))
+  roots.push(root)
+  const fixture = runtimeFixture(root)
+  const target = { platform: 'darwin' as const, arch: 'x64' }
+  writeDesktopRuntime(root, fixture.release, fixture.sharedPackages.map(entry => entry.name), target)
+  const descriptor = await verifyDesktopRuntime(root, fixture.release.version, target)
+  const failure = new Error('desktop runtime: packaged frontend smoke failed')
+  vi.mocked(smokeDesktopRuntime).mockRejectedValueOnce(failure)
+  await expect(smokePreparedRuntime(root, join(root, 'target-electron'), join(root, 'runtime'), descriptor))
+    .rejects.toBe(failure)
+  expect(smokeDesktopRuntime).toHaveBeenCalledTimes(1)
+})
+
 it('smokes an x64 target verified on an arm64 build host without revalidating against the host', async () => {
   const root = mkdtempSync(join(tmpdir(), 'prepared-runtime-target-'))
   roots.push(root)
