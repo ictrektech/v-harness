@@ -86,20 +86,20 @@ describe('desktop build paths', () => {
     })
   })
 
-  it('locates v-harness assembled executables under the VOS product name', () => {
+  it('locates ViviHarness assembled executables under the VOS product name', () => {
     const env = { DSH_DESKTOP_FLAVOR: 'vos' }
     const artifacts = desktopTargetBuildPaths('mac-arm64').unsignedArtifacts
-    const mac = join(artifacts, 'mac-arm64', 'v-harness.app', 'Contents')
+    const mac = join(artifacts, 'mac-arm64', 'ViviHarness.app', 'Contents')
     expect(unpackedDesktopPaths(artifacts, 'mac-arm64', env)).toEqual({
-      executable: join(mac, 'MacOS', 'v-harness'), resources: join(mac, 'Resources'),
+      executable: join(mac, 'MacOS', 'ViviHarness'), resources: join(mac, 'Resources'),
     })
     const win = join(artifacts, 'win-unpacked')
     expect(unpackedDesktopPaths(artifacts, 'win-x64', env)).toEqual({
-      executable: join(win, 'v-harness.exe'), resources: join(win, 'resources'),
+      executable: join(win, 'ViviHarness.exe'), resources: join(win, 'resources'),
     })
     const linux = join(artifacts, 'linux-unpacked')
     expect(unpackedDesktopPaths(artifacts, 'linux-x64', env)).toEqual({
-      executable: join(linux, 'v-harness'), resources: join(linux, 'resources'),
+      executable: join(linux, 'ViviHarness'), resources: join(linux, 'resources'),
     })
   })
 

@@ -166,16 +166,23 @@ describe('VOS Desktop payload policy', () => {
       writePackage('dshmarket')
       for (const name of required.filter(entry => entry !== 'dshmarket')) writePackage(name)
       mkdirSync(join(root, 'vos', 'skills'), { recursive: true })
+      for (const helper of ['.skill-guard.mjs', '.capability-socket.mjs']) {
+        writeFileSync(join(root, 'vos', 'skills', helper), 'export {}\n')
+      }
       for (const language of ['zh', 'en']) {
         mkdirSync(join(root, 'vos', 'api-docs'), { recursive: true })
         writeFileSync(join(root, 'vos', 'api-docs', `api-${language}.md`), '# API\n')
       }
       expect(verifyVosInstalledResources(root)).toEqual([])
+      rmSync(join(root, 'vos', 'skills', '.capability-socket.mjs'))
+      expect(verifyVosInstalledResources(root)).toEqual([expect.stringContaining('missing VOS skill helper')])
       rmSync(join(root, 'vos', 'skills'), { recursive: true, force: true })
       rmSync(join(root, 'vos', 'api-docs', 'api-en.md'))
       expect(verifyVosInstalledResources(root)).toEqual([
         expect.stringContaining('missing VOS skills'),
-        expect.stringContaining('missing API documentation'),
+        expect.stringContaining('missing VOS skill helper: '),
+        expect.stringContaining('missing VOS skill helper: '),
+        expect.stringContaining('missing API documentation: '),
       ])
     } finally {
       rmSync(root, { recursive: true, force: true })

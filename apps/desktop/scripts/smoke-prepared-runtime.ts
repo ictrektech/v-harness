@@ -11,6 +11,14 @@ import { scrubWindowsSigningEnvironment } from './windows-sign.mjs'
 import { smokeDesktopRuntime } from './smoke-runtime.ts'
 import { verifyRuntimeArchive } from './verify-runtime-archive.ts'
 
+/** Attempts for the runtime smoke when a shared runner stalls on an Office operation. */
+const SMOKE_ATTEMPTS = 2
+
+/** Whether a smoke failure is a timeout that a fresh Host and profile may clear. */
+function isTimeoutFailure(error: unknown): boolean {
+  return error instanceof Error && (error.name === 'TimeoutError' || /timed out|timeout/iu.test(error.message))
+}
+
 /**
  * Exercise real runtime files and Host composition, including an ASAR root when packaged.
  * @param root Prepared or archived dsh directory.
@@ -42,7 +50,16 @@ export async function smokePreparedRuntime(
       throw error
     })
     process.stdout.write(stdout)
-    await smokeDesktopRuntime(root, node, descriptor, environment, resourcesRuntime)
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        await smokeDesktopRuntime(root, node, descriptor, environment, resourcesRuntime)
+        break
+      } catch (error) {
+        if (attempt >= SMOKE_ATTEMPTS || !isTimeoutFailure(error)) throw error
+        const reason = error instanceof Error ? error.message : String(error)
+        process.stderr.write(`desktop runtime: smoke attempt ${attempt} timed out; retrying with a fresh Host: ${reason}\n`)
+      }
+    }
   } finally {
     await rm(cache, { recursive: true, force: true })
   }

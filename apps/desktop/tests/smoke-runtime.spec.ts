@@ -76,9 +76,9 @@ it('uses the private readiness Cookie for every packaged runtime HTTP probe', as
       else if (path === '/desktop-smoke-installed') response.end('installed plugin ready')
       else if (path === '/desktop-smoke-skills') response.end(JSON.stringify(loadedSkills))
       else if (path?.startsWith('/desktop-smoke-office/')) response.end('%PDF-1.7\nfixture\n%%EOF')
-      else if (path?.startsWith('/desktop-smoke-office-operations/')) response.end(JSON.stringify({
-        images: ['89504e470d0a1a0a'], converted: '504b0304', recalculated: path.endsWith('/xlsx') ? '504b0304' : null,
-      }))
+      else if (path?.startsWith('/desktop-smoke-office-images/')) response.end(JSON.stringify({ images: ['89504e470d0a1a0a'] }))
+      else if (path?.startsWith('/desktop-smoke-office-convert/')) response.end(JSON.stringify({ converted: '504b0304' }))
+      else if (path === '/desktop-smoke-office-recalculate/xlsx') response.end(JSON.stringify({ recalculated: '504b0304' }))
       else response.writeHead(404).end()
     },
   }))
@@ -108,7 +108,10 @@ it('uses the private readiness Cookie for every packaged runtime HTTP probe', as
   expect(requests.map(request => request.path)).toEqual([
     '/', '/desktop-smoke', '/desktop-smoke-install', '/desktop-smoke-installed', '/desktop-smoke-skills',
     '/desktop-smoke-office/docx', '/desktop-smoke-office/xlsx', '/desktop-smoke-office/pptx',
-    '/desktop-smoke-office-operations/docx', '/desktop-smoke-office-operations/xlsx', '/desktop-smoke-office-operations/pptx',
+    '/desktop-smoke-office-images/docx', '/desktop-smoke-office-convert/docx',
+    '/desktop-smoke-office-images/xlsx', '/desktop-smoke-office-convert/xlsx',
+    '/desktop-smoke-office-images/pptx', '/desktop-smoke-office-convert/pptx',
+    '/desktop-smoke-office-recalculate/xlsx',
   ])
   expect(requests.every(request => request.cookie === cookie)).toBe(true)
   expect(boundary.stop).toHaveBeenCalledOnce()

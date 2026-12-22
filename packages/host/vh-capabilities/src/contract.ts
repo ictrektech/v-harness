@@ -81,9 +81,11 @@ export interface CapabilityContract {
  * so "cannot be trusted" must mean "not a contract" rather than "read it
  * anyway".
  * @param path - absolute path of `capabilities.json`.
+ * @param platform - process platform; Windows has no permission bits (files
+ *   always read 0666), so the group/world check applies only on POSIX.
  * @returns the contract, or `undefined` when this process must not listen.
  */
-export function readCapabilityContract(path: string): CapabilityContract | undefined {
+export function readCapabilityContract(path: string, platform: NodeJS.Platform = process.platform): CapabilityContract | undefined {
   let fd: number
   try {
     fd = openSync(path, SAFE_OPEN)
@@ -93,7 +95,7 @@ export function readCapabilityContract(path: string): CapabilityContract | undef
   try {
     const info = fstatSync(fd)
     if (!info.isFile()) return undefined
-    if ((info.mode & 0o077) !== 0) return undefined
+    if (platform !== 'win32' && (info.mode & 0o077) !== 0) return undefined
     /* v8 ignore next -- Node defines getuid wherever a unix socket can exist; the guard only keeps the comparison typed. */
     const uid = typeof process.getuid === 'function' ? process.getuid() : undefined
     /* v8 ignore next -- a foreign owner can only be produced by root-owned test fixtures. */

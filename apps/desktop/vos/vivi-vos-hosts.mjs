@@ -11,7 +11,9 @@ import { vosAppId, vosAppStatus, vosInstallOptions, vosLifecycleRequest, vosStor
 import { certFingerprint, vosOrigin, vosRequest } from './vivi-vos-client.mjs';
 import { createVosGateway } from './vivi-vos-gateway.mjs';
 import { createVosHttpTransport } from './vivi-vos-http.mjs';
-import { startVosCapabilityGateway } from './vivi-vos-capabilities.mjs';
+import { startVosCapabilityGateway, capabilitySocket } from './vivi-vos-capabilities.mjs';
+import fsSync from 'node:fs';
+import os from 'node:os';
 
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
 const projectDir = () => moduleDir;
@@ -51,6 +53,24 @@ async function approveSkill(host, id, operation) {
 let agentSkills;
 const ssh = sshSessions(refreshSkills);
 app.once('before-quit', () => ssh.close());
+
+/**
+ * Overlay the packaged capability transport onto the desktop profile.
+ *
+ * The profile's `node_modules` resolves before the bundled dsh installation,
+ * so a packaged application gains an updated `vh-capabilities` transport
+ * without rebuilding its sealed ASAR. `resources/vos/capability-transport`
+ * carries the compiled package; absent (source and fresh CI builds), the
+ * bundled copy wins and this is a no-op.
+ */
+function stageCapabilityTransport() {
+  const source = path.join(moduleDir, 'capability-transport');
+  if (!fsSync.existsSync(path.join(source, 'package.json'))) return;
+  const home = process.env.DSH_HOME ?? path.join(os.homedir(), '.dsh');
+  const target = path.join(home, 'profiles', 'desktop', 'node_modules', '@deepseek-ai', 'dsh-host-vh-capabilities');
+  fsSync.cpSync(source, target, { recursive: true, force: true, dereference: true });
+}
+
 async function approveSsh(host, command) {
   const zh = app.getLocale().startsWith('zh');
   const { sshUser, sshPort } = connectionOptions(host);
@@ -478,7 +498,7 @@ ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
 export function showVosHosts() {
   if (manager && !manager.isDestroyed()) { manager.focus(); return; }
   manager = new BrowserWindow({
-    title: 'v-harness · VOS',
+    title: 'ViviHarness · VOS',
     width: 930, height: 765, minWidth: 650, minHeight: 520, autoHideMenuBar: true,
     webPreferences: {
       additionalArguments: [app.getLocale().startsWith('zh') ? '--vivi-language=zh' : '--vivi-language=en'],
@@ -504,6 +524,7 @@ export async function configureVosAsr() {
     ...(capabilityGateway === undefined ? {} : { capabilityPort: capabilityGateway.port }),
   });
   if (asrBridge) return environment();
+  stageCapabilityTransport();
   const gatewayTransport = createVosHttpTransport();
   vosGateway = createVosGateway({
     loadHosts,
@@ -517,6 +538,16 @@ export async function configureVosAsr() {
     credentials: platformCredentials,
     transport: gatewayTransport,
     gateway: vosGateway,
+  }).then((started) => {
+    // The Host reads this before its capability plugin loads; setting it on the
+    // main process environment keeps older shells (which build the Host env
+    // from `process.env`) working without their own change.
+    process.env.VH_GATEWAY_PORT = String(started.port);
+    // The Photocraft tools resolve their endpoint from the environment, and
+    // the image-studio node-management skill dials this pipe directly.
+    process.env.VH_PHOTOCRAFT_ENDPOINT = `http://127.0.0.1:${String(started.port)}/__vh/egress/photocraft`;
+    process.env.VH_SCHEDULER_SOCKET = capabilitySocket('v-scheduler');
+    return started;
   }).catch((error) => {
     console.warn('desktop capability gateway unavailable:', error instanceof Error ? error.message : error);
     return undefined;

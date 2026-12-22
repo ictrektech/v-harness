@@ -6,9 +6,12 @@ import {
   lstatSync,
   mkdirSync,
   openSync,
+  readdirSync,
   realpathSync,
   closeSync,
   readFileSync,
+  rmSync,
+  statSync,
   unlinkSync,
   writeFileSync,
   writeSync,
@@ -56,6 +59,23 @@ function defaultVosFlavor(): boolean {
 const WORKSPACE_SETTINGS = 'nodeLinker: hoisted\nautoInstallPeers: false\n'
 function writeJson(path: string, value: unknown): void {
   writeFileSync(path, `${JSON.stringify(value, undefined, 2)}\n`, { mode: 0o600 })
+}
+
+/**
+ * Copy a directory that may live inside the sealed application ASAR.
+ * Electron's ASAR layer serves stat, directory listings and file reads but not
+ * `cpSync`, which throws ENOENT for every archive-internal directory.
+ * @param source - Existing directory or file on disk or inside an ASAR archive.
+ * @param target - Destination path; parent directories are created as needed.
+ */
+function copyInstalledTree(source: string, target: string): void {
+  const stats = statSync(source)
+  if (stats.isDirectory()) {
+    mkdirSync(target, { recursive: true })
+    for (const name of readdirSync(source)) copyInstalledTree(join(source, name), join(target, name))
+    return
+  }
+  writeFileSync(target, readFileSync(source), { mode: (stats.mode & 0o777) || 0o644 })
 }
 
 function workspaceFile(overrides: Readonly<Record<string, string>> = {}): string {
@@ -119,8 +139,27 @@ export class DesktopProjectManager {
       if (this.vosFlavor && this.vosAgentPluginsDir !== undefined) {
         stageVosPlugins(this.paths.profile, this.vosAgentPluginsDir)
       }
+      this.stageDesktopHostPackage()
       removeLinkProjections(this.paths.profile)
     })
+  }
+
+  /**
+   * Copy the bundled private Host package into the profile scope.
+   *
+   * The plugin loader resolves bundle entries from the profile's own
+   * `node_modules`, which a packaged application keeps without this package:
+   * the installation copy lives inside the sealed ASAR, unreachable from the
+   * profile-anchored import. Without the copy, every bundle row the private
+   * Host declares (the VOS settings routes and V-Voice dictation) fails to
+   * import and its routes answer 404.
+   */
+  private stageDesktopHostPackage(): void {
+    const source = join(this.runtime.dsh, 'node_modules', DESKTOP_HOST_PACKAGE)
+    if (!existsSync(join(source, 'package.json'))) return
+    const target = join(this.paths.profile, 'node_modules', DESKTOP_HOST_PACKAGE)
+    rmSync(target, { recursive: true, force: true })
+    copyInstalledTree(source, target)
   }
 
   private async withLock<T>(operation: () => T | Promise<T>): Promise<T> {

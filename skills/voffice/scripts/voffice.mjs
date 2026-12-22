@@ -57,8 +57,8 @@ class UsageError extends Error {}
 function resolveTransport() {
   const explicitSocket = process.env[SOCKET_ENV]
   const socketPath = explicitSocket ?? capabilitySocket('voffice')
-  if (explicitSocket || existsSync(socketPath)) {
-    if (!existsSync(socketPath)) {
+  if (explicitSocket || existsSync(socketPath) || process.platform === 'win32') {
+    if (!existsSync(socketPath) && process.platform !== 'win32') {
       throw new UsageError(
         `V-Office 能力端点不存在（${socketPath}）。请在 v-harness 页面重新登录后再试。`,
       )

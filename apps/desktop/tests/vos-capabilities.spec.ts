@@ -106,7 +106,7 @@ describe('desktop capability gateway', () => {
     const response = await call(gateway.port, '/__vh/egress/voffice/api/v1/me', { key: gateway.key })
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ me: 'host-1' })
-    expect(seen[0]?.route).toBe('/app/com.ictrek.v-office/api/v1/me')
+    expect(seen[0]?.route).toBe('/api/com.ictrek.v-office/api/v1/me')
     expect(seen[0]?.headers.authorization).toBe('Bearer platform-token')
     expect(seen[0]?.headers['x-forwarded-host']).toBe('vos.example')
     expect(seen[0]?.headers['x-forwarded-proto']).toBe('https')

@@ -3,8 +3,8 @@ routers:
   - id: v-harness
     kind: page
     title:
-      zh-CN: v-harness
-      en: v-harness
+      zh-CN: ViviHarness
+      en: ViviHarness
     order: 210
     iframe-src: /app/com.ictrek.v-harness/?v=__APP_VERSION__
     keep-alive: true

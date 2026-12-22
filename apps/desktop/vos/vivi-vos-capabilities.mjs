@@ -23,14 +23,22 @@ import { Readable } from 'node:stream'
 /** Contract schema the Host plugin validates. */
 export const CAPABILITY_CONTRACT_VERSION = 1
 
-/** Capability name → the VOS application ingress path prefix on the platform origin. */
+/** Capability name → the VOS application ingress path prefix on the platform origin.
+ *
+ * The prefix is each application's real platform ingress, which is per-app:
+ * most apps live under `/api/<app-id>`, while album, v-lens and photocraft
+ * keep their `/app/...` roots (photocraft additionally under `/storage`).
+ * Verified by unauthenticated probes on 2026-12-22 (401 = route exists,
+ * 404 = wrong prefix); see the VOS-side diagnosis from the same day.
+ */
 export const CAPABILITY_APPS = {
-  voffice: '/app/com.ictrek.v-office',
+  voffice: '/api/com.ictrek.v-office',
   album: '/app/com.ictrek.ai-album/api',
   'v-lens': '/app/com.ictrek.v-lens',
   photocraft: '/app/com.ictrek.photocraft/storage',
-  weknora: '/app/com.ictrek.weknora',
-  'image-studio': '/app/com.ictrek.image-studio',
+  weknora: '/api/com.ictrek.hybrag',
+  'image-studio': '/api/com.ictrek.image-studio',
+  'v-scheduler': '/api/com.ictrek.v-scheduler',
 }
 
 /** Capabilities the desktop delegates, in contract order. */

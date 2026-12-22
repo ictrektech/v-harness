@@ -206,6 +206,11 @@ export function verifyVosInstalledResources(resourcesDir) {
   const issues = verifyVosPayload(join(resourcesDir, 'vos', 'agent-plugins'))
   const skills = join(resourcesDir, 'vos', 'skills')
   if (!existsSync(skills)) issues.push(`missing VOS skills: ${skills}`)
+  // Dotfiles a `**/*` copy filter silently drops; every shipped skill imports
+  // the guard at startup and the capability skills import the socket helper.
+  for (const name of ['.skill-guard.mjs', '.capability-socket.mjs']) {
+    if (!existsSync(join(skills, name))) issues.push(`missing VOS skill helper: ${join(skills, name)}`)
+  }
   for (const language of ['zh', 'en']) {
     const file = join(resourcesDir, 'vos', 'api-docs', `api-${language}.md`)
     if (!existsSync(file)) issues.push(`missing API documentation: ${file}`)

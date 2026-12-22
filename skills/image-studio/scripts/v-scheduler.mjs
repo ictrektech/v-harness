@@ -4,6 +4,7 @@ import { request as httpRequest } from 'node:http';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { assertSkillEnabled } from '../../.skill-guard.mjs';
+import { capabilitySocket } from '../../.capability-socket.mjs';
 await assertSkillEnabled('image-studio');
 
 class CliError extends Error {}
@@ -23,7 +24,10 @@ function requireArgument(value, name) {
   return value;
 }
 function resolveConnection() {
-  return { socketPath: process.env.VH_SCHEDULER_SOCKET ?? join(homedir(), '.dsh', 'v-scheduler.sock') };
+  // Windows has no file sockets: the capability transport rides a named pipe
+  // there (`capabilitySocket`), matching what the host binds for this skill.
+  const socketPath = process.env.VH_SCHEDULER_SOCKET ?? capabilitySocket('v-scheduler');
+  return { socketPath };
 }
 function print(value) { console.log(JSON.stringify(value, null, 2)); }
 async function request(connection, path, { method, body }) {

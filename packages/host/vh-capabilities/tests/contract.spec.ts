@@ -124,6 +124,12 @@ describe('readCapabilityContract', () => {
     expect(Date.now() - started).toBeLessThan(2_000)
   })
 
+  it('accepts a world-readable contract on Windows, where files always read 0666', async () => {
+    const path = await contract({ version: CONTRACT_VERSION, key: KEY, capabilities: ['image-studio'] }, 0o666)
+    expect(readCapabilityContract(path, 'win32')).toMatchObject({ key: KEY, capabilities: ['image-studio'] })
+    expect(readCapabilityContract(path, 'linux')).toBeUndefined()
+  })
+
   it('keeps POSIX file sockets and derives one Windows pipe per home and capability', () => {
     expect(capabilitySocketPath('/home/tenant/.dsh', 'voffice', 'linux')).toBe('/home/tenant/.dsh/voffice.sock')
     const pipe = capabilitySocketPath('C:\\Users\\u\\AppData\\x\\.dsh', 'voffice', 'win32')

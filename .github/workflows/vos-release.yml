@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: write
 
 jobs:
@@ -67,7 +68,7 @@ jobs:
         run: |
           set -euo pipefail
           PACKAGE_VERSION="$VERSION" ./ictrek.app/scripts/package.sh
-          test -f "ictrek.app/dist/v-harness_${VERSION}_pull.tar"
+          test -f "ictrek.app/dist/ViviHarness_${VERSION}_pull.tar"
 
       - name: Create release notes
         env:
@@ -80,7 +81,7 @@ jobs:
           export PUBLIC_TAG
           PREVIOUS="$(gh release list --limit 100 --json tagName,publishedAt --jq '[.[] | select(.tagName != env.PUBLIC_TAG) | select((.tagName | startswith("v")) or (.tagName | startswith(env.TAG_PREFIX)))] | sort_by(.publishedAt) | reverse | .[0].tagName // ""')"
           {
-            echo "Pull-mode VOS app package for com.ictrek.v-harness."
+            echo "ViviHarness · ViviAgent for macOS, Windows and VOS."
             echo
             if [[ -n "$PREVIOUS" ]]; then
               echo "Changes since ${PREVIOUS}:"
@@ -91,23 +92,15 @@ jobs:
             fi
           } > release-notes.md
 
-      - name: Publish GitHub release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          PUBLIC_TAG="v${VERSION}"
-          if ! git ls-remote --exit-code --tags origin "refs/tags/${PUBLIC_TAG}" >/dev/null 2>&1; then
-            git tag "$PUBLIC_TAG" "$GITHUB_SHA"
-            git push origin "$PUBLIC_TAG"
-          fi
-          # A re-run may find the release already present; replace its asset.
-          if gh release view "$PUBLIC_TAG" >/dev/null 2>&1; then
-            gh release upload "$PUBLIC_TAG" "ictrek.app/dist/v-harness_${VERSION}_pull.tar" --clobber
-          else
-            gh release create "$PUBLIC_TAG" "ictrek.app/dist/v-harness_${VERSION}_pull.tar" \
-              --verify-tag --latest --title "v${VERSION}" --notes-file release-notes.md
-          fi
+      - name: Stage VOS package for the paired release
+        uses: actions/upload-artifact@v6
+        with:
+          name: vos-package
+          path: |
+            ictrek.app/dist/ViviHarness_*_pull.tar
+            release-notes.md
+          if-no-files-found: error
+          retention-days: 14
       - name: Pass the release version to the store
         id: store_version
         run: |
@@ -115,7 +108,7 @@ jobs:
           printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
 
   appstore:
-    needs: release
+    needs: [release, publish-desktop]
     environment: vos-appstore
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -127,3 +120,18 @@ jobs:
         with:
           app-id: com.ictrek.v-harness
           version: ${{ needs.release.outputs.store_version }}
+
+  desktop:
+    uses: ./.github/workflows/vos-desktop.yml
+    permissions:
+      contents: read
+
+  publish-desktop:
+    needs: [release, desktop]
+    uses: ./.github/workflows/vos-publish-desktop.yml
+    secrets:
+      APPLE_P12_BASE64: ${{ secrets.APPLE_P12_BASE64 }}
+      APPLE_P12_PASSWORD: ${{ secrets.APPLE_P12_PASSWORD }}
+      APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+      APPLE_ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}
+      APPLE_P8_BASE64: ${{ secrets.APPLE_P8_BASE64 }}

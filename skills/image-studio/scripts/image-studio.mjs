@@ -157,7 +157,7 @@ function resolveConnection(flags) {
   const explicitSocket = process.env[SOCKET_ENV]
   const socketPath = explicitSocket ?? capabilitySocket('image-studio')
   const useSocket = process.env.IMAGE_STUDIO_FORCE_HTTP !== '1'
-    && (explicitSocket !== undefined || existsSync(socketPath))
+    && (explicitSocket !== undefined || existsSync(socketPath) || process.platform === 'win32')
   return { baseUrl, socketPath: useSocket ? socketPath : undefined, token, authFile, requestTimeoutMs }
 }
 

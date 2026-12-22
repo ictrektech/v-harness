@@ -67,8 +67,8 @@ class UsageError extends Error {}
 function resolveTransport() {
   const explicitSocket = process.env[SOCKET_ENV]
   const socketPath = explicitSocket ?? capabilitySocket('album')
-  if (explicitSocket || existsSync(socketPath)) {
-    if (!existsSync(socketPath)) {
+  if (explicitSocket || existsSync(socketPath) || process.platform === 'win32') {
+    if (!existsSync(socketPath) && process.platform !== 'win32') {
       throw new UsageError(
         `AI 相册能力端点不存在（${socketPath}）。请在 v-harness 页面重新登录后再试。`,
       )
@@ -324,7 +324,7 @@ function shapeAsset(asset) {
  */
 function portalOrigin() {
   const socketPath = process.env.VH_OFFICE_SOCK ?? capabilitySocket('voffice')
-  if (!existsSync(socketPath)) return Promise.resolve('')
+  if (!existsSync(socketPath) && process.platform !== 'win32') return Promise.resolve('')
   return new Promise((resolve) => {
     const request = httpRequest(
       { socketPath, path: '/__vh/origin', headers: { accept: 'application/json' } },

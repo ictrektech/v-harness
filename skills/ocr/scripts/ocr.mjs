@@ -46,7 +46,7 @@ class UsageError extends Error {}
  */
 function socketPath() {
   const path = process.env[SOCKET_ENV] || capabilitySocket('v-lens')
-  if (!existsSync(path)) {
+  if (!existsSync(path) && process.platform !== 'win32') {
     throw new UsageError(`V-Lens 能力端点不存在（${path}）。请在 v-harness 页面刷新后重试。`)
   }
   return path

@@ -53,8 +53,8 @@ class UsageError extends Error {}
 function resolveTransport() {
   const explicitSocket = process.env[SOCKET_ENV]
   const socketPath = explicitSocket ?? capabilitySocket('weknora')
-  if (explicitSocket || existsSync(socketPath)) {
-    if (!existsSync(socketPath)) {
+  if (explicitSocket || existsSync(socketPath) || process.platform === 'win32') {
+    if (!existsSync(socketPath) && process.platform !== 'win32') {
       throw new UsageError(
         `知识库能力端点不存在（${socketPath}）。这通常意味着当前会话没有完成 VOS 登录，请在 v-harness 页面重新登录。`,
       )

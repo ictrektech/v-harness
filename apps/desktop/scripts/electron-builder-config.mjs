@@ -2,7 +2,7 @@ import { readInstallerLocales, renderInstallerStrings } from './installer-locale
 import { officePackageDirectories } from '../../../scripts/libreoffice-packages.mjs'
 import { sharedTextureAddonNames, verifySharedTextureAddons } from './verify-shared-texture.mjs'
 import { X509Certificate } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { access, readFile, writeFile } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -186,7 +186,13 @@ export function createElectronBuilderConfig(
       ...(packagesWindows ? [{ from: fileURLToPath(new URL('../resources/tray-windows.ico', import.meta.url)), to: 'tray.ico' }] : []),
       ...(vosFlavor ? [
         { from: fileURLToPath(new URL('../vos', import.meta.url)), to: 'vos', filter: ['vivi-vos-*'] },
-        { from: join(buildPaths.vosResources, 'skills'), to: 'vos/skills', filter: ['**/*'] },
+        // Profile-scope overlay of the capability transport; the desktop main
+        // process copies it over the profile's copy of the plugin at launch.
+        { from: fileURLToPath(new URL('../vos/capability-transport', import.meta.url)), to: 'vos/capability-transport', filter: ['**/*'] },
+        // `**/*` skips dotfiles, and the skills root carries two: the deploy
+        // switch guard (`.skill-guard.mjs`) and the capability socket helper
+        // (`.capability-socket.mjs`); every skill imports both at startup.
+        { from: join(buildPaths.vosResources, 'skills'), to: 'vos/skills', filter: ['**/*', '.skill-guard.mjs', '.capability-socket.mjs'] },
         { from: join(buildPaths.vosResources, 'agent-plugins'), to: 'vos/agent-plugins', filter: ['**/*'] },
         // electron-builder's copy filter drops a `node_modules` directory at the source root, so
         // the payload packages need an entry rooted inside node_modules to reach the installer.
@@ -249,7 +255,19 @@ export function createElectronBuilderConfig(
         await writeMacOSAppUpdateConfig(resourcesDir, resolveMacOSAppUpdateFeed(context.packager.config.publish),
           context.packager.appInfo.updaterCacheDirName)
       }
-      await verifyDesktopRuntime(buildPaths.dsh, productVersion, { platform: resolvedPlatform, arch: resolvedArch })
+      const runtimeDescriptor = await verifyDesktopRuntime(buildPaths.dsh, productVersion, { platform: resolvedPlatform, arch: resolvedArch })
+      // The tree-level verification above cannot see into the archive. Assert
+      // every shared package the runtime descriptor promises really made it
+      // into the packed ASAR, so an omission fails the build instead of the
+      // installed application.
+      const asarPath = join(resourcesDir, 'app.asar')
+      if (existsSync(asarPath)) {
+        const { readAsar } = await import('app-builder-lib/out/asar/asar.js')
+        const archive = await readAsar(asarPath)
+        for (const sharedPackage of runtimeDescriptor.sharedPackages) {
+          archive.getFile(join('dsh', sharedPackage.path, 'package.json'), false)
+        }
+      }
       if (vosFlavor) {
         const issues = verifyVosInstalledResources(resourcesDir)
         for (const file of ['bridge.mjs', 'desktop.mjs', 'dock.mjs', 'SKILL.md', 'runtime/service.mjs',

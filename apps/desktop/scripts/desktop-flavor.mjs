@@ -2,8 +2,8 @@
 
 export const DESKTOP_FLAVOR_ENV = 'DSH_DESKTOP_FLAVOR'
 export const VOS_DESKTOP_APP_ID = 'com.ictrek.viviharness'
-export const VOS_PRODUCT_NAME = 'v-harness'
-export const VOS_ARTIFACT_PREFIX = 'v-harness'
+export const VOS_PRODUCT_NAME = 'ViviHarness'
+export const VOS_ARTIFACT_PREFIX = 'ViviHarness'
 export const VOS_PROTOCOL = 'viviharness'
 
 /**
