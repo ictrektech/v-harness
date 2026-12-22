@@ -4,6 +4,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { cp, mkdir, readFile, readdir, rename, rm, writeFile, unlink } from 'node:fs/promises';
 import { join, sep as pathSeparator } from 'node:path';
 import { vosAppStatus, vosLifecycleRequest } from './vivi-vos-apps.mjs';
+import { appendVosLog } from './vivi-vos-log.mjs';
 
 const actions = {
   'com.ictrek.hybrag': ['知识库 HybRAG', '/app/com.ictrek.hybrag/api/v1/knowledge-bases'],
@@ -53,7 +54,8 @@ async function mergeShippedSkills(dir, staticDir, reimbursement) {
   const sourceRoot = reimbursement ?? staticDir;
   if (!sourceRoot) return;
   const skillsRoot = staticDir ?? join(reimbursement, '..');
-  for (const entry of await readdir(skillsRoot, {withFileTypes:true}).catch(() => [])) {
+  const entries = await readdir(skillsRoot, {withFileTypes:true}).catch(() => []);
+  for (const entry of entries) {
     if (!entry.isDirectory() || entry.name === '.' || entry.name === '..' || !SKILL_NAME.test(entry.name)) continue;
     const target = join(dir, entry.name);
     await rm(target, {recursive:true, force:true}).catch(() => {});
@@ -63,7 +65,20 @@ async function mergeShippedSkills(dir, staticDir, reimbursement) {
         const base = source.split(/[\\/]/u).at(-1);
         return base !== '__pycache__' && base !== '.DS_Store' && base !== 'node_modules';
       },
-    }).catch(error => console.warn('Could not copy local VOS skill', entry.name, error));
+    }).catch((error) => {
+      appendVosLog('vos.log', 'ERROR', 'vos', `mergeShippedSkills copy failed for skill=${entry.name}`, error);
+      console.warn('Could not copy local VOS skill', entry.name, error);
+    });
+  }
+  // Root dotfiles are helper modules every skill imports; they live beside the
+  // skill directories and are not part of any skill directory.
+  for (const entry of entries) {
+    if (!entry.isFile() || !entry.name.startsWith('.') || !entry.name.endsWith('.mjs')) continue;
+    await cp(join(skillsRoot, entry.name), join(dir, entry.name), { recursive: false, dereference: true, force: true })
+      .catch((error) => {
+        appendVosLog('vos.log', 'ERROR', 'vos', `mergeShippedSkills copy failed for helper=${entry.name}`, error);
+        console.warn('Could not copy local VOS helper', entry.name, error);
+      });
   }
   const local = join(dir, 'reimbursement');
   try {
@@ -82,8 +97,36 @@ async function mergeShippedSkills(dir, staticDir, reimbursement) {
     await mkdir(local, {recursive:true, mode:0o700});
     await writeFile(join(local, 'SKILL.md'), localGuide);
   } catch (error) {
+    appendVosLog('vos.log', 'WARN', 'vos', 'Could not localize the reimbursement skill', error);
     console.warn('Could not localize the reimbursement skill', error);
   }
+  await localizeSkillDocs(dir);
+}
+
+/**
+ * Replace the web deployment path `/opt/v-harness/skills/` in every copied
+ * skill markdown file with the actual merged catalog directory, so commands in
+ * SKILL.md and its references resolve on Desktop (Windows included).
+ * @param {string} dir - merged skills catalog root.
+ */
+async function localizeSkillDocs(dir) {
+  const deployed = dir.replaceAll('\\', '/') + '/';
+  const visit = async (folder) => {
+    const entries = await readdir(folder, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      const full = join(folder, entry.name);
+      if (entry.isDirectory()) { await visit(full); continue; }
+      if (!entry.isFile() || !entry.name.endsWith('.md')) continue;
+      try {
+        const text = await readFile(full, 'utf8');
+        if (!text.includes('/opt/v-harness/skills/')) continue;
+        await writeFile(full, text.replaceAll('/opt/v-harness/skills/', deployed));
+      } catch (error) {
+        appendVosLog('vos.log', 'WARN', 'vos', `localizeSkillDocs failed for ${full}`, error);
+      }
+    }
+  };
+  await visit(dir);
 }
 
 export async function startAgentSkills({root, mail, reimbursement, staticSkillsDir, hosts, call, approve, ssh, approveSsh, approveRepair = async () => false}) {
@@ -178,7 +221,8 @@ export async function startAgentSkills({root, mail, reimbursement, staticSkillsD
   if (mail) {
     try {
       await mail.install(root, dir, server.address().port);
-    } catch {
+    } catch (error) {
+      appendVosLog('vos.log', 'WARN', 'vos', 'Could not install the local mail skill', error);
       console.warn('Could not install the local mail skill');
     }
   }

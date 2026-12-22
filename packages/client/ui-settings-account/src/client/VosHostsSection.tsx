@@ -30,8 +30,9 @@ export function DesktopVosSection({ t }: PropsLocale<'settings.vh-hosts'>) {
     setError(undefined)
     try {
       await open()
-    } catch (_error: unknown) {
-      setError(t('actionFailed'))
+    } catch (error: unknown) {
+      const detail = error instanceof Error ? error.message : undefined
+      setError(detail === undefined || detail === '' ? t('actionFailed') : `${t('actionFailed')} ${detail}`)
     } finally {
       setBusy(undefined)
     }
