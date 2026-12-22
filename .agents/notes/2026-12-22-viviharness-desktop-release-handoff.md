@@ -16,7 +16,7 @@
 | 5 | 安装包解压慢 + 载荷损坏风险 | 插件载荷 18,473 文件（16 份重复嵌套 zod 9,536 文件 + 测试/文档/类型声明） | `115003e8010`：暂存后自动裁剪 → 5,261 文件（-72%） | 实测裁剪后插件可加载 |
 | 6 | 技能启动即 ERR_MODULE_NOT_FOUND | 安装包 skills 目录丢失 `.skill-guard.mjs` / `.capability-socket.mjs`（electron-builder `**/*` 过滤器不带点文件） | `41eb864454f`：copy filter 显式带上 + `verifyVosInstalledResources` 加校验门槛 | 单测：缺失时校验报错 |
 | 7 | mac x64 打包失败（LibreOffice 冒烟转换超时） | 共享 runner 冷启动 soffice 超过 office-kit 默认 60s | `dd628200b6c`：冒烟 profile 超时放宽 300s | 同代码昨日成功，属偶发+已加固 |
-| 8 | 安装后启动 ENOENT（**本轮新发现，根因未实锤**） | 装好的 `app.asar` 内缺 `dsh/node_modules/@deepseek-ai/dsh-desktop-host` 整个包 → 启动完整性校验直接 ENOENT。**卸载重装（同一批 exe）复现** → 指向打包环节丢文件；打包流水线原本不验收 asar 内部内容 | `0ba4e7a5273`+`8262b10e35d`：afterPack 逐项校验 asar 确实包含 runtime 描述符承诺的每个共享包，缺一个打包失败 | 门槛即测试（坏包出不了打包机）；**旧 exe 是否真缺文件待复检**（见下） |
+| 8 | 安装后启动 ENOENT `dsh\node_modules\@deepseek-ai\dsh-desktop-host not found in ...app.asar` | **不是 asar 缺包**：`stageDesktopHostPackage` 用 `fs.cpSync` 从密封 `app.asar` 目录树复制整个 Host 包，Electron 44 的 ASAR 层不代理 `cpSync`，对 asar 内目录必抛这个误导性的 ENOENT（`existsSync`/`statSync`/`readdirSync`/`readFileSync` 都正常；已在 Electron 44.22 用 asar 夹具实锤） | 本次修复提交：改为递归 `statSync`+`readdirSync`+`readFileSync`/`writeFileSync` 的 asar 兼容复制；`0ba4e7a5273`+`8262b10e35d` 保留 asar 逐包门槛 | Electron 44 实测旧实现抛同错、新实现复制成功；单测 `project-manager.spec.ts` 覆盖嵌套目录与覆盖旧文件 |
 
 ## 二、发布流程现状（ViviHarness / vos.04）
 
@@ -71,7 +71,7 @@ gh workflow run vos-release.yml --ref main
 
 ## 六、遗留与风险
 
-1. **#8 的根因未实锤**：旧 exe 是否真缺 asar 文件未复检（本机 Range 分块下载已完成 80%，工具链在 `/tmp/vh-win-exe/`，可续用）。asar 门槛上线后此问题自动阻断，但建议对出问题的那份 exe 复检一次留档。
+1. **#8 已实锤并修复**：报错文案是 Electron ASAR 层对 `cpSync` 内部 stat 失败的固定措辞，不代表 asar 真缺包；修复后需要新包验证启动（`stageDesktopHostPackage` 不再崩，Host/VOS 路由正常）。asar 逐包门槛保留作为打包端保险。
 2. **能力映射两处未登录实测**：v-scheduler、weknora（hybrag）建议登录后复检。
 3. **桌面包改名 ViviHarness 后 userData 路径变化**：`%APPDATA%\v-harness` → `%APPDATA%\ViviHarness`，老用户设置/主机列表不会自动迁移（如需保留要加迁移逻辑）。
 4. **PR #11（CitrusMail 邮箱）**：同事的 Draft PR，基于 main 无冲突，真实邮箱收发未验证；合入需重新打包。

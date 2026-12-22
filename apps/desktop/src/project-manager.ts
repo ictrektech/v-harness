@@ -2,15 +2,16 @@
 
 import {
   existsSync,
-  cpSync,
   fsyncSync,
   lstatSync,
   mkdirSync,
   openSync,
+  readdirSync,
   realpathSync,
   closeSync,
   readFileSync,
   rmSync,
+  statSync,
   unlinkSync,
   writeFileSync,
   writeSync,
@@ -58,6 +59,23 @@ function defaultVosFlavor(): boolean {
 const WORKSPACE_SETTINGS = 'nodeLinker: hoisted\nautoInstallPeers: false\n'
 function writeJson(path: string, value: unknown): void {
   writeFileSync(path, `${JSON.stringify(value, undefined, 2)}\n`, { mode: 0o600 })
+}
+
+/**
+ * Copy a directory that may live inside the sealed application ASAR.
+ * Electron's ASAR layer serves stat, directory listings and file reads but not
+ * `cpSync`, which throws ENOENT for every archive-internal directory.
+ * @param source - Existing directory or file on disk or inside an ASAR archive.
+ * @param target - Destination path; parent directories are created as needed.
+ */
+function copyInstalledTree(source: string, target: string): void {
+  const stats = statSync(source)
+  if (stats.isDirectory()) {
+    mkdirSync(target, { recursive: true })
+    for (const name of readdirSync(source)) copyInstalledTree(join(source, name), join(target, name))
+    return
+  }
+  writeFileSync(target, readFileSync(source), { mode: (stats.mode & 0o777) || 0o644 })
 }
 
 function workspaceFile(overrides: Readonly<Record<string, string>> = {}): string {
@@ -141,7 +159,7 @@ export class DesktopProjectManager {
     if (!existsSync(join(source, 'package.json'))) return
     const target = join(this.paths.profile, 'node_modules', DESKTOP_HOST_PACKAGE)
     rmSync(target, { recursive: true, force: true })
-    cpSync(source, target, { recursive: true, dereference: true })
+    copyInstalledTree(source, target)
   }
 
   private async withLock<T>(operation: () => T | Promise<T>): Promise<T> {
