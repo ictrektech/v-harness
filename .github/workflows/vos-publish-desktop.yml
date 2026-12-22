@@ -1,0 +1,120 @@
+name: Publish v-harness desktop installers
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: Successful VOS Desktop run on main for the current VOS release
+        required: true
+        type: string
+  workflow_call:
+    secrets:
+      APPLE_P12_BASE64: { required: true }
+      APPLE_P12_PASSWORD: { required: true }
+      APPLE_KEY_ID: { required: true }
+      APPLE_ISSUER_ID: { required: true }
+      APPLE_P8_BASE64: { required: true }
+permissions:
+  actions: read
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    outputs:
+      number: ${{ steps.check.outputs.number }}
+      id: ${{ steps.check.outputs.id }}
+      sha: ${{ steps.check.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_ID: ${{ inputs.build_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == ictrektech/v-harness ]]
+          version=$(tr -d '[:space:]' < ictrek.app/VERSION)
+          python3 ictrek.app/scripts/vos_version.py check "$version"
+          [[ "$GITHUB_REF" == refs/heads/main || "$GITHUB_REF" == "refs/tags/vos-v-harness-v$version" ]]
+          if [[ -n "$BUILD_ID" ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main && "$BUILD_ID" =~ ^[0-9]+$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_ID" > run.json
+            jq -e '.path == ".github/workflows/vos-desktop.yml" and .head_branch == "main" and
+              .head_repository.full_name == env.GITHUB_REPOSITORY and .event == "workflow_dispatch" and
+              .conclusion == "success"' run.json
+            sha=$(jq -r .head_sha run.json)
+            number=$(jq -r .run_number run.json)
+            git merge-base --is-ancestor "$sha" "$GITHUB_SHA"
+            [[ "$(git show "$sha:ictrek.app/VERSION" | tr -d '[:space:]')" == "$version" ]]
+          else
+            BUILD_ID=$GITHUB_RUN_ID
+            number=$GITHUB_RUN_NUMBER
+            sha=$GITHUB_SHA
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$version" |
+            jq -e --arg vos "v-harness_${version}_pull.tar" '(.draft or .prerelease | not) and any(.assets[]; .name == $vos)'
+          printf 'number=%s\nid=%s\nsha=%s\n' "$number" "$BUILD_ID" "$sha" >> "$GITHUB_OUTPUT"
+
+  sign:
+    needs: source
+    runs-on: macos-15
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x64]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.source.outputs.id }}
+          name: v-harness-mac-${{ matrix.arch }}-${{ needs.source.outputs.number }}
+          path: input
+      - name: Sign and notarize macOS installer
+        env:
+          ARCH: ${{ matrix.arch }}
+          APPLE_P12_BASE64: ${{ secrets.APPLE_P12_BASE64 }}
+          APPLE_P12_PASSWORD: ${{ secrets.APPLE_P12_PASSWORD }}
+          APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+          APPLE_ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}
+          APPLE_P8_BASE64: ${{ secrets.APPLE_P8_BASE64 }}
+        run: python3 .github/scripts/sign-harness.py
+      - uses: actions/upload-artifact@v6
+        with:
+          name: signed-harness-${{ matrix.arch }}
+          path: signed/*.dmg
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+
+  publish:
+    needs: [source, sign]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: signed-harness-*
+          merge-multiple: true
+          path: signed
+      - uses: actions/download-artifact@v7
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.source.outputs.id }}
+          name: v-harness-win-x64-${{ needs.source.outputs.number }}
+          path: input
+      - name: Attach installers and verify GitHub asset digests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_SHA: ${{ needs.source.outputs.sha }}
+        run: bash .github/scripts/publish-harness.sh

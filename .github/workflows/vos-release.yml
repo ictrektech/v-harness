@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: write
 
 jobs:
@@ -127,3 +128,18 @@ jobs:
         with:
           app-id: com.ictrek.v-harness
           version: ${{ needs.release.outputs.store_version }}
+
+  desktop:
+    uses: ./.github/workflows/vos-desktop.yml
+    permissions:
+      contents: read
+
+  publish-desktop:
+    needs: [release, desktop]
+    uses: ./.github/workflows/vos-publish-desktop.yml
+    secrets:
+      APPLE_P12_BASE64: ${{ secrets.APPLE_P12_BASE64 }}
+      APPLE_P12_PASSWORD: ${{ secrets.APPLE_P12_PASSWORD }}
+      APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+      APPLE_ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}
+      APPLE_P8_BASE64: ${{ secrets.APPLE_P8_BASE64 }}
