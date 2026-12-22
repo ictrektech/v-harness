@@ -186,6 +186,9 @@ export function createElectronBuilderConfig(
       ...(packagesWindows ? [{ from: fileURLToPath(new URL('../resources/tray-windows.ico', import.meta.url)), to: 'tray.ico' }] : []),
       ...(vosFlavor ? [
         { from: fileURLToPath(new URL('../vos', import.meta.url)), to: 'vos', filter: ['vivi-vos-*'] },
+        // Profile-scope overlay of the capability transport; the desktop main
+        // process copies it over the profile's copy of the plugin at launch.
+        { from: fileURLToPath(new URL('../vos/capability-transport', import.meta.url)), to: 'vos/capability-transport', filter: ['**/*'] },
         { from: join(buildPaths.vosResources, 'skills'), to: 'vos/skills', filter: ['**/*'] },
         { from: join(buildPaths.vosResources, 'agent-plugins'), to: 'vos/agent-plugins', filter: ['**/*'] },
         // electron-builder's copy filter drops a `node_modules` directory at the source root, so

@@ -20,7 +20,7 @@ if (-not $BuildVersion) {
 }
 if ($BuildVersion -notmatch '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?\.vos\.[0-9]{2,}$') {
   throw "invalid VOS version $BuildVersion"
-}
+}''
 $upstream = (Get-Content "package.json" -Raw | ConvertFrom-Json).version
 if ($BuildVersion -ne "$upstream.vos." + $BuildVersion.Split(".vos.")[-1]) {
   throw "VOS version $BuildVersion must follow upstream $upstream"

@@ -43,6 +43,18 @@ afterEach(() => {
 })
 
 describe('desktop external plugin profile', () => {
+  it('stages the bundled Host package into the profile scope on every release', async () => {
+    const { manager } = setup()
+    await manager.applyRelease()
+    const staged = join(manager.paths.profile, 'node_modules', '@deepseek-ai', 'dsh-desktop-host')
+    const manifest = JSON.parse(readFileSync(join(staged, 'package.json'), 'utf8')) as { name: string; version: string }
+    expect(manifest).toMatchObject({ name: '@deepseek-ai/dsh-desktop-host', version: '1.0.0' })
+    expect(existsSync(join(staged, 'lib', 'index.js'))).toBe(true)
+    writeFileSync(join(staged, 'lib', 'index.js'), 'stale')
+    await manager.applyRelease()
+    expect(readFileSync(join(staged, 'lib', 'index.js'), 'utf8')).not.toBe('stale')
+  })
+
   it('preserves installed packages, profile state, and the lockfile when preparing a launch', async () => {
     const { manager } = setup()
     await manager.applyRelease()
