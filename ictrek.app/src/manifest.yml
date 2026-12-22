@@ -1,7 +1,7 @@
 id: com.ictrek.v-harness
 name:
-  zh-CN: v-harness
-  en: v-harness
+  zh-CN: ViviHarness
+  en: ViviHarness
 description:
   zh-CN: 多用户 agent 工作台：每位用户独立的会话、工作区与产物，互不可见。
   en: Multi-user agent workspace with per-user sessions, workspaces, and deliverables.

@@ -51,4 +51,4 @@ pnpm --filter "@deepseek-ai/dsh-desktop" run package:win:x64:unsigned -- --build
 if ($LASTEXITCODE -ne 0) { throw "packaging failed" }
 
 Write-Host ""
-Write-Host "Installer: apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/v-harness-$BuildVersion-win-x64-unsigned.exe"
+Write-Host "Installer: apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/ViviHarness-$BuildVersion-win-x64-unsigned.exe"

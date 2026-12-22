@@ -1,6 +1,6 @@
 # 版本发布流程
 
-v-harness 有两条**独立**的流水线，顺序不能颠倒：
+ViviHarness 有两条**独立**的流水线，顺序不能颠倒：
 
 ```
 ① 镜像 ── build_image.sh ──▶ 华为云 SWR + 飞书发布表
@@ -119,16 +119,16 @@ tag 推上去后，`.github/workflows/vos-release.yml` 自动：
 
 1. 写入飞书凭据
 2. 跑 `package.sh`：按 profile 从飞书读最新镜像 tag，渲染进 `app.tar.gz/.env`
-3. 打 `v-harness_<version>_pull.tar`
-4. 创建 GitHub Release（tag `v<version>`，附变更日志）
-5. 通过 SSH 隧道把包投到 VOS App Store
+3. 打 `ViviHarness_<version>_pull.tar`
+4. 将同版本的 VOS 包、macOS 和 Windows 安装包及校验文件放进同一份 GitHub Release 草稿，核验后公开（tag `v<version>`）
+5. 通过中央发布工作流把包提交到 VOS App Store
 
 **完成标准**：
 
 ```bash
 gh run list --workflow vos-release.yml --limit 3
 gh run view <run-id> --log-failed        # 有失败时必看
-gh release view vx.y.z --json assets     # 应包含 v-harness_x.y.z_pull.tar
+gh release view vx.y.z --json assets     # 应包含 ViviHarness_x.y.z_pull.tar
 ```
 
 之后在 VOS 应用商店确认版本号已更新。

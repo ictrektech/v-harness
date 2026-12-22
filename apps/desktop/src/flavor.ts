@@ -12,7 +12,7 @@ export const VOS_DESKTOP_APP_ID = 'com.ictrek.viviharness'
 /** Human-readable product name for each flavor. */
 export const DESKTOP_PRODUCT_NAMES: Readonly<Record<DesktopFlavor, string>> = {
   deepseek: 'DeepSeek Harness',
-  'v-harness': 'v-harness',
+  'v-harness': 'ViviHarness',
 }
 
 /**

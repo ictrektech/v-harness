@@ -1,4 +1,4 @@
-name: Publish v-harness desktop installers
+name: Publish ViviHarness desktop installers
 on:
   workflow_dispatch:
     inputs:
@@ -45,7 +45,7 @@ jobs:
               .head_repository.full_name == env.GITHUB_REPOSITORY and .event == "workflow_dispatch" and
               .conclusion == "success"' run.json
             gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$version" |
-              jq -e --arg vos "v-harness_${version}_pull.tar" '(.draft or .prerelease | not) and any(.assets[]; .name == $vos)'
+              jq -e --arg vos "ViviHarness_${version}_pull.tar" '(.draft or .prerelease | not) and any(.assets[]; .name == $vos)'
             sha=$(jq -r .head_sha run.json)
             number=$(jq -r .run_number run.json)
             git merge-base --is-ancestor "$sha" "$GITHUB_SHA"

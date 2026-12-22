@@ -68,7 +68,7 @@ jobs:
         run: |
           set -euo pipefail
           PACKAGE_VERSION="$VERSION" ./ictrek.app/scripts/package.sh
-          test -f "ictrek.app/dist/v-harness_${VERSION}_pull.tar"
+          test -f "ictrek.app/dist/ViviHarness_${VERSION}_pull.tar"
 
       - name: Create release notes
         env:
@@ -81,7 +81,7 @@ jobs:
           export PUBLIC_TAG
           PREVIOUS="$(gh release list --limit 100 --json tagName,publishedAt --jq '[.[] | select(.tagName != env.PUBLIC_TAG) | select((.tagName | startswith("v")) or (.tagName | startswith(env.TAG_PREFIX)))] | sort_by(.publishedAt) | reverse | .[0].tagName // ""')"
           {
-            echo "Pull-mode VOS app package for com.ictrek.v-harness."
+            echo "ViviHarness · ViviAgents for macOS, Windows and VOS."
             echo
             if [[ -n "$PREVIOUS" ]]; then
               echo "Changes since ${PREVIOUS}:"
@@ -97,7 +97,7 @@ jobs:
         with:
           name: vos-package
           path: |
-            ictrek.app/dist/v-harness_*_pull.tar
+            ictrek.app/dist/ViviHarness_*_pull.tar
             release-notes.md
           if-no-files-found: error
           retention-days: 14

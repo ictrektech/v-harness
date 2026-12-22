@@ -8,7 +8,7 @@ set -euo pipefail
 # app" independent — an app release always points at whatever tag is newest for
 # each architecture.
 
-APP_NAME="v-harness"
+APP_NAME="ViviHarness"
 APP_ID="com.ictrek.v-harness"
 ROUTER_PAGE_ID="v-harness"
 ROUTER_IFRAME_SRC="/app/com.ictrek.v-harness/?v=__APP_VERSION__"

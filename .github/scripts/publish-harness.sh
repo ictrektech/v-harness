@@ -2,7 +2,7 @@
 set -euo pipefail
 version=$(tr -d '[:space:]' < ictrek.app/VERSION)
 tag=v$version
-prefix=v-harness-$version
+prefix=ViviHarness-$version
 win="$prefix-win-x64.exe"
 mv "input/$prefix-win-x64-unsigned.exe" "signed/$win"
 cd signed
@@ -11,7 +11,7 @@ files=("$prefix-mac-arm64.dmg" "$prefix-mac-x64.dmg" "$win")
 for file in "${files[@]}"; do
   test "$(stat -c %s "$file")" -gt 10000000
 done
-vos="v-harness_${version}_pull.tar"
+vos="ViviHarness_${version}_pull.tar"
 if [[ "$BACKFILL" == false ]]; then
   mv "../vos/ictrek.app/dist/$vos" .
   test -s "$vos"

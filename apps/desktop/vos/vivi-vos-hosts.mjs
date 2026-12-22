@@ -481,7 +481,7 @@ ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
 export function showVosHosts() {
   if (manager && !manager.isDestroyed()) { manager.focus(); return; }
   manager = new BrowserWindow({
-    title: 'v-harness · VOS',
+    title: 'ViviHarness · VOS',
     width: 930, height: 765, minWidth: 650, minHeight: 520, autoHideMenuBar: true,
     webPreferences: {
       additionalArguments: [app.getLocale().startsWith('zh') ? '--vivi-language=zh' : '--vivi-language=en'],

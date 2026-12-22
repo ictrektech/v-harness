@@ -85,7 +85,7 @@ def notarize(app, prefix, credentials, keychain, key):
     image_source.mkdir()
     app = app.rename(image_source / app.name)
     (image_source / "Applications").symlink_to("/Applications")
-    run("hdiutil", "create", "-volname", "v-harness", "-srcfolder", image_source,
+    run("hdiutil", "create", "-volname", "ViviHarness", "-srcfolder", image_source,
         "-format", "UDZO", "-fs", "HFS+", image)
     run("codesign", "--timestamp", "--keychain", keychain, "--sign", identity, image)
     asc = credentials["appStoreConnect"]
@@ -135,13 +135,13 @@ if __name__ == "__main__":
     version, credentials = release_inputs()
     arch = os.environ["ARCH"]
     expected = {"arm64": "arm64", "x64": "x86_64"}[arch]
-    name = f"v-harness-{version}-mac-{arch}"
+    name = f"ViviHarness-{version}-mac-{arch}"
     output = Path("signed").resolve()
     output.mkdir()
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         mount = work / "mount"
-        app = work / "v-harness.app"
+        app = work / "ViviHarness.app"
         run("hdiutil", "attach", "-nobrowse", "-readonly", "-mountpoint", mount,
             Path("input") / (name + "-unsigned.dmg"))
         try:
@@ -152,7 +152,7 @@ if __name__ == "__main__":
         normalized = re.sub(r"[.]vos[.]0+(?=\d+$)", ".vos.", version)
         if (info["CFBundleIdentifier"] != "com.ictrek.viviharness"
                 or info["CFBundleShortVersionString"] not in (version, normalized)
-                or info["CFBundleExecutable"] != "v-harness"
-                or read("lipo", "-archs", app / "Contents/MacOS/v-harness") != expected):
+                or info["CFBundleExecutable"] != "ViviHarness"
+                or read("lipo", "-archs", app / "Contents/MacOS/ViviHarness") != expected):
             raise SystemExit("Unexpected app identity, version or architecture")
         sign(app, output / name, credentials, work)
