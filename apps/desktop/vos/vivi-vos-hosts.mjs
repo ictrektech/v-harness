@@ -11,6 +11,7 @@ import { vosAppId, vosAppStatus, vosInstallOptions, vosLifecycleRequest, vosStor
 import { certFingerprint, vosOrigin, vosRequest } from './vivi-vos-client.mjs';
 import { createVosGateway } from './vivi-vos-gateway.mjs';
 import { createVosHttpTransport } from './vivi-vos-http.mjs';
+import { startVosCapabilityGateway } from './vivi-vos-capabilities.mjs';
 
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
 const projectDir = () => moduleDir;
@@ -476,12 +477,14 @@ export function showVosHosts() {
 
 let asrBridge;
 let vosGateway;
+let capabilityGateway;
 
 export async function configureVosAsr() {
   const environment = () => ({
     origin: asrBridge.origin, key: asrBridge.key,
     ...(skillsDirectory === undefined ? {} : { skillsDir: skillsDirectory }),
     gateway: vosGateway,
+    ...(capabilityGateway === undefined ? {} : { capabilityPort: capabilityGateway.port }),
   });
   if (asrBridge) return environment();
   const gatewayTransport = createVosHttpTransport();
@@ -489,6 +492,17 @@ export async function configureVosAsr() {
     loadHosts,
     credentials: platformCredentials,
     transport: gatewayTransport,
+  });
+  // The Host's capability plugin reads this contract at boot; write it before
+  // the Host starts so the first launch already serves the capability sockets.
+  capabilityGateway = await startVosCapabilityGateway({
+    loadHosts,
+    credentials: platformCredentials,
+    transport: gatewayTransport,
+    gateway: vosGateway,
+  }).catch((error) => {
+    console.warn('desktop capability gateway unavailable:', error instanceof Error ? error.message : error);
+    return undefined;
   });
   await setupSkills().catch(() => console.warn('Could not initialize local VOS skills'));
   asrBridge = await startVosAsrBridge({
@@ -524,6 +538,8 @@ export function closeVosRuntime() {
   mini?.stop?.();
   agentSkills?.close();
   asrBridge?.close?.();
+  capabilityGateway?.close();
+  capabilityGateway = undefined;
   ssh.close();
   for (const win of instances.values()) if (!win.isDestroyed()) win.destroy();
   instances.clear();

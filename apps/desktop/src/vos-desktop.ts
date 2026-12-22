@@ -11,7 +11,14 @@ export interface VosGatewayProxy {
 
 /** Local VOS runtime returned by the Electron-owned host manager modules. */
 export interface VosDesktopRuntime {
-  configureVosAsr(): Promise<{ origin: string; key: string; skillsDir?: string; gateway?: VosGatewayProxy }>
+  configureVosAsr(): Promise<{
+    origin: string
+    key: string
+    skillsDir?: string
+    gateway?: VosGatewayProxy
+    /** Loopback port of the capability gateway the Host's `VH_GATEWAY_PORT` points at. */
+    capabilityPort?: number
+  }>
   showVosHosts(): void
   showMiniSkydive(directory: string, locale: string): Promise<void>
   closeVosRuntime(): void

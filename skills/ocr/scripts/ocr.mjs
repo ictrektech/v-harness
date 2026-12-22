@@ -18,6 +18,7 @@ import { request as httpRequest } from 'node:http'
 import { homedir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { assertSkillEnabled } from '../../.skill-guard.mjs'
+import { capabilitySocket } from '../../.capability-socket.mjs'
 
 await assertSkillEnabled('ocr')
 
@@ -44,7 +45,7 @@ class UsageError extends Error {}
  * @returns {string} absolute socket path.
  */
 function socketPath() {
-  const path = process.env[SOCKET_ENV] || join(homedir(), '.dsh', 'v-lens.sock')
+  const path = process.env[SOCKET_ENV] || capabilitySocket('v-lens')
   if (!existsSync(path)) {
     throw new UsageError(`V-Lens 能力端点不存在（${path}）。请在 v-harness 页面刷新后重试。`)
   }

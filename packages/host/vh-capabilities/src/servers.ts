@@ -20,11 +20,13 @@ import { chmodSync } from 'node:fs'
 import { link, lstat, rename, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
-import { join } from 'node:path'
 
-import { CAPABILITY_SOCKETS } from './contract.ts'
+import { capabilitySocketPath } from './contract.ts'
 import type { CapabilityName } from './contract.ts'
 import { forwardCapability } from './forward.ts'
+
+/** Windows has no file sockets: capability transports ride named pipes there. */
+const WINDOWS = process.platform === 'win32'
 
 /** Longest a disposer waits for `server.close` before unlinking anyway. */
 const CLOSE_TIMEOUT_MS = 5_000
@@ -76,7 +78,7 @@ export async function startCapabilityServers(options: CapabilityServerOptions): 
   return { close: () => closeListeners(listeners) }
 }
 
-/** One bound socket and the inode it must release on close. */
+/** One bound socket and, on POSIX, the inode it must release on close. */
 interface Listener {
   readonly server: Server
   readonly socketPath: string
@@ -93,8 +95,8 @@ interface Listener {
  *   path.
  */
 async function listen(capability: CapabilityName, options: CapabilityServerOptions): Promise<Listener | undefined> {
-  const socketPath = join(options.directory, CAPABILITY_SOCKETS[capability])
-  if (!(await claimPath(socketPath))) {
+  const socketPath = capabilitySocketPath(options.directory, capability)
+  if (!WINDOWS && !(await claimPath(socketPath))) {
     console.warn(`vh-capabilities: ${socketPath} belongs to another process; leaving it alone`)
     return undefined
   }
@@ -118,6 +120,7 @@ async function listen(capability: CapabilityName, options: CapabilityServerOptio
     }
     throw error
   }
+  if (WINDOWS) return { server, socketPath, ino: 0, dev: 0, ctimeMs: 0 }
   chmodSync(socketPath, 0o600)
   const bound = await lstat(socketPath)
   return { server, socketPath, ino: bound.ino, dev: bound.dev, ctimeMs: bound.ctimeMs }
@@ -190,6 +193,10 @@ function isAddressInUse(error: unknown): boolean {
 async function closeListeners(listeners: readonly Listener[]): Promise<void> {
   await Promise.all(listeners.map(async (listener) => {
     listener.server.closeAllConnections()
+    if (WINDOWS) {
+      await closeServer(listener.server)
+      return
+    }
     const moved = await moveAside(listener)
     await closeServer(listener.server)
     if (moved === undefined) return

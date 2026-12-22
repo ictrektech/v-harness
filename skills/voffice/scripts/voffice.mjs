@@ -30,6 +30,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { assertSkillEnabled } from '../../.skill-guard.mjs'
+import { capabilitySocket } from '../../.capability-socket.mjs'
 
 await assertSkillEnabled('voffice')
 
@@ -55,7 +56,7 @@ class UsageError extends Error {}
  */
 function resolveTransport() {
   const explicitSocket = process.env[SOCKET_ENV]
-  const socketPath = explicitSocket ?? join(homedir(), '.dsh', 'voffice.sock')
+  const socketPath = explicitSocket ?? capabilitySocket('voffice')
   if (explicitSocket || existsSync(socketPath)) {
     if (!existsSync(socketPath)) {
       throw new UsageError(

@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import {
+  capabilitySocketPath,
   CONTRACT_FILE_NAME,
   CONTRACT_VERSION,
   readCapabilityContract,
@@ -121,5 +122,16 @@ describe('readCapabilityContract', () => {
     const started = Date.now()
     expect(readCapabilityContract(path)).toBeUndefined()
     expect(Date.now() - started).toBeLessThan(2_000)
+  })
+
+  it('keeps POSIX file sockets and derives one Windows pipe per home and capability', () => {
+    expect(capabilitySocketPath('/home/tenant/.dsh', 'voffice', 'linux')).toBe('/home/tenant/.dsh/voffice.sock')
+    const pipe = capabilitySocketPath('C:\\Users\\u\\AppData\\x\\.dsh', 'voffice', 'win32')
+    expect(pipe.startsWith('\\\\.\\pipe\\v-harness-voffice-')).toBe(true)
+    expect(pipe).toHaveLength('\\\\.\\pipe\\v-harness-voffice-'.length + 16)
+    const other = capabilitySocketPath('C:\\Users\\u\\AppData\\y\\.dsh', 'voffice', 'win32')
+    expect(other).not.toBe(pipe)
+    expect(capabilitySocketPath('C:\\same', 'weknora', 'win32'))
+      .toBe(`\\\\.\\pipe\\v-harness-weknora-${capabilitySocketPath('C:\\same', 'voffice', 'win32').split('-').at(-1)}`)
   })
 })

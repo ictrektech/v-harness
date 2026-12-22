@@ -90,6 +90,10 @@ function makeGateway(overrides: Partial<GatewayOptions> = {}) {
         const url = new URL(route, host.origin)
         return Response.json({ containers: [], sessionId: url.searchParams.get('sessionId'), receivedOps: headers['x-vh-ops'] })
       }
+      if (route.startsWith('/app/com.ictrek.v-harness/__vh/vos-ops/')) {
+        const url = new URL(route, host.origin)
+        return Response.json({ route: url.pathname, sessionId: url.searchParams.get('sessionId') })
+      }
       return Response.json({ error: 'not found' }, { status: 404 })
     },
     ...overrides,
@@ -148,6 +152,19 @@ describe('desktop VOS gateway proxy', () => {
     }))
     expect(await second?.json()).toMatchObject({ sessionId: 'gateway-session-1' })
     expect(count()).toEqual({ authCalls: 1, opsCreates: 1, presetCalls: 1 })
+  })
+
+  it('translates plugin agent calls onto the mapped gateway session', async () => {
+    const { gateway, count } = makeGateway()
+    const response = await gateway.forward(new Request('dsh-app://app/__vh/vos-ops/agent/host-mode', {
+      method: 'POST',
+      headers: { 'x-vh-ops-session': 'desktop-1', 'x-vh-ops': '1', 'content-type': 'application/json' },
+      body: '{}',
+    }))
+    expect(response?.status).toBe(200)
+    expect(await response?.json()).toEqual({ route: '/app/com.ictrek.v-harness/__vh/vos-ops/host-mode', sessionId: 'gateway-session-1' })
+    expect(count()).toEqual({ authCalls: 1, opsCreates: 1, presetCalls: 1 })
+    await expect(gateway.forward(new Request('dsh-app://app/__vh/vos-ops/agent/host-mode'))).resolves.toMatchObject({ status: 403 })
   })
 
   it('answers unavailable states without a logged-in host and rejects foreign origins', async () => {

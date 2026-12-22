@@ -644,6 +644,11 @@ async function main(): Promise<void> {
             environment.VH_MCPHUB = '1'
             environment.VH_MCPHUB_ENDPOINT = `${vosEnvironment.origin}/__vh/mcphub/agent`
             environment.VH_MCPHUB_KEY = vosEnvironment.key
+            if (vosEnvironment.capabilityPort !== undefined) {
+              // The Host's vh-capabilities plugin forwards capability sockets
+              // and its agent tools to this loopback gateway.
+              environment.VH_GATEWAY_PORT = String(vosEnvironment.capabilityPort)
+            }
             if (vosEnvironment.skillsDir !== undefined) {
               environment.VH_SKILLS_DIR = vosEnvironment.skillsDir
               environment.DSH_BUNDLED_SKILL_DIR = vosEnvironment.skillsDir

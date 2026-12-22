@@ -8,7 +8,9 @@
  * @module @deepseek-ai/dsh-host-vh-capabilities/contract
  */
 
+import { createHash } from 'node:crypto'
 import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 /** Capability socket the tenant process may own, by capability name. */
 export const CAPABILITY_SOCKETS = {
@@ -26,6 +28,29 @@ export type CapabilityName = keyof typeof CAPABILITY_SOCKETS
 
 /** Name of the contract file inside DSH_HOME. */
 export const CONTRACT_FILE_NAME = 'capabilities.json'
+
+/**
+ * Where one capability transport listens, and what a skill dials.
+ *
+ * POSIX keeps the historical file socket below DSH_HOME. Windows has no file
+ * sockets, so the transport and the skill agree on one named pipe per
+ * capability, suffixed with a digest of the DSH_HOME so two checkouts on one
+ * machine never share a pipe.
+ * @param dshHome - shared Harness home the contract and sockets live in.
+ * @param capability - capability whose transport is addressed.
+ * @param platform - process platform; defaults to the running process.
+ * @returns the socket path or Windows named pipe for the capability.
+ */
+export function capabilitySocketPath(
+  dshHome: string,
+  capability: keyof typeof CAPABILITY_SOCKETS,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  const socketName = CAPABILITY_SOCKETS[capability]
+  if (platform !== 'win32') return join(dshHome, socketName)
+  const digest = createHash('sha256').update(dshHome).digest('hex').slice(0, 16)
+  return `\\\\.\\pipe\\v-harness-${socketName.replace(/\.sock$/u, '')}-${digest}`
+}
 
 /** Version this reader understands. */
 export const CONTRACT_VERSION = 1

@@ -15,6 +15,7 @@
  */
 
 import { join } from 'node:path'
+import { homedir } from 'node:os'
 
 import type { Context } from '@deepseek-ai/cordis'
 import Schema from '@deepseek-ai/schemastery'
@@ -57,7 +58,7 @@ export const Config: Schema<Config> = Schema.object({
  * @param config - DSH_HOME and gateway origin overrides.
  */
 export async function apply(ctx: Context, config: Config = {}): Promise<void> {
-  const dshHome = config.dshHome ?? process.env.DSH_HOME ?? join(process.env.HOME ?? '', '.dsh')
+  const dshHome = config.dshHome ?? process.env.DSH_HOME ?? join(homedir(), '.dsh')
   const contract = readCapabilityContract(join(dshHome, CONTRACT_FILE_NAME))
   if (contract === undefined) return
   const gatewayUrl = config.gatewayUrl ?? defaultGatewayUrl()

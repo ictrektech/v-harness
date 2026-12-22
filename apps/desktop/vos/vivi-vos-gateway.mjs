@@ -14,15 +14,7 @@ const GATEWAY_BASE = '/app/com.ictrek.v-harness'
 const SESSION_REFRESH_MS = 30 * 60 * 1000
 const MAX_BODY_BYTES = 32 * 1024 * 1024
 const VOS_OPS_PREFIX = '/__vh/vos-ops/'
-const OPS_SESSION_PATHS = new Set([
-  'containers',
-  'host-mode',
-  'host-containers',
-  'host-logs',
-  'host-diagnose',
-  'proposal',
-  'confirm-proposal',
-])
+const AGENT_OPS_PREFIX = '/__vh/vos-ops/agent/'
 const FORWARDED_REQUEST_HEADERS = [
   'accept',
   'content-type',
@@ -222,9 +214,17 @@ export function createVosGateway({ loadHosts, credentials, transport, logger = c
     }
   }
 
+  /**
+   * Rewrite the caller's desktop session id onto the mapped gateway session.
+   *
+   * Every VOS operations read answers for one session's permission set, so any
+   * request carrying `sessionId` gets the mapping — not just the write paths.
+   * @param {object} host - active VOS host.
+   * @param {string} pathname - desktop request path.
+   * @param {string} search - desktop request query string.
+   * @returns {Promise<string>} rewritten query string.
+   */
   async function rewriteOpsSession(host, pathname, search) {
-    const action = pathname.startsWith(VOS_OPS_PREFIX) ? pathname.slice(VOS_OPS_PREFIX.length).split('/')[0] : ''
-    if (!OPS_SESSION_PATHS.has(action)) return search
     const params = new URLSearchParams(search)
     const desktopSessionId = params.get('sessionId')
     if (desktopSessionId === null || !/^[a-zA-Z0-9_-]{1,128}$/u.test(desktopSessionId)) return search
@@ -283,8 +283,45 @@ export function createVosGateway({ loadHosts, credentials, transport, logger = c
     }
   }
 
+  /**
+   * Translate one capability-plugin agent call onto the browser-style VOS
+   * operations routes: the plugin authenticates with its capability key and
+   * names the desktop session in `x-vh-ops-session`; the gateway route wants
+   * that session mapped into its own and carried as `sessionId`.
+   * @param {Request} request - plugin request with the agent prefix.
+   * @param {URL} source - parsed plugin request URL.
+   * @returns {Promise<Response> | undefined} gateway response.
+   */
+  async function forwardAgent(request, source) {
+    const rest = source.pathname.slice(AGENT_OPS_PREFIX.length)
+    const sessionId = request.headers.get('x-vh-ops-session')
+    if (typeof sessionId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/u.test(sessionId)) {
+      return new Response(null, { status: 403 })
+    }
+    const headers = new Headers()
+    for (const name of ['accept', 'content-type', 'x-vh-ops', 'x-vh-ops-grant']) {
+      const value = request.headers.get(name)
+      if (value !== null) headers.set(name, value)
+    }
+    headers.set('origin', 'dsh-app://app')
+    const params = new URLSearchParams(source.search)
+    params.set('sessionId', sessionId)
+    const search = params.toString()
+    const body = request.method === 'GET' || request.method === 'HEAD'
+      ? undefined
+      : Buffer.from(await request.arrayBuffer())
+    const translated = new Request(`dsh-app://app${VOS_OPS_PREFIX}${rest}${search === '' ? '' : `?${search}`}`, {
+      method: request.method,
+      headers,
+      ...(body === undefined ? {} : { body }),
+      signal: request.signal,
+    })
+    return forwardOwned(translated, new URL(translated.url))
+  }
+
   function forward(request) {
     const source = new URL(request.url)
+    if (source.pathname.startsWith(AGENT_OPS_PREFIX)) return forwardAgent(request, source)
     if (!isVosGatewayPath(source.pathname)) return undefined
     return forwardOwned(request, source)
   }

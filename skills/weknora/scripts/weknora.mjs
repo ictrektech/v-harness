@@ -26,6 +26,7 @@ import { request as httpsRequest } from 'node:https'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { assertSkillEnabled } from '../../.skill-guard.mjs'
+import { capabilitySocket } from '../../.capability-socket.mjs'
 
 await assertSkillEnabled('weknora')
 
@@ -51,7 +52,7 @@ class UsageError extends Error {}
  */
 function resolveTransport() {
   const explicitSocket = process.env[SOCKET_ENV]
-  const socketPath = explicitSocket ?? join(homedir(), '.dsh', 'weknora.sock')
+  const socketPath = explicitSocket ?? capabilitySocket('weknora')
   if (explicitSocket || existsSync(socketPath)) {
     if (!existsSync(socketPath)) {
       throw new UsageError(

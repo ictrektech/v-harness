@@ -36,6 +36,7 @@ import { request as httpsRequest } from 'node:https'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { assertSkillEnabled } from '../../.skill-guard.mjs'
+import { capabilitySocket } from '../../.capability-socket.mjs'
 
 await assertSkillEnabled('album')
 import { pipeline } from 'node:stream/promises'
@@ -65,7 +66,7 @@ class UsageError extends Error {}
  */
 function resolveTransport() {
   const explicitSocket = process.env[SOCKET_ENV]
-  const socketPath = explicitSocket ?? join(homedir(), '.dsh', 'album.sock')
+  const socketPath = explicitSocket ?? capabilitySocket('album')
   if (explicitSocket || existsSync(socketPath)) {
     if (!existsSync(socketPath)) {
       throw new UsageError(
@@ -322,7 +323,7 @@ function shapeAsset(asset) {
  * @returns {Promise<string>}
  */
 function portalOrigin() {
-  const socketPath = process.env.VH_OFFICE_SOCK ?? join(homedir(), '.dsh', 'voffice.sock')
+  const socketPath = process.env.VH_OFFICE_SOCK ?? capabilitySocket('voffice')
   if (!existsSync(socketPath)) return Promise.resolve('')
   return new Promise((resolve) => {
     const request = httpRequest(

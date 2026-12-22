@@ -10,6 +10,7 @@ import { homedir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { assertSkillEnabled } from '../../.skill-guard.mjs'
+import { capabilitySocket } from '../../.capability-socket.mjs'
 
 await assertSkillEnabled('image-studio')
 
@@ -154,7 +155,7 @@ function resolveConnection(flags) {
   // deployment default, so treating that flag as "go direct" would route the call
   // into the firewall. IMAGE_STUDIO_FORCE_HTTP is the way back for debugging.
   const explicitSocket = process.env[SOCKET_ENV]
-  const socketPath = explicitSocket ?? join(homedir(), '.dsh', 'image-studio.sock')
+  const socketPath = explicitSocket ?? capabilitySocket('image-studio')
   const useSocket = process.env.IMAGE_STUDIO_FORCE_HTTP !== '1'
     && (explicitSocket !== undefined || existsSync(socketPath))
   return { baseUrl, socketPath: useSocket ? socketPath : undefined, token, authFile, requestTimeoutMs }
