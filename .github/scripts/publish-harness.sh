@@ -3,7 +3,6 @@ set -euo pipefail
 version=$(tr -d '[:space:]' < ictrek.app/VERSION)
 tag=v$version
 prefix=v-harness-$version
-release="repos/$GITHUB_REPOSITORY/releases/tags/$tag"
 win="$prefix-win-x64.exe"
 mv "input/$prefix-win-x64-unsigned.exe" "signed/$win"
 cd signed
@@ -12,10 +11,24 @@ files=("$prefix-mac-arm64.dmg" "$prefix-mac-x64.dmg" "$win")
 for file in "${files[@]}"; do
   test "$(stat -c %s "$file")" -gt 10000000
 done
+vos="v-harness_${version}_pull.tar"
+if [[ "$BACKFILL" == false ]]; then
+  mv "../vos/ictrek.app/dist/$vos" .
+  test -s "$vos"
+  files+=("$vos")
+  if ! gh release view "$tag" >/dev/null 2>&1; then
+    gh release create "$tag" --draft --target "$BUILD_SHA" --title "$tag" --notes-file ../vos/release-notes.md
+  fi
+fi
 sha256sum "${files[@]}" > SHA256SUMS.txt
 files+=(SHA256SUMS.txt)
+release=$(gh release view "$tag" --json apiUrl --jq .apiUrl)
 gh api "$release" > ../release.json
-jq -e --arg vos "v-harness_${version}_pull.tar" '(.draft or .prerelease | not) and any(.assets[]; .name == $vos)' ../release.json
+if [[ "$BACKFILL" == true ]]; then
+  jq -e --arg vos "$vos" '(.draft or .prerelease | not) and any(.assets[]; .name == $vos)' ../release.json
+else
+  jq -e --arg sha "$BUILD_SHA" '.draft and .target_commitish == $sha' ../release.json
+fi
 pending=()
 for file in "${files[@]}"; do
   digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
@@ -38,3 +51,9 @@ if ! jq -e '(.body // "") | contains("<!-- harness-desktop -->")' ../release.jso
   printf '\n<!-- harness-desktop -->\n### Desktop\n\nmacOS (Apple silicon and Intel) is signed and notarized. The Windows x64 installer is unsigned. Verify downloads with SHA256SUMS.txt.\n\nDesktop source: %s\n' "$BUILD_SHA" >> ../notes.md
   gh release edit "$tag" --notes-file ../notes.md
 fi
+
+if [[ "$BACKFILL" == false ]]; then
+  gh release edit "$tag" --draft=false --latest
+fi
+gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" |
+  jq -e --arg tag "$tag" '.tag_name == $tag and (.draft or .prerelease | not)'

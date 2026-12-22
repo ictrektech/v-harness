@@ -1,6 +1,6 @@
 # v-harness 桌面版发布
 
-日常发版沿用 ictrek.app/scripts/update_version.sh。推送 vos-v-harness-v<版本> 标签后，VOS 和桌面版并行构建，商店发布流程保持独立。桌面包使用 ictrek.app/VERSION，签名任务只在对应的公开 Release 已有 VOS 包后执行。
+日常发版沿用 ictrek.app/scripts/update_version.sh。推送 vos-v-harness-v<版本> 标签后，VOS 和桌面版并行构建，共用 ictrek.app/VERSION。VOS 包、两个已签名并通过公证的 macOS 包、Windows 包和校验文件在同一份草稿中核验后一次公开，再提交 VOS 商店。
 
 已有 VOS 包、需要补发桌面版时，在 main 执行以下命令。等第一条命令返回的运行成功后，再用该运行的数字 ID 执行第二条。两次运行的版本必须一致。
 

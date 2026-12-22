@@ -92,23 +92,15 @@ jobs:
             fi
           } > release-notes.md
 
-      - name: Publish GitHub release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          PUBLIC_TAG="v${VERSION}"
-          if ! git ls-remote --exit-code --tags origin "refs/tags/${PUBLIC_TAG}" >/dev/null 2>&1; then
-            git tag "$PUBLIC_TAG" "$GITHUB_SHA"
-            git push origin "$PUBLIC_TAG"
-          fi
-          # A re-run may find the release already present; replace its asset.
-          if gh release view "$PUBLIC_TAG" >/dev/null 2>&1; then
-            gh release upload "$PUBLIC_TAG" "ictrek.app/dist/v-harness_${VERSION}_pull.tar" --clobber
-          else
-            gh release create "$PUBLIC_TAG" "ictrek.app/dist/v-harness_${VERSION}_pull.tar" \
-              --verify-tag --latest --title "v${VERSION}" --notes-file release-notes.md
-          fi
+      - name: Stage VOS package for the paired release
+        uses: actions/upload-artifact@v6
+        with:
+          name: vos-package
+          path: |
+            ictrek.app/dist/v-harness_*_pull.tar
+            release-notes.md
+          if-no-files-found: error
+          retention-days: 14
       - name: Pass the release version to the store
         id: store_version
         run: |
@@ -116,7 +108,7 @@ jobs:
           printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
 
   appstore:
-    needs: release
+    needs: [release, publish-desktop]
     environment: vos-appstore
     runs-on: ubuntu-latest
     timeout-minutes: 15

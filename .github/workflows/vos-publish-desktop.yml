@@ -44,6 +44,8 @@ jobs:
             jq -e '.path == ".github/workflows/vos-desktop.yml" and .head_branch == "main" and
               .head_repository.full_name == env.GITHUB_REPOSITORY and .event == "workflow_dispatch" and
               .conclusion == "success"' run.json
+            gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$version" |
+              jq -e --arg vos "v-harness_${version}_pull.tar" '(.draft or .prerelease | not) and any(.assets[]; .name == $vos)'
             sha=$(jq -r .head_sha run.json)
             number=$(jq -r .run_number run.json)
             git merge-base --is-ancestor "$sha" "$GITHUB_SHA"
@@ -53,8 +55,6 @@ jobs:
             number=$GITHUB_RUN_NUMBER
             sha=$GITHUB_SHA
           fi
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$version" |
-            jq -e --arg vos "v-harness_${version}_pull.tar" '(.draft or .prerelease | not) and any(.assets[]; .name == $vos)'
           printf 'number=%s\nid=%s\nsha=%s\n' "$number" "$BUILD_ID" "$sha" >> "$GITHUB_OUTPUT"
 
   sign:
@@ -113,8 +113,14 @@ jobs:
           run-id: ${{ needs.source.outputs.id }}
           name: v-harness-win-x64-${{ needs.source.outputs.number }}
           path: input
+      - uses: actions/download-artifact@v7
+        if: ${{ !inputs.build_run_id }}
+        with:
+          name: vos-package
+          path: vos
       - name: Attach installers and verify GitHub asset digests
         env:
           GH_TOKEN: ${{ github.token }}
+          BACKFILL: ${{ inputs.build_run_id != '' }}
           BUILD_SHA: ${{ needs.source.outputs.sha }}
         run: bash .github/scripts/publish-harness.sh
