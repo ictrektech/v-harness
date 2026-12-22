@@ -42,6 +42,13 @@ def release_inputs():
         raise RuntimeError("Unexpected Developer ID certificate")
     return version, {"certificates": {"developerIdApplication": cert}, "appStoreConnect": asc}
 
+def is_macos_bundle(folder):
+    """Only sign folders codesign recognizes as bundles; skill samples can share the suffix."""
+    if folder.suffix not in (".app", ".framework", ".xpc", ".appex"):
+        return False
+    return (folder / "Contents" / "Info.plist").is_file() or (folder / "Info.plist").is_file()
+
+
 def sign_bundle(app, identity, keychain):
     # Sign leaf Mach-O files before the frameworks, helpers and main bundle.
     command = ["codesign", "--force", "--timestamp", "--options", "runtime",
@@ -72,7 +79,7 @@ def sign_bundle(app, identity, keychain):
                     run(*command, "--entitlements", entitlements, item)
                 else:
                     run(*command, item)
-        if folder == app or folder.suffix in (".app", ".framework", ".xpc", ".appex"):
+        if folder == app or is_macos_bundle(folder):
             run(*command, "--entitlements", entitlements, folder)
     run("codesign", "--verify", "--deep", "--strict", app)
 
