@@ -143,7 +143,7 @@ describe('the document level', () => {
 describe('the document marker', () => {
   it('matches one marker and yields its document name', () => {
     const text = '请按 <spec-document>公文要求.docx</spec-document> 检查'
-    const match = specDocumentRule.match(text, 0)
+    const match = specDocumentRule.match(text, 0, { read: () => undefined })
     expect(match).toEqual({
       id: 'specDocument',
       start: 3,
@@ -151,6 +151,6 @@ describe('the document marker', () => {
       data: { name: '公文要求.docx' },
     })
     expect(markerOf('公文要求.docx')).toBe('<spec-document>公文要求.docx</spec-document>')
-    expect(specDocumentRule.match('没有标记', 0)).toBeUndefined()
+    expect(specDocumentRule.match('没有标记', 0, { read: () => undefined })).toBeUndefined()
   })
 })

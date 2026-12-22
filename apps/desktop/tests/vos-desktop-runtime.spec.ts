@@ -35,7 +35,13 @@ const schedulerPrefix = '/api/com.ictrek.v-scheduler'
 it('serves DSH scheduler and V-Voice routes from the desktop loopback bridge', async () => {
   const start = await loadBridge()
   const calls: { host: string; route: string; model?: string; session?: string | undefined }[] = []
-  const mcpCalls: { host: string; route: string; method?: string; contentType?: string | null; session?: string | null }[] = []
+  const mcpCalls: {
+    host: string
+    route: string
+    method?: string | undefined
+    contentType?: string | null | undefined
+    session?: string | null | undefined
+  }[] = []
   const bridge = await start({
     hosts: async () => [hostA],
     request: async (host, route, init) => {

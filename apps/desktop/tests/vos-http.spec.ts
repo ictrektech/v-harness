@@ -31,8 +31,8 @@ afterEach(async () => {
 })
 
 interface ServerRequest {
-  readonly method?: string
-  readonly url?: string
+  readonly method: string | undefined
+  readonly url: string | undefined
   readonly headers: Record<string, string | string[] | undefined>
   readonly body: string
 }
@@ -60,7 +60,7 @@ async function startServer(handler: (req: ServerRequest) => ServerAnswer): Promi
 
 describe('desktop VOS HTTP transport', () => {
   it('keeps cookies per VOS host and forwards request headers and bodies', async () => {
-    const seen: { cookie?: string; body?: string; method?: string }[] = []
+    const seen: { cookie?: string; body?: string; method?: string | undefined }[] = []
     const origin = await startServer((req) => {
       seen.push({
         ...(typeof req.headers.cookie === 'string' ? { cookie: req.headers.cookie } : {}),
