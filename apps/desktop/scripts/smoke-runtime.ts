@@ -181,7 +181,17 @@ export function apply(ctx) {
     manifest.dependencies = { ...manifest.dependencies, [pluginName]: `file:${plugin}` }
     manifest.dsh.profile.bundles.push(pluginName)
     writeFileSync(join(profile, 'package.json'), JSON.stringify(manifest))
-    writeFileSync(join(profile, 'cordis.patch.yml'), '- id: webserver\n  config:\n    host: 127.0.0.1\n    port: 0\n')
+    writeFileSync(join(profile, 'cordis.patch.yml'), [
+      '- id: webserver',
+      '  config:',
+      '    host: 127.0.0.1',
+      '    port: 0',
+      // Shared runners cold-start soffice slower than the default 60s budget.
+      '- id: office-kit',
+      '  config:',
+      '    timeoutMs: 300000',
+      '',
+    ].join('\n'))
     const ready = await Promise.race([host.start(), new Promise<never>((_, reject) => {
       timer = setTimeout(() => { reject(new Error('desktop runtime: Host readiness exceeded 120 seconds')) }, 120_000)
     })])
