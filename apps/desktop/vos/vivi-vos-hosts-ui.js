@@ -419,3 +419,53 @@ request('list').then((saved) => {
   render();
   return Promise.allSettled(hosts.map(refresh));
 }).catch((error) => { notice.textContent = friendlyError(error); });
+
+const nearby = document.createElement('section');
+nearby.className = 'nearby';
+const scan = document.createElement('button');
+scan.type = 'button';
+scan.textContent = t('Refresh','刷新');
+const nearbyTitle = document.createElement('strong');
+nearbyTitle.textContent = t('Nearby VOS hosts','附近的 VOS 主机');
+const nearbyRows = document.createElement('div');
+nearbyRows.setAttribute('aria-live','polite');
+nearby.append(nearbyTitle, scan, nearbyRows);
+document.querySelector('main').insertBefore(nearby, document.querySelector('main').children[1]);
+async function findNearby() {
+  scan.disabled = true;
+  nearbyRows.textContent = t('Looking for devices…','正在查找设备…');
+  try {
+    const devices = await request('discover');
+    const previous = hosts;
+    hosts = await request('list');
+    if (JSON.stringify(previous) !== JSON.stringify(hosts)) {
+      render();
+      void Promise.allSettled(hosts.map(refresh));
+    }
+    nearbyRows.replaceChildren();
+    for (const item of devices) {
+      const row = document.createElement('div');
+      const label = document.createElement('span');
+      label.textContent = item.device + ' · ' + item.address;
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.textContent = item.conflict ? t('Certificate changed','证书已变更') : t('Add','添加');
+      add.disabled = item.conflict;
+      add.onclick = () => {
+        resetForm();
+        form.elements.origin.value = item.address;
+        form.elements.name.value = item.device;
+        form.elements.username.value = 'admin';
+
+        form.elements.password.focus();
+      };
+      row.append(label, add);
+      nearbyRows.append(row);
+    }
+    if (!devices.length) nearbyRows.textContent = t('No new hosts found. You can still add one manually.','未发现新主机，也可以手动添加。');
+  } catch {
+    nearbyRows.textContent = t('Discovery unavailable. Add a host manually.','暂时无法发现设备，请手动添加。');
+  } finally { scan.disabled = false; }
+}
+scan.onclick = findNearby;
+void findNearby();

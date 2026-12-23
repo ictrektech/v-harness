@@ -18,6 +18,7 @@
  * scrollbar indirection away while it is elsewhere, so a list the user is not
  * pointing at carries no bar.
  */
+import { VosSidebar } from './VosSidebar.tsx';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import clsx from 'clsx'
@@ -242,6 +243,9 @@ export function SidebarRoot({
   // skips New Session for clicks inside them. The click still bubbles, so
   // document-level outside-click listeners see it.
   // Each successful copy bumps the key so a repeated copy replays the toast.
+  const sidebar = (globalThis as typeof globalThis & {
+    dshDesktop?: { desktopVos?: { sidebar?: (input: unknown) => Promise<unknown> } }
+  }).dshDesktop?.desktopVos?.sidebar
   const openMail = (globalThis as typeof globalThis & {
     dshDesktop?: { desktopVos?: { openMail?: () => Promise<void> } }
   }).dshDesktop?.desktopVos?.openMail
@@ -403,6 +407,7 @@ export function SidebarRoot({
           </Tooltip>
         </div>
       )}
+      {sidebar && <VosSidebar call={sidebar} compact={!wide} locale={document.documentElement.lang || 'en'} />}
       {mailFailed && <Toast text={t('mail.failed')} onDone={clearMailError} />}
 
       <div className={css.scrollRegion}>

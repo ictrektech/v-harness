@@ -99,6 +99,8 @@ export interface DesktopUpdatePresentation {
 export interface DesktopVosBridge {
   /** Open or focus the desktop-owned VOS host manager window. */
   openHosts(): Promise<void>
+  /** List saved hosts and lay out the isolated VOS view. */
+  sidebar(input: unknown): Promise<unknown>
   /** Open or focus the MiniSkydive settings window. */
   openMiniSkydive(): Promise<void>
   /** Open the embedded mailbox in the workspace. */

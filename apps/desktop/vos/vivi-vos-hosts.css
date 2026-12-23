@@ -33,3 +33,8 @@ dialog pre { white-space: pre-wrap; font: inherit; overflow-wrap: anywhere; }
 #port-help { margin: 0; align-self: center; font-size: 13px; opacity: .8; }
 @media(max-width: 560px) { fieldset { grid-template-columns: minmax(0,1fr); } }
 [hidden] { display: none !important; }
+
+.nearby { margin: 16px 0; font-size: 13px; }
+.nearby > div { margin-top: 8px; overflow-wrap: anywhere; }
+.nearby > div > div { display: flex; align-items: center; justify-content: space-between; padding: 7px 0; gap: 12px; border-bottom: 1px solid #8883; }
+.nearby button { margin-inline-start: 12px; padding: 4px 10px; font-size: inherit; white-space: nowrap; }
