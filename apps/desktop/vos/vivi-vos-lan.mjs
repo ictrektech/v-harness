@@ -10,6 +10,13 @@ const fingerprint = randomUUID();
 const privateIP = ip => isIPv4(ip) && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)/.test(ip);
 
 // Announcements are hints only. Never take a URL, credentials or a trusted pin from UDP.
+export function sameSubnet(nic, address) {
+  if (!isIPv4(address) || !isIPv4(nic.netmask)) return false;
+  const target = address.split('.');
+  const local = nic.address.split('.');
+  return nic.netmask.split('.').every((mask, i) => (target[i] & mask) === (local[i] & mask));
+}
+
 export function parseDevice(packet, address) {
   if (!privateIP(address) || packet.length > 4096) return;
   try {
@@ -23,6 +30,10 @@ export function parseDevice(packet, address) {
 
 export function discover(duration = 3500) {
   return new Promise(resolve => {
+    const interfaces = Object.entries(networkInterfaces())
+      .filter(([name]) => !/^(docker|br-|veth|virbr|vmnet|vboxnet)/.test(name))
+      .flatMap(([, list]) => list)
+      .filter(nic => nic && !nic.internal && privateIP(nic.address));
     const seen = new Map();
     const socket = createSocket({type:'udp4', reuseAddr:true});
     const finish = () => {
@@ -33,6 +44,7 @@ export function discover(duration = 3500) {
     const timer = setTimeout(finish, duration);
     socket.on('error', finish);
     socket.on('message', (packet, source) => {
+      if (!interfaces.some(nic => sameSubnet(nic, source.address))) return;
       const result = parseDevice(packet, source.address);
       if (result && seen.size < 128) seen.set(result.device + '/' + result.address, result);
     });
@@ -42,9 +54,7 @@ export function discover(duration = 3500) {
         fingerprint, port, protocol:'https', download:false, announcement:true, announce:true,
       }));
       try { socket.setMulticastTTL(1); } catch { finish(); return; }
-      for (const nic of Object.entries(networkInterfaces()).filter(([name]) =>
-        !/^(docker|br-|veth|virbr|vmnet)/.test(name)).flatMap(([, list]) => list)) {
-        if (!nic || nic.internal || !privateIP(nic.address)) continue;
+      for (const nic of interfaces) {
         try {
           socket.addMembership(group, nic.address);
           socket.setMulticastInterface(nic.address);

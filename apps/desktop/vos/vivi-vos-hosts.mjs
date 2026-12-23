@@ -285,6 +285,7 @@ function client(host, route, options) {
   return vosRequest(partition.fetch.bind(partition), host.origin, route, options);
 }
 
+const reconnectWindow = new WeakMap();
 function openRemote(host, route) {
   const key = host.id + ':' + route;
   const existing = instances.get(key);
@@ -297,6 +298,12 @@ function openRemote(host, route) {
     },
   });
   instances.set(key, win);
+  reconnectWindow.set(win, next => {
+    const destination = new URL(route, next.origin);
+    if (destination.origin !== next.origin || destination.username || destination.password) return;
+    host = next;
+    void win.loadURL(destination.href).catch(() => {});
+  });
   win.webContents.setWindowOpenHandler(({ url }) => {
     try {
       const target = new URL(url);
@@ -328,12 +335,12 @@ const lan = lanMonitor({
   async onMove(host) {
     contexts.delete(host.id);
     ssh?.disconnect(host.id);
-    for (const [key, win] of instances) {
-      if (key.startsWith(host.id + ':') && !win.isDestroyed()) win.close();
-    }
     await hostSession(host).closeAllConnections();
     try { await platformToken(host); } catch { /* The next request can retry after startup. */ }
     refreshSkills();
+    for (const [key, win] of instances) {
+      if (key.startsWith(host.id + ':') && !win.isDestroyed()) reconnectWindow.get(win)?.(host);
+    }
     for (const pane of sidebarViews.values()) {
       if (pane.id === host.id) pane.open(host);
     }
