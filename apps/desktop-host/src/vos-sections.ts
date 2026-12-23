@@ -8,11 +8,12 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { request as httpRequest } from 'node:http'
 import { chmodSync } from 'node:fs'
 import { mkdir, open, readdir, readFile, rename } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import {
@@ -199,6 +200,129 @@ function validateOcrUpdate(body: Record<string, unknown>): { settings: StoredOcr
   return { settings: { localCompute, invoiceOcr, model: body.model.trim() || 'auto' } }
 }
 
+/** One local OCR engine offered by V-Lens. */
+interface OcrModel {
+  readonly id: string
+  readonly name: string
+  readonly role: string
+  readonly ready: boolean
+}
+
+/** Whether V-Lens answered, and the engines it can serve. */
+interface OcrProbe {
+  readonly available: boolean
+  readonly models: OcrModel[]
+}
+
+const FALLBACK_OCR_MODELS: readonly OcrModel[] = [{ id: 'auto', name: '自动选择', role: 'auto', ready: true }]
+const VLENS_SOCKET_ENV = 'VH_VLENS_SOCK'
+const VLENS_PROBE_TIMEOUT_MS = 4_000
+const VLENS_PROBE_BODY_LIMIT = 1024 * 1024
+
+/** The answer used when V-Lens cannot list its models. */
+function unavailableOcrProbe(): OcrProbe {
+  return { available: false, models: [...FALLBACK_OCR_MODELS] }
+}
+
+/**
+ * Resolve the V-Lens capability transport the shipped skills dial.
+ *
+ * The path matches `@deepseek-ai/dsh-host-vh-capabilities` and the skills'
+ * `.capability-socket.mjs`, and honours the same `VH_VLENS_SOCK` override.
+ * @param home - the Host's DSH_HOME.
+ * @returns the unix socket path or Windows named pipe.
+ */
+function vLensSocketPath(home: string): string {
+  const override = process.env[VLENS_SOCKET_ENV]
+  if (override !== undefined && override !== '') return override
+  if (process.platform !== 'win32') return join(home, 'v-lens.sock')
+  const digest = createHash('sha256').update(home).digest('hex').slice(0, 16)
+  return `\\\\.\\pipe\\v-harness-v-lens-${digest}`
+}
+
+/**
+ * Normalize one `/api/invoices/ocr-models` entry for the settings card.
+ * @param entry - one model entry from V-Lens.
+ * @returns the normalized model, or `undefined` when the entry is unusable.
+ */
+function normalizeOcrModel(entry: unknown): OcrModel | undefined {
+  if (typeof entry === 'string') {
+    return entry === '' ? undefined : { id: entry, name: entry, role: 'manual', ready: true }
+  }
+  if (!isRecord(entry)) return undefined
+  let id = 'auto'
+  if (typeof entry.id === 'string' && entry.id !== '') id = entry.id
+  else if (typeof entry.name === 'string' && entry.name !== '') id = entry.name
+  let name = id
+  if (typeof entry.name === 'string' && entry.name !== '') name = entry.name
+  else if (typeof entry.display_name === 'string' && entry.display_name !== '') name = entry.display_name
+  const role = typeof entry.role === 'string' && entry.role !== '' ? entry.role : 'manual'
+  return { id, name, role, ready: entry.ready !== false }
+}
+
+/**
+ * Ask V-Lens for its local OCR model list over the capability socket.
+ * @param home - the Host's DSH_HOME.
+ * @returns whether V-Lens answered and its models, falling back to the
+ *   automatic selector when the endpoint is unreachable or rejects.
+ */
+function probeVLens(home: string): Promise<OcrProbe> {
+  return new Promise((resolve) => {
+    let settled = false
+    const finish = (probe: OcrProbe): void => {
+      if (settled) return
+      settled = true
+      resolve(probe)
+    }
+    const request = httpRequest({
+      socketPath: vLensSocketPath(home),
+      path: '/api/invoices/ocr-models',
+      method: 'GET',
+      headers: { accept: 'application/json' },
+    }, (response) => {
+      const chunks: Buffer[] = []
+      let size = 0
+      response.on('data', (chunk: Buffer) => {
+        size += chunk.length
+        if (size <= VLENS_PROBE_BODY_LIMIT) chunks.push(chunk)
+      })
+      response.on('end', () => {
+        const status = response.statusCode ?? 0
+        if (status < 200 || status >= 300 || size > VLENS_PROBE_BODY_LIMIT) {
+          finish(unavailableOcrProbe())
+          return
+        }
+        let parsed: unknown
+        try {
+          parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+        } catch (_error) {
+          // A 2xx answer that is not JSON cannot name models; treat V-Lens as unavailable.
+          finish(unavailableOcrProbe())
+          return
+        }
+        let raw: unknown[] = []
+        if (Array.isArray(parsed)) raw = parsed
+        else if (isRecord(parsed)) {
+          if (Array.isArray(parsed.models)) raw = parsed.models
+          else if (Array.isArray(parsed.data)) raw = parsed.data
+        }
+        const models = raw.map(normalizeOcrModel).filter((model): model is OcrModel => model !== undefined)
+        finish({ available: true, models: models.length > 0 ? models : [...FALLBACK_OCR_MODELS] })
+      })
+      response.on('error', () => { finish(unavailableOcrProbe()) })
+      response.on('close', () => {
+        if (!response.complete) finish(unavailableOcrProbe())
+      })
+    })
+    request.setTimeout(VLENS_PROBE_TIMEOUT_MS, () => {
+      request.destroy()
+      finish(unavailableOcrProbe())
+    })
+    request.on('error', () => { finish(unavailableOcrProbe()) })
+    request.end()
+  })
+}
+
 async function readOcrSettings(): Promise<StoredOcrSettings> {
   try {
     return parseStoredOcrSettings(JSON.parse(await readFile(join(dshHome(), 'reimbursement.json'), 'utf8')))
@@ -337,10 +461,11 @@ export function apply(ctx: Context): void {
     handler: async (req, res) => {
       const stored = await readOcrSettings()
       if (req.method === 'GET') {
+        const probe = await probeVLens(dshHome())
         sendJson(res, 200, {
           ...stored,
-          models: [{ id: 'auto', name: '自动选择', role: 'auto', ready: true }],
-          available: false,
+          models: probe.models,
+          available: probe.available,
           enabled: stored.localCompute && stored.invoiceOcr,
         })
         return

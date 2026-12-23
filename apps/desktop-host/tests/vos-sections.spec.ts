@@ -1,5 +1,8 @@
 /** Desktop `/__vh/*` settings routes: skill toggles, API docs, correctness specs, VOS ops refusal. */
+import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
@@ -7,6 +10,23 @@ import WebServer from '@deepseek-ai/dsh-host-webserver'
 import type { PeerId, PeerScope } from '@deepseek-ai/dsh-typert-protocol'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import * as vosSections from '../src/vos-sections.ts'
+
+function listenAt(path: string, handler: (req: IncomingMessage, res: ServerResponse) => void): Promise<Server> {
+  return new Promise((resolve) => {
+    const server = createServer(handler)
+    server.listen(path, () => { resolve(server) })
+  })
+}
+
+function closeServer(server: Server): Promise<void> {
+  return new Promise((resolve) => { server.close(() => { resolve() }) })
+}
+
+function vlensSocketFor(homeDir: string): string {
+  if (process.platform !== 'win32') return join(homeDir, 'v-lens.sock')
+  const digest = createHash('sha256').update(homeDir).digest('hex').slice(0, 16)
+  return `\\\\.\\pipe\\v-harness-v-lens-${digest}`
+}
 
 let ctx: Context
 let origin: string
@@ -26,6 +46,7 @@ beforeEach(async () => {
   vi.stubEnv('DSH_SKILL_EXCLUDE_FILE', excludeFile)
   vi.stubEnv('DSH_BUNDLED_SKILL_DIR', skillsDir)
   vi.stubEnv('DSH_DESKTOP_API_DOCS_DIR', apiDocsDir)
+  vi.stubEnv('VH_VLENS_SOCK', '')
   ctx = new Context()
   await ctx.plugin(WebServer, { host: '127.0.0.1', port: 0 }).await()
   ctx.effect(() => ctx.webServer.register({
@@ -188,7 +209,7 @@ it('refuses the VOS operations panel', async () => {
   expect((await fetch(`${origin}/__vh/vos-ops`)).status).toBe(501)
 })
 
-it('reads and writes local OCR settings with a single auto model', async () => {
+it('reads and writes local OCR settings and falls back when V-Lens is absent', async () => {
   const path = join(home, 'reimbursement.json')
   const initial = await fetch(`${origin}/__vh/reimbursement/ocr`)
   expect(initial.status).toBe(200)
@@ -227,6 +248,73 @@ it('reads and writes local OCR settings with a single auto model', async () => {
   expect((await put('not json')).status).toBe(400)
   expect((await put('[]')).status).toBe(400)
   expect((await fetch(`${origin}/__vh/reimbursement/ocr`, { method: 'DELETE' })).status).toBe(405)
+})
+
+it('probes the V-Lens capability socket for its OCR models', async () => {
+  mkdirSync(home, { recursive: true })
+  const server = await listenAt(vlensSocketFor(home), (req, res) => {
+    if (req.method === 'GET' && req.url === '/api/invoices/ocr-models') {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({
+        models: [
+          { id: 'auto', name: '自动选择', role: 'auto', ready: true },
+          { id: 'manual/paddleocr-vl', name: 'PaddleOCR-VL 1.6', role: 'fast', ready: true },
+          { id: 'manual/glm-ocr:q8_0', name: 'GLM-OCR', role: 'balanced', ready: false },
+          'manual/deepseek-ocr:3b',
+        ],
+        default: 'auto',
+      }))
+      return
+    }
+    res.writeHead(404)
+    res.end()
+  })
+  try {
+    const response = await fetch(`${origin}/__vh/reimbursement/ocr`)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      localCompute: false,
+      invoiceOcr: false,
+      model: 'auto',
+      models: [
+        { id: 'auto', name: '自动选择', role: 'auto', ready: true },
+        { id: 'manual/paddleocr-vl', name: 'PaddleOCR-VL 1.6', role: 'fast', ready: true },
+        { id: 'manual/glm-ocr:q8_0', name: 'GLM-OCR', role: 'balanced', ready: false },
+        { id: 'manual/deepseek-ocr:3b', name: 'manual/deepseek-ocr:3b', role: 'manual', ready: true },
+      ],
+      available: true,
+      enabled: false,
+    })
+  } finally {
+    await closeServer(server)
+  }
+})
+
+it('honours VH_VLENS_SOCK and falls back when V-Lens rejects or returns non-JSON', async () => {
+  const socketPath = process.platform === 'win32'
+    ? `\\\\.\\pipe\\dsh-vos-sections-vlens-${String(process.pid)}`
+    : join(root, 'override-vlens.sock')
+  let mode: 'status' | 'malformed' | 'empty' = 'status'
+  const server = await listenAt(socketPath, (_req, res) => {
+    if (mode === 'status') {
+      res.writeHead(503, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ error: 'unavailable' }))
+      return
+    }
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end(mode === 'malformed' ? 'not json' : JSON.stringify({ models: [] }))
+  })
+  try {
+    vi.stubEnv('VH_VLENS_SOCK', socketPath)
+    const fallback = [{ id: 'auto', name: '自动选择', role: 'auto', ready: true }]
+    expect(await (await fetch(`${origin}/__vh/reimbursement/ocr`)).json()).toMatchObject({ available: false, models: fallback })
+    mode = 'malformed'
+    expect(await (await fetch(`${origin}/__vh/reimbursement/ocr`)).json()).toMatchObject({ available: false, models: fallback })
+    mode = 'empty'
+    expect(await (await fetch(`${origin}/__vh/reimbursement/ocr`)).json()).toMatchObject({ available: true, models: fallback })
+  } finally {
+    await closeServer(server)
+  }
 })
 
 it('answers the service panel, service proxy, and V-Office listing routes', async () => {
