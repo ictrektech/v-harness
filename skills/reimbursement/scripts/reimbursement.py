@@ -11,8 +11,10 @@ or falls back on its own.
 from __future__ import annotations
 
 import argparse
+import base64
 import datetime as dt
 import hashlib
+import io
 import json
 import os
 import re
@@ -22,6 +24,7 @@ import subprocess
 import sys
 import tempfile
 import urllib.parse
+import zipfile
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
@@ -36,6 +39,10 @@ TEMPLATE = SKILL_ROOT / "assets" / "费用报销单模板一.xlsx"
 SOCKET_PATH = Path(os.environ.get("VH_VLENS_SOCK") or (Path.home() / ".dsh" / "v-lens.sock"))
 DOCUMENT_ENDPOINT = "/api/documents/extract"
 CONFIG_PATH = Path(os.environ.get("DSH_HOME") or (Path.home() / ".dsh")) / "reimbursement.json"
+ADDRESS_RE = re.compile(r"^[^\s<>,;@\"\\]+@[^\s<>,;@\"\\]+$")
+MAIL_ZIP_LIMIT = 16 * 1024 * 1024
+ZIP_UNCOMPRESSED_LIMIT = 40 * 1024 * 1024
+ZIP_ENTRY_LIMIT = 256
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fill_form  # noqa: E402
@@ -82,6 +89,29 @@ def _config() -> dict:
         return value if isinstance(value, dict) else {}
     except (FileNotFoundError, json.JSONDecodeError):
         return {}
+
+
+def _mail_settings() -> dict:
+    config = _config()
+    nested = config.get("finance") if isinstance(config.get("finance"), dict) else {}
+    raw_limit = config.get("financeLimit", nested.get("limit"))
+    try:
+        limit = int(raw_limit) if raw_limit not in (None, "") else None
+    except (TypeError, ValueError):
+        limit = None
+    if limit is not None:
+        limit = max(1, min(50, limit))
+    return {
+        "mail_to": config.get("mailTo"),
+        "mail_cc": config.get("mailCc") or [],
+        "mail_account": config.get("mailAccount"),
+        "mail_subject_template": config.get("mailSubjectTemplate"),
+        "mail_body_template": config.get("mailBodyTemplate"),
+        "finance_account": config.get("financeAccount") or nested.get("account"),
+        "finance_folder": config.get("financeFolder") or nested.get("folder"),
+        "finance_subject": config.get("financeSubject") or nested.get("subject"),
+        "finance_limit": limit,
+    }
 
 
 def _local_compute() -> bool:
@@ -171,6 +201,44 @@ def _sha256(path: Path) -> str:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def _normalize_exports(manifest: dict) -> list[dict]:
+    exports = manifest.setdefault("exports", [])
+    for index, item in enumerate(exports, start=1):
+        item.setdefault("version", index)
+        item.setdefault("superseded", False)
+    return exports
+
+
+def _deliveries(manifest: dict) -> list[dict]:
+    return manifest.setdefault("deliveries", [])
+
+
+def _split_addresses(values: list[str] | None, fallback=None) -> list[str]:
+    raw: list[str] = []
+    for value in values or []:
+        raw.extend(re.split(r"[,;]", str(value)))
+    if not raw and fallback:
+        if isinstance(fallback, (list, tuple)):
+            for value in fallback:
+                raw.extend(re.split(r"[,;]", str(value)))
+        else:
+            raw.extend(re.split(r"[,;]", str(fallback)))
+    result: list[str] = []
+    for item in raw:
+        address = item.strip()
+        if not address:
+            continue
+        if not ADDRESS_RE.match(address):
+            raise WorkflowError("invalid-address", f"邮箱地址格式不正确：{address}")
+        result.append(address)
+    return result
+
+
+def _zip_name(name: str) -> str:
+    cleaned = re.sub(r'[\x00-\x1f\\/:\u202a-\u202e\u2066-\u2069]', "_", Path(name).name).strip()
+    return cleaned[:160] or "file"
 
 
 def _money(value) -> str:
@@ -430,6 +498,7 @@ def cmd_init(args) -> dict:
             "rows": [],
         },
         "exports": [],
+        "deliveries": [],
     }
     if template_arg:
         attach_template(app_dir, manifest, Path(template_arg))
@@ -879,19 +948,259 @@ def cmd_fill(args) -> dict:
         manifest["lifecycle"] = "completed"
         manifest["template"] = template_record
         manifest["form"]["pages"] = pages
-        manifest["exports"].append({"path": str(output.relative_to(app_dir)), "created_at": _now(), "sha256": _sha256(output)})
+        exports = _normalize_exports(manifest)
+        previous_version = int(exports[-1].get("version") or 0) if exports else 0
+        version = previous_version + 1
+        for item in exports:
+            if int(item.get("version") or 0) < version and not item.get("superseded"):
+                item["superseded"] = True
+                item["superseded_by"] = version
+                item["superseded_at"] = _now()
+        deliveries = _deliveries(manifest)
+        sent_before = False
+        for delivery in deliveries:
+            if int(delivery.get("version") or 0) < version:
+                if delivery.get("method") == "email" and delivery.get("status") == "sent":
+                    sent_before = True
+                delivery["superseded"] = True
+                delivery.setdefault("superseded_by", version)
+        exports.append({
+            "path": str(output.relative_to(app_dir)),
+            "created_at": _now(),
+            "sha256": _sha256(output),
+            "version": version,
+            "superseded": False,
+        })
         _save(app_dir, manifest)
         return {
             "ok": True,
             "app": manifest["id"],
             "path": str(output),
+            "version": version,
+            "previous_version": previous_version or None,
+            "sent_before": sent_before,
+            "resend_required": sent_before,
             "receipt": receipt,
             "template": template_record,
         }
 
 
+def _unique_zip_name(name: str, used: set[str]) -> str:
+    candidate = _zip_name(name)
+    if candidate not in used:
+        used.add(candidate)
+        return candidate
+    stem, suffix = os.path.splitext(candidate)
+    number = 2
+    while f"{stem}-{number}{suffix}" in used:
+        number += 1
+    result = f"{stem}-{number}{suffix}"
+    used.add(result)
+    return result
+
+
+def _mail_total(manifest: dict) -> str:
+    total = Decimal("0")
+    for row in (manifest.get("form") or {}).get("rows") or []:
+        try:
+            total += Decimal(str(row.get("amount") or "0").replace(",", ""))
+        except (InvalidOperation, ValueError):
+            continue
+    return str(total.quantize(Decimal("0.01")))
+
+
+def _mail_archive(app_dir: Path, manifest: dict, export_path: Path) -> tuple[bytes, list[dict]]:
+    """Build the one approved ZIP: the filled xlsx first, then every source file.
+
+    The openmail archive gate rejects nested paths, so every entry is flat and
+    uniquely named; the xlsx stays first so Mail can preview the form table.
+    """
+    used: set[str] = set()
+    entries: list[tuple[str, bytes]] = []
+    xlsx_name = _unique_zip_name(export_path.name, used)
+    entries.append((xlsx_name, export_path.read_bytes()))
+    files_meta = [{"name": xlsx_name, "size": len(entries[0][1])}]
+    for material in manifest.get("materials") or []:
+        relative = material.get("file")
+        if not relative:
+            continue
+        source = (app_dir / str(relative)).resolve()
+        if app_dir.resolve() not in source.parents or not source.is_file():
+            continue
+        name = _unique_zip_name(source.name, used)
+        data = source.read_bytes()
+        entries.append((name, data))
+        files_meta.append({"name": name, "size": len(data)})
+    if len(entries) > ZIP_ENTRY_LIMIT:
+        raise WorkflowError("archive-too-large", f"附件超过 {ZIP_ENTRY_LIMIT} 个文件，请精简后重试")
+    if sum(len(data) for _, data in entries) > ZIP_UNCOMPRESSED_LIMIT:
+        raise WorkflowError("archive-too-large", "附件解压后总大小超过 40 MB，无法通过邮件发送")
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as target:
+        for name, data in entries:
+            target.writestr(name, data)
+    payload = buffer.getvalue()
+    if len(payload) > MAIL_ZIP_LIMIT:
+        raise WorkflowError(
+            "archive-too-large",
+            f"邮件附件 ZIP 为 {len(payload) / 1048576:.1f} MB，超过 16 MB 上限；可先用 V-Office 交付或减少发票",
+        )
+    return payload, files_meta
+
+
+def cmd_mail(args) -> dict:
+    """Prepare a reviewed reimbursement email for the openmail draft gate.
+
+    Without ``--payload`` this returns a compact confirmation summary for the
+    conversation. With ``--payload`` it emits the exact JSON request to pipe to
+    the openmail command, so attachment bytes never enter the model context.
+    """
+    app_dir = _resolve_app(args.app)
+    config = _config()
+    with _Lock(app_dir):
+        manifest = _load(app_dir)
+        exports = _normalize_exports(manifest)
+        if _lifecycle(manifest) != "completed" or not exports:
+            raise WorkflowError("not-filled", "还没有生成报销单 xlsx；先 fill 再发邮件")
+        export = exports[-1]
+        export_path = (app_dir / str(export.get("path") or "")).resolve()
+        if app_dir.resolve() not in export_path.parents or not export_path.is_file():
+            raise WorkflowError("export-missing", "找不到最新版本的报销单文件，请重新 fill")
+        version = int(export.get("version") or 0)
+        zip_bytes, files_meta = _mail_archive(app_dir, manifest, export_path)
+        form = manifest.get("form") or {}
+        applicant = str(form.get("applicant") or manifest.get("applicant") or "").strip()
+        department = str(form.get("department") or manifest.get("department") or "").strip()
+        category = str(form.get("category") or manifest.get("category") or "").strip()
+        total = _mail_total(manifest)
+        rows = len(form.get("rows") or [])
+        settings = _mail_settings()
+        sent_versions = {
+            int(item.get("version") or 0)
+            for item in _deliveries(manifest)
+            if item.get("method") == "email" and item.get("status") == "sent"
+        }
+        resend = any(version_number < version for version_number in sent_versions)
+        if resend and not args.to:
+            raise WorkflowError(
+                "recipient-required",
+                "该单的旧版本已经发送过邮件；新版必须明确用 --to 指定收件人，不能沿用默认收件人或自动重发",
+            )
+        to = _split_addresses(args.to, settings.get("mail_to"))
+        if not to:
+            raise WorkflowError("missing-recipient", "缺少收件人：用 --to 指定，或先 config --mail-to 绑定默认财务邮箱")
+        cc = _split_addresses(args.cc, settings.get("mail_cc"))
+        bcc = _split_addresses(args.bcc, None)
+        account = (args.account or str(settings.get("mail_account") or "")).strip() or None
+        values = {
+            "applicant": applicant,
+            "department": department,
+            "category": category,
+            "total": total,
+            "rows": rows,
+            "app": manifest["id"],
+            "version": version,
+            "materials": len(files_meta) - 1,
+            "date": dt.date.today().isoformat(),
+            "date_compact": dt.date.today().strftime("%Y%m%d"),
+        }
+        if args.subject is None and not settings.get("mail_subject_template"):
+            raise WorkflowError(
+                "config-required",
+                "未配置邮件主题模板：先 config --mail-subject-template，或用 --subject 指定主题",
+            )
+        if args.body is None and not settings.get("mail_body_template"):
+            raise WorkflowError(
+                "config-required",
+                "未配置邮件正文模板：先 config --mail-body-template，或用 --body 指定正文",
+            )
+        try:
+            subject = args.subject if args.subject is not None else str(settings["mail_subject_template"]).format(**values)
+            body = args.body if args.body is not None else str(settings["mail_body_template"]).format(**values)
+        except (KeyError, ValueError, IndexError) as error:
+            raise WorkflowError("invalid-mail-template", f"邮件主题/正文模板占位符无效：{error}") from error
+        subject = str(subject).strip()
+        if not subject or re.search(r"[\r\n]", subject):
+            raise WorkflowError("invalid-subject", "邮件主题不能为空，也不能包含换行")
+        archive_name = _zip_name(subject + ".zip")
+        if not archive_name.lower().endswith(".zip"):
+            archive_name += ".zip"
+        if len(archive_name) > 220:
+            archive_name = archive_name[:216] + ".zip"
+        request_args: dict = {
+            "to": to,
+            "subject": subject,
+            "bodyText": body,
+            "archive": {
+                "name": archive_name,
+                "base64": base64.b64encode(zip_bytes).decode("ascii"),
+            },
+        }
+        if cc:
+            request_args["cc"] = cc
+        if bcc:
+            request_args["bcc"] = bcc
+        if account:
+            request_args["accountId"] = account
+        draft_id = getattr(args, "draft_id", None)
+        if draft_id:
+            request_args["draftId"] = draft_id
+        if args.payload:
+            return {"action": "draft:update", "args": [request_args]}
+        return {
+            "ok": True,
+            "mode": "preview",
+            "app": manifest["id"],
+            "version": version,
+            "export": str(export_path),
+            "to": to,
+            "cc": cc,
+            "bcc": bcc,
+            "account": account,
+            "subject": subject,
+            "body": body,
+            "total": total,
+            "rows": rows,
+            "resend": resend,
+            "sent_versions": sorted(sent_versions),
+            "archive": {
+                "name": archive_name,
+                "size": len(zip_bytes),
+                "files": files_meta,
+            },
+            "next": "用户确认后，用 --payload 管道给 openmail 命令生成草稿，并在 Mail 中批准发送",
+        }
+
+
+def cmd_delivery(args) -> dict:
+    app_dir = _resolve_app(args.app)
+    with _Lock(app_dir):
+        manifest = _load(app_dir)
+        exports = _normalize_exports(manifest)
+        version = args.version
+        if version is None:
+            if not exports:
+                raise WorkflowError("not-filled", "还没有生成报销单版本，无法记录交付")
+            version = int(exports[-1].get("version") or 0)
+        deliveries = _deliveries(manifest)
+        record = {
+            "id": f"d{len(deliveries) + 1}",
+            "at": _now(),
+            "method": args.method,
+            "target": args.target or "",
+            "status": args.status,
+            "version": version,
+        }
+        if args.note:
+            record["note"] = args.note
+        deliveries.append(record)
+        _save(app_dir, manifest)
+        return {"ok": True, "app": manifest["id"], "delivery": record, "deliveries": len(deliveries)}
+
+
 def cmd_config(args) -> dict:
     current = _config()
+    changed = False
     if args.recognition:
         value = args.recognition.lower()
         if value not in {"local", "cloud"}:
@@ -899,13 +1208,44 @@ def cmd_config(args) -> dict:
         current["recognition"] = value
         current["localCompute"] = value == "local"
         current["invoiceOcr"] = value == "local"
+        changed = True
     if args.model:
         current["model"] = args.model.strip() or "auto"
+        changed = True
     for key in ("department", "category"):
         value = getattr(args, key)
         if value is not None:
             current[key] = value.strip() or None
-    if any(getattr(args, key) is not None for key in ("recognition", "model", "department", "category")):
+            changed = True
+    for arg_name, key in (
+        ("mail_to", "mailTo"),
+        ("mail_account", "mailAccount"),
+        ("mail_subject_template", "mailSubjectTemplate"),
+        ("mail_body_template", "mailBodyTemplate"),
+        ("finance_account", "financeAccount"),
+        ("finance_folder", "financeFolder"),
+        ("finance_subject", "financeSubject"),
+    ):
+        value = getattr(args, arg_name, None)
+        if value is not None:
+            current[key] = value.strip() or None
+            changed = True
+    mail_cc = getattr(args, "mail_cc", None)
+    if mail_cc is not None:
+        addresses = [item.strip() for item in re.split(r"[,;]", mail_cc) if item.strip()]
+        current["mailCc"] = addresses or None
+        changed = True
+    finance_limit = getattr(args, "finance_limit", None)
+    if finance_limit is not None:
+        try:
+            parsed_limit = int(finance_limit)
+        except ValueError as error:
+            raise WorkflowError("invalid-finance-limit", "financeLimit 必须是 1-50 的整数") from error
+        if parsed_limit < 1 or parsed_limit > 50:
+            raise WorkflowError("invalid-finance-limit", "financeLimit 必须是 1-50 的整数")
+        current["financeLimit"] = parsed_limit
+        changed = True
+    if changed:
         try:
             _atomic(CONFIG_PATH, json.dumps(current, ensure_ascii=False) + "\n")
         except OSError as error:
@@ -913,6 +1253,7 @@ def cmd_config(args) -> dict:
                 "config-read-only",
                 f"配置目录不可写：{CONFIG_PATH}；用 init --department/--category 直接传值",
             ) from error
+    settings = _mail_settings()
     return {
         "ok": True,
         "recognition": _recognition(),
@@ -921,6 +1262,15 @@ def cmd_config(args) -> dict:
         "model": _model(),
         "department": current.get("department"),
         "category": current.get("category"),
+        "mailTo": settings["mail_to"],
+        "mailCc": settings["mail_cc"],
+        "mailAccount": settings["mail_account"],
+        "mailSubjectTemplate": settings["mail_subject_template"],
+        "mailBodyTemplate": settings["mail_body_template"],
+        "financeAccount": settings["finance_account"],
+        "financeFolder": settings["finance_folder"],
+        "financeSubject": settings["finance_subject"],
+        "financeLimit": settings["finance_limit"],
         "path": str(CONFIG_PATH),
     }
 
@@ -970,10 +1320,24 @@ def cmd_status(args) -> dict:
             apps.append({"id": app_dir.name, "error": str(error)})
             continue
         form = manifest.get("form") or {}
+        exports = _normalize_exports(manifest)
+        deliveries = manifest.get("deliveries") or []
+        lifecycle = _lifecycle(manifest)
+        if lifecycle == "canceled":
+            state = "已取消"
+        elif any(item.get("status") == "sent" for item in deliveries):
+            state = "已交付"
+        elif manifest.get("status") == "filled" or lifecycle == "completed":
+            state = "已生成"
+        elif _missing(form):
+            state = "待补资料"
+        else:
+            state = "草稿"
         apps.append({
             "id": manifest["id"],
             "status": manifest.get("status"),
-            "lifecycle": _lifecycle(manifest),
+            "lifecycle": lifecycle,
+            "state": state,
             "applicant": manifest.get("applicant"),
             "department": form.get("department") or manifest.get("department"),
             "category": form.get("category") or manifest.get("category"),
@@ -982,6 +1346,14 @@ def cmd_status(args) -> dict:
             "pending": form.get("pending") or [],
             "missing": _missing(form),
             "template": _template_record(manifest),
+            "version": int(exports[-1].get("version") or 0) if exports else None,
+            "exports": len(exports),
+            "deliveries": deliveries,
+            "sent_email_versions": sorted({
+                int(item.get("version") or 0)
+                for item in deliveries
+                if item.get("method") == "email" and item.get("status") == "sent"
+            }),
             "updated_at": manifest.get("updated_at"),
         })
     return {
@@ -1041,6 +1413,15 @@ def main(argv: list[str] | None = None) -> int:
     config.add_argument("--model")
     config.add_argument("--department", help="默认报销部门；空字符串清除")
     config.add_argument("--category", help="默认类别；空字符串清除")
+    config.add_argument("--mail-to", help="默认财务收件人；空字符串清除")
+    config.add_argument("--mail-cc", help="默认抄送，逗号分隔；空字符串清除")
+    config.add_argument("--mail-account", help="默认发件邮箱账号；空字符串清除")
+    config.add_argument("--mail-subject-template", help="邮件主题模板，占位符 {applicant} {date} {category} {department} {total} {rows} {app} {version}")
+    config.add_argument("--mail-body-template", help="邮件正文模板，支持同样的占位符；空字符串清除")
+    config.add_argument("--finance-account", help="财务读取邮箱账号；空字符串清除")
+    config.add_argument("--finance-folder", help="财务扫描文件夹；空字符串清除")
+    config.add_argument("--finance-subject", help="财务报销邮件主题关键字；空字符串清除")
+    config.add_argument("--finance-limit", help="财务单次最多读取邮件数（1-50）")
     config.set_defaults(handler=cmd_config)
 
     init = sub.add_parser("init")
@@ -1146,6 +1527,27 @@ def main(argv: list[str] | None = None) -> int:
     flow.add_argument("--reocr", action="append", default=[], help="要重新识别的行号，可重复")
     flow.add_argument("--message-id", help="入站消息 id，用于重投幂等")
     flow.set_defaults(handler=cmd_flow)
+
+    mail = sub.add_parser("mail", help="生成报销邮件草稿请求（管道给 openmail），用户需在 Mail 批准")
+    mail.add_argument("--app")
+    mail.add_argument("--to", action="append", help="收件人，可重复或逗号分隔；缺省用配置 mailTo")
+    mail.add_argument("--cc", action="append", help="抄送，可重复或逗号分隔；缺省用配置 mailCc")
+    mail.add_argument("--bcc", action="append", help="密送，可重复或逗号分隔")
+    mail.add_argument("--subject", help="邮件主题；缺省按配置 mailSubjectTemplate 生成")
+    mail.add_argument("--body", help="邮件正文；缺省按配置 mailBodyTemplate 生成")
+    mail.add_argument("--account", help="默认发件账号邮箱；缺省用配置 mailAccount")
+    mail.add_argument("--draft-id", help="修订已有草稿时传入上一版 draftId")
+    mail.add_argument("--payload", action="store_true", help="输出可直接管道给 openmail 命令的 JSON 请求")
+    mail.set_defaults(handler=cmd_mail)
+
+    delivery = sub.add_parser("delivery", help="记录一次交付（本地 / V-Office / 邮件）与版本")
+    delivery.add_argument("--app")
+    delivery.add_argument("--method", choices=["local", "voffice", "email"], required=True)
+    delivery.add_argument("--target", help="交付对象：路径、云端文件名或收件人邮箱")
+    delivery.add_argument("--status", choices=["pending", "sent", "failed", "cancelled"], default="sent")
+    delivery.add_argument("--version", type=int, help="对应导出版本号；缺省为最新版本")
+    delivery.add_argument("--note")
+    delivery.set_defaults(handler=cmd_delivery)
 
     args = parser.parse_args(argv)
     try:

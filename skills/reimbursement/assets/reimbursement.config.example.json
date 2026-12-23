@@ -1,0 +1,14 @@
+{
+  "recognition": "cloud",
+  "department": "",
+  "category": "",
+  "mailTo": "finance@example.com",
+  "mailCc": [],
+  "mailAccount": "me@example.com",
+  "mailSubjectTemplate": "费用报销单-{applicant}-{date}",
+  "mailBodyTemplate": "{applicant} 的《费用报销单》请查收。\n部门：{department}\n类别：{category}\n明细：{rows} 笔，合计 ¥{total}\n单据编号：{app}\n版本：v{version}\n附件：报销单及原始发票（共 {materials} 份）",
+  "financeAccount": "finance@example.com",
+  "financeFolder": "INBOX",
+  "financeSubject": "费用报销单",
+  "financeLimit": 10
+}

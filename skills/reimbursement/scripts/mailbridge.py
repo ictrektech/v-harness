@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""Thin client for the desktop openmail skill bridge.
+
+The installed openmail skill exposes one loopback curl command with a private
+credential file. This module never reads or prints that credential; it only
+locates the command, pipes JSON into it and parses the JSON response.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+from pathlib import Path
+
+
+class MailError(Exception):
+    """openmail could not complete the request or the user cancelled it."""
+
+
+_ERROR_HINTS = {
+    "configuration_required": "邮箱还没有配置完成，请在 Mail 中添加或检查邮箱账户",
+    "cancelled": "用户取消了 Mail 中的批准",
+    "busy": "邮箱正在处理上一个请求，请稍后再试",
+    "invalid_request": "邮件请求参数无效",
+    "invalid_archive": "报销附件 ZIP 未通过校验",
+    "invalid_draft": "邮件草稿无效或已过期",
+    "invalid_address": "邮箱地址格式不正确",
+    "unknown_account": "找不到指定的发件邮箱账号，请在 Mail 中确认账户",
+    "missing_recipient": "邮件缺少收件人",
+    "send_unconfirmed": "发送结果未知，请到 Mail 的已发送中确认，不要自动重试",
+}
+
+
+def _extract_command(text: str) -> str | None:
+    for line in text.splitlines():
+        candidate = line.strip()
+        if "http://127.0.0.1:" in candidate and "/openmail" in candidate and "curl" in candidate:
+            return candidate
+    return None
+
+
+def resolve_command(explicit: str | None = None) -> str:
+    if explicit:
+        return explicit
+    env = os.environ.get("VIVI_MAIL_COMMAND", "").strip()
+    if env and "VIVI_MAIL_COMMAND" not in env:
+        return env
+    skill_root = Path(__file__).resolve().parent.parent
+    candidates = [
+        skill_root.parent / "openmail" / "SKILL.md",
+        skill_root.parents[1] / "scripts" / "openmail" / "SKILL.md",
+    ]
+    for path in candidates:
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        command = _extract_command(text)
+        if command:
+            return command
+    raise MailError("找不到 openmail 技能命令；请在桌面版中启用邮箱，或通过 --mail-command 指定")
+
+
+def call(request: dict, command: str | None = None, timeout: int = 300) -> dict:
+    resolved = resolve_command(command)
+    try:
+        completed = subprocess.run(
+            resolved,
+            shell=True,
+            input=json.dumps(request, ensure_ascii=False),
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise MailError("等待 Mail 批准或读取超时") from error
+    except OSError as error:
+        raise MailError("无法启动 openmail 命令") from error
+    payload = (completed.stdout or "").strip()
+    parsed = None
+    if payload:
+        try:
+            parsed = json.loads(payload)
+        except json.JSONDecodeError:
+            parsed = None
+    if isinstance(parsed, dict):
+        code = parsed.get("error")
+        if code:
+            raise MailError(_ERROR_HINTS.get(str(code), f"邮箱操作失败：{code}"))
+        if parsed.get("status") == "cancelled":
+            raise MailError(_ERROR_HINTS["cancelled"])
+        return parsed
+    if completed.returncode != 0:
+        raise MailError("openmail 命令执行失败")
+    raise MailError("openmail 返回了无法解析的响应")

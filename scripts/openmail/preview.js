@@ -57,11 +57,18 @@ function render(item) {
   }
   if (mail) {
     if (phase === 'review') {
-      add('div',zh?'请选择并确认本次发件账户':'Select the sending account for this message')
-      sender = add('select')
-      sender.setAttribute('aria-label',zh?'发件邮箱':'Sending account')
-      sender.add(new Option(zh?'选择发件邮箱':'Choose sender',''))
-      for (const a of item.senders) sender.add(new Option(a.label ? a.label+' · '+a.email : a.email,a.id))
+      if (item.senders.length === 1) {
+        const only = item.senders[0]
+        add('div',(zh?'发件人　':'From  ')+(only.label ? only.label+' · '+only.email : only.email))
+        sender = { value: only.id }
+      } else {
+        add('div',zh?'请选择并确认本次发件账户':'Select the sending account for this message')
+        sender = add('select')
+        sender.setAttribute('aria-label',zh?'发件邮箱':'Sending account')
+        sender.add(new Option(zh?'选择发件邮箱':'Choose sender',''))
+        for (const a of item.senders) sender.add(new Option(a.label ? a.label+' · '+a.email : a.email,a.id))
+        if (item.from && item.senders.some(a=>a.id===item.from)) sender.value = item.from
+      }
     } else add('div',(zh?'发件人　':'From  ')+(item.from || (zh?'发送前选择':'Choose before sending')))
     for (const [key,label] of [['to',zh?'收件人':'To'],['cc',zh?'抄送':'Cc'],['bcc',zh?'密送':'Bcc']])
       if (mail[key].length) add('div',label+'　'+mail[key].map(a=>a.address).join(', '))
@@ -142,8 +149,8 @@ function render(item) {
   if (id) {
     add('button',zh?'取消':'Cancel').onclick = () => answer(null)
     const confirm = add('button',phase==='approval'?(zh?'允许一次':'Allow once'):(zh?'确认发送':'Send'))
-    if (sender) {
-      confirm.disabled = true
+    if (sender && sender.tagName === 'SELECT') {
+      confirm.disabled = !sender.value
       sender.onchange = () => { confirm.disabled = !sender.value }
     }
     confirm.onclick = () => {

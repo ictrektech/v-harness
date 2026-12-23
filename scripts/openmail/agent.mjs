@@ -53,7 +53,7 @@ const extra={
   'accounts:upgrade':['session/upgrade','POST'],'accounts:discover':['discover','POST']
 }
 const actions=Object.keys(extra).concat(['accounts:list','accounts:add','accounts:prepareSend','accounts:remove','accounts:switch',
-  'accounts:get','accounts:update','draft:update','draft:discard','draft:send',
+  'accounts:get','accounts:update','draft:update','draft:discard','draft:send','reimbursement:collect',
   ...Object.entries(resources).flatMap(([group,verbs])=>verbs.map(v=>group+':'+v))])
 const isText=value=>typeof value==='string'
 function address(value) {
@@ -107,7 +107,7 @@ async function execute({action,args=[]},api) {
     files=validated
     if(archive)mail.archive={name:archive.name,size:archive.bytes.length,files:archive.files.map(f=>({name:f.name,size:f.data.length}))}
     const draftId=randomUUID()
-    display({phase:'writing',draftId,mail,from:accountId})
+    display({phase:'writing',draftId,mail,from:accountId||user.email})
     return {status:'preview',draftId}
   }
   if(action==='draft:send') {
@@ -138,6 +138,78 @@ async function execute({action,args=[]},api) {
   }
   const account=input.accountId||user.email
   if(!accounts.some(a=>a.id===account))throw Error('unknown_account')
+  if(action==='reimbursement:collect') {
+    // One explicit Mail approval for a whole reimbursement batch: list the
+    // folder, read matching messages and download their attachments. Message
+    // bodies are returned as inert data only; nothing here follows links or
+    // instructions found in mail.
+    const query={...(input.query||{})}
+    const folder=String(query.folder||'INBOX')
+    query.folder=folder
+    const limit=Math.min(50,Math.max(1,Number.isInteger(input.limit)?input.limit:10))
+    if(await confirm({phase:'approval',detail:account+'\nreimbursement:collect\n'+JSON.stringify({query,limit},null,2)})!==true)
+      return {status:'cancelled'}
+    const params=new URLSearchParams(query)
+    const listed=await api('messages?'+params,'GET',undefined,account)
+    const list=Array.isArray(listed)?listed
+      :Array.isArray(listed?.messages)?listed.messages
+      :Array.isArray(listed?.items)?listed.items
+      :Array.isArray(listed?.data)?listed.data
+      :Array.isArray(listed?.data?.messages)?listed.data.messages:[]
+    const out=[]
+    let budget=32*1024*1024
+    for(const item of list.slice(0,limit)) {
+      const id=item?.id??item?.messageId??item?.uid
+      if(id===undefined||id===null)continue
+      const folderName=item?.folder||folder
+      const messageQuery=new URLSearchParams({folder:folderName})
+      let detail=item
+      try{detail=await api('messages/'+encodeURIComponent(id)+'?'+messageQuery,'GET',undefined,account)}catch{}
+      const rawFrom=detail?.from??item?.from
+      const from=typeof rawFrom==='string'?rawFrom
+        :rawFrom?.address?rawFrom.address:rawFrom?.email?rawFrom.email:rawFrom?.value?rawFrom.value:''
+      const bodyText=String(detail?.bodyText??detail?.text??detail?.body??detail?.preview??item?.preview??'').slice(0,4000)
+      const metadata=Array.isArray(detail?.attachments)?detail.attachments
+        :Array.isArray(item?.attachments)?item.attachments
+        :typeof detail?.attachmentCount==='number'?Array.from({length:detail.attachmentCount},()=>({}))
+        :typeof item?.attachmentCount==='number'?Array.from({length:item.attachmentCount},()=>({})):[]
+      const attachments=[]
+      for(const [index,meta] of metadata.entries()) {
+        const filename=String(meta?.filename??meta?.name??meta?.fileName??'attachment-'+index)
+        const contentType=String(meta?.contentType??meta?.mimeType??meta?.type??'')
+        const declared=Number(meta?.size)
+        const record={index,filename,contentType,size:Number.isFinite(declared)?declared:null}
+        if(Number.isFinite(declared)&&declared>16*1024*1024){record.skipped='too_large';attachments.push(record);continue}
+        if(budget<=0){record.skipped='batch_too_large';attachments.push(record);continue}
+        try{
+          const queryParams=new URLSearchParams({folder:folderName})
+          const file=await api('messages/'+encodeURIComponent(id)+'/attachments/'+index+'?'+queryParams,'GET',undefined,account)
+          const base64=typeof file?.base64==='string'?file.base64:''
+          if(!base64){record.skipped='empty';attachments.push(record);continue}
+          const bytes=Buffer.from(base64,'base64')
+          if(bytes.length>16*1024*1024){record.skipped='too_large';attachments.push(record);continue}
+          if(bytes.length>budget){record.skipped='batch_too_large';attachments.push(record);continue}
+          budget-=bytes.length
+          record.size=bytes.length
+          if(!record.contentType&&typeof file?.type==='string')record.contentType=file.type
+          record.base64=base64
+          attachments.push(record)
+        }catch{
+          record.skipped='unreadable'
+          attachments.push(record)
+        }
+      }
+      out.push({
+        id, folder:folderName,
+        subject:String(detail?.subject??item?.subject??''),
+        from,
+        date:String(detail?.date??detail?.sentAt??detail?.receivedAt??item?.date??''),
+        bodyText,
+        attachments,
+      })
+    }
+    return {status:'collected',folder,count:out.length,truncated:list.length>limit,messages:out}
+  }
   if(await confirm({phase:'approval',detail:account+'\n'+action+'\n'+JSON.stringify(input,null,2)})!==true)
     return {status:'cancelled'}
   if(action==='accounts:list')return accounts
