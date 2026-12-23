@@ -417,3 +417,15 @@ The account provider’s `embeddedPageDist` configuration adds a `dist` query pa
 ## Dev Note
 
 Pre-launch CDN and capacity decisions are tracked in the [Desktop update proposal](../../.agents/notes/proposed/feature/2026-09-08-desktop-update-policy-and-installation.md#cdn-and-capacity-qualification).
+
+## VOS hosts in the desktop sidebar
+
+Expand **VOS hosts → Manage hosts**. On a network that allows LocalSend multicast (UDP 53317), choose **Add** beside the device you want. Verify the address and certificate, enter your VOS credentials and save. Configure SSH separately with your account and a password or private key if needed. Hosts you skip stay unconfigured. If multicast is blocked, enter the address manually.
+
+Select a saved host to open its VOS page beside the sidebar. Use **Back to chat** to return. After a LAN address change, the client checks the saved HTTPS certificate before reconnecting. If the certificate changes, verify the fingerprint with your administrator and update the host manually. These desktop controls do not change the public API.
+
+## 从桌面端侧边栏访问 VOS
+
+展开「VOS 主机」，进入「管理主机」。在允许 LocalSend 组播（UDP 53317）的局域网中，点击目标设备旁的「添加」，核对地址和证书，填写 VOS 登录信息后保存。需要 SSH 时可以另行指定账号和密码或私钥。未选中的设备不会添加。网络不支持组播时，可手动输入地址。
+
+点击已保存的主机即可在右侧打开 VOS 页面，点击「返回聊天」回到会话。局域网地址变化后，客户端会核对已保存的 HTTPS 证书再重连。若证书发生变化，请联系管理员核实指纹后手动更新主机。此功能仅适用于桌面端，公开 API 保持不变。

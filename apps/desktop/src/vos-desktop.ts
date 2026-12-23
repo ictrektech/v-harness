@@ -20,6 +20,7 @@ export interface VosDesktopRuntime {
     capabilityPort?: number
   }>
   showVosHosts(): void
+  vosSidebar?(owner: unknown, input: unknown, locale: string): Promise<unknown>
   showMail(locale: string): Promise<void>
   updateMailLocale(locale: string): void
   showMiniSkydive(directory: string, locale: string): Promise<void>

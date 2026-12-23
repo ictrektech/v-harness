@@ -1198,13 +1198,14 @@ async function main(): Promise<void> {
     assertProductSender(event)
     await openUpdatePrompt()
   })
-  if (vosFlavor) ipcMain.handle(DESKTOP_IPC.desktopVos, async (event, action: unknown) => {
-    assertProductSender(event)
+  if (vosFlavor) ipcMain.handle(DESKTOP_IPC.desktopVos, async (event, action: unknown, input: unknown) => {
+    const owner = assertProductSender(event)
     if (vosRuntime === undefined) {
       vosLog('ERROR', `desktopVos action=${String(action)} unavailable: ${vosStartupError ?? 'runtime not loaded'}`)
       return { ok: false, error: `VOS runtime is unavailable: ${vosStartupError ?? 'runtime not loaded'}` }
     }
     try {
+      if (action === 'sidebar') return await vosRuntime.vosSidebar?.(owner, input, locale.id)
       if (action === 'open-mail') { await vosRuntime.showMail(locale.id); return { ok: true } }
       if (action === 'open-hosts') { vosRuntime.showVosHosts(); return { ok: true } }
       if (action === 'open-miniskydive') {
