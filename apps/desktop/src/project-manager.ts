@@ -16,7 +16,7 @@ import {
   writeFileSync,
   writeSync,
 } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import {
   DESKTOP_HOST_PACKAGE,
   desktopCorePackageOverrides,
@@ -145,21 +145,27 @@ export class DesktopProjectManager {
   }
 
   /**
-   * Copy the bundled private Host package into the profile scope.
+   * Copy the bundled private Host package into the shared profiles layer.
    *
    * The plugin loader resolves bundle entries from the profile's own
    * `node_modules`, which a packaged application keeps without this package:
    * the installation copy lives inside the sealed ASAR, unreachable from the
    * profile-anchored import. Without the copy, every bundle row the private
    * Host declares (the VOS settings routes and V-Voice dictation) fails to
-   * import and its routes answer 404.
+   * import and its routes answer 404. The shared `profiles/node_modules` layer
+   * sits outside the profile directory, so a plugin install running pnpm in
+   * the profile cannot prune it as an extraneous package.
    */
   private stageDesktopHostPackage(): void {
     const source = join(this.runtime.dsh, 'node_modules', DESKTOP_HOST_PACKAGE)
     if (!existsSync(join(source, 'package.json'))) return
-    const target = join(this.paths.profile, 'node_modules', DESKTOP_HOST_PACKAGE)
+    const profileModules = join(this.paths.profile, 'node_modules')
+    const target = join(dirname(this.paths.profile), 'node_modules', DESKTOP_HOST_PACKAGE)
     rmSync(target, { recursive: true, force: true })
     copyInstalledTree(source, target)
+    // A copy an earlier revision staged inside the profile shadows the shared
+    // layer and disappears on the next pnpm install; remove it.
+    rmSync(join(profileModules, DESKTOP_HOST_PACKAGE), { recursive: true, force: true })
   }
 
   private async withLock<T>(operation: () => T | Promise<T>): Promise<T> {
