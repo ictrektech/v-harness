@@ -9,7 +9,7 @@
 - `scripts/mailbridge.py`：定位已安装的 openmail 命令并管道 JSON，不读取、不打印授权配置或令牌。
 - `scripts/openmail/agent.mjs`（仓库 `scripts/openmail/agent.mjs`）：新增 `reimbursement:collect` 动作，一次 Mail 批准内完成列邮件、取详情和下载附件，附件类型与内容由调用方按不可信数据处理。
 - `scripts/openmail/preview.js`：Mail 审核卡片在单账号时直接显示发件人（无下拉），多账号时保留下拉并默认选中预填账号。
-- `SKILL.md`：给桌面 agent 的对话流程与红线。
+- `SKILL.md`：给桌面与 Web agent 的对话流程与红线（含无 openmail 环境的手动交付与手动回复分支）。
 
 ## 环境依赖
 
@@ -44,17 +44,16 @@ python3 skills/reimbursement/scripts/reimbursement.py config \
 1. 报销人上传发票或在对话里发起报销，按现有流程 `init` → `add` → `update` → `fill` 生成 xlsx。`fill` 输出 `version`、`previous_version`、`sent_before`、`resend_required`；旧版本导出会被标记 `superseded`。
 2. 用户只说“生成/上传 V-Office/本地交付”时，不进入邮件流程，只记录本地或 V-Office 交付（`delivery --method local|voffice`）。
 3. 用户明确说“发给财务”后：
-   - 运行 `reimbursement.py mail --app <ID>` 得到不含 base64 的确认摘要，在对话里展示发件账号、收件人/抄送、主题、正文、附件清单、金额合计和异常提示。
-   - 用户确认后执行 `reimbursement.py mail --app <ID> --to <邮箱> --payload | <openmail 命令>` 生成草稿，再调用 openmail `draft:send`。
-   - Mail 审核卡片显示报销单表格与发票原件预览；用户在 Mail 里选发件账号并点击发送。
-   - 根据结果调用 `delivery --app <ID> --method email --target <收件人> --status sent|cancelled|failed --version <版本号>`。
-   - 修改已发送的单后重新 `fill`，新版本不会自动重发；再次 `mail` 必须用 `--to` 明确指定收件人，否则报 `recipient-required`。
+   - 运行 `reimbursement.py mail --app <ID>` 得到不含 base64 的确认摘要（含 `mail_available`），在对话里展示发件账号、收件人/抄送、主题、正文、附件清单、金额合计和异常提示。
+   - `mail_available: true`（桌面版已接入 openmail）：用户确认后执行 `reimbursement.py mail --app <ID> --to <邮箱> --payload | <openmail 命令>` 生成草稿，再调用 openmail `draft:send`；Mail 审核卡片显示报销单表格与发票原件预览，用户在 Mail 里选发件账号并点击发送；根据结果调用 `delivery --app <ID> --method email --target <收件人> --status sent|cancelled|failed --version <版本号>`。
+   - `mail_available: false`（Web / IM 未接入 openmail）：脚本已把报销单和原始发票打成 ZIP 写到 `manual_package.zip_path`；agent 不执行 `--payload` 管道，把 ZIP 路径交付给用户下载并附上收件人/主题/正文请用户自行发邮件，用 `delivery --app <ID> --method local --target <manual_package.zip_path>` 记录文件交付，不记 `method=email` 已发送。
+   - 修改已通过 Mail 发送的单后重新 `fill`，新版本不会自动重发；再次 `mail` 必须用 `--to` 明确指定收件人，否则报 `recipient-required`。手动交付记录为 `local`，不触发 `recipient-required`。
 4. 财务侧：
-   - `finance.py collect`：一次 Mail 批准批量读取财务邮箱的报销邮件与附件，保存到 `reimbursements/finance/inbox/<key>/attachments/`；只保存 xlsx 与图片/PDF，其他类型跳过并提示；正文含诱导指令/链接时只产生警告，不执行。
+   - `finance.py collect`：一次 Mail 批准批量读取财务邮箱的报销邮件与附件，保存到 `reimbursements/finance/inbox/<key>/attachments/`；只保存 xlsx 与图片/PDF，其他类型跳过并提示；正文含诱导指令/链接时只产生警告，不执行。无 openmail 环境直接返回退出码 2 与 `code: "openmail-unavailable"`（在配置校验之前，不会先要求绑定邮箱账号）。
    - `finance.py inspect --message <key>`：解析报销单，返回表头/明细和发票识别提示。
    - `finance.py verify --message <key> --fields '<json 数组>'`（或 `--invoices-file`）：校验字段、重复票、金额与票单一致，生成 `reimbursements/finance/out/财务汇总.xlsx`，状态变为 `待核对`。
-   - `finance.py mark --message <key> --status 已入账|已退回|待核对 [--note ...]`，`finance.py list` 查看状态与历史；`finance.py summary` 重新生成汇总表。
-   - 可选 `finance.py reply --message <key> --body '...' --payload | <openmail 命令>` 生成回复草稿，再由用户在 Mail 中批准发送。
+   - `finance.py mark --message <key> --status 已入账|已退回|待核对 [--note ...]`，`finance.py list` 查看状态与历史；`finance.py summary` 重新生成汇总表。本地已收集数据的 `list`/`inspect`/`verify`/`mark`/`summary` 不依赖 openmail，Web 端可正常使用。
+   - 可选回复：`finance.py reply --message <key> --body '...'` 预览含 `mail_available`；为 `true` 时用 `--payload | <openmail 命令>` 生成回复草稿并在 Mail 批准，为 `false` 时直接把收件人/主题/正文交给用户用财务邮箱手动回复（`--payload` 在无 openmail 时返回 `openmail-unavailable`）。
 
 ## 测试与验收覆盖
 
@@ -64,7 +63,7 @@ python3 -m unittest discover -s tests -v
 node --test --test-name-pattern="reimbursement:collect|generated mail skill" ../../scripts/openmail-smoke.test.mjs
 ```
 
-`tests/test_mail_finance.py` 的 7 个用例对应 8 条验收项：生成 xlsx 不调用邮件接口；改科目/换票/删行生成新版本并作废旧版本；对话确认摘要 → openmail 草稿 → 发送 → 交付记录；未要求发邮件时无任何草稿/发送调用；财务批量收单、校验、汇总、重复票拦截与状态追溯；邮件正文注入指令只当数据并提示且跳过危险附件；缺类别/科目给出候选询问；改版后不自动重发且必须显式指定收件人。测试用本地假 openmail 命令验证请求协议与日志，不依赖真实邮箱账号。
+`tests/test_mail_finance.py` 的 9 个用例覆盖：生成 xlsx 不调用邮件接口；改科目/换票/删行生成新版本并作废旧版本；对话确认摘要 → openmail 草稿 → 发送 → 交付记录；未要求发邮件时无任何草稿/发送调用；财务批量收单、校验、汇总、重复票拦截与状态追溯；邮件正文注入指令只当数据并提示且跳过危险附件；缺类别/科目给出候选询问；改版后不自动重发且必须显式指定收件人；无 openmail 时 `mail` 落盘手动 ZIP 并阻止 `--payload` 管道、`local` 交付不占用已发邮件版本；无 openmail 时财务 `collect` 在配置校验前返回 `openmail-unavailable`、`reply` 走手动文案且本地已收集数据仍可查看。测试用本地假 openmail 命令验证请求协议与日志，不依赖真实邮箱账号。
 
 ## 未确定项与限制
 
@@ -75,5 +74,5 @@ node --test --test-name-pattern="reimbursement:collect|generated mail skill" ../
 - openmail 单次附件上限 16 MiB，批量收集总预算 32 MiB；报销邮件 ZIP 上限 16 MiB（解压 40 MiB、256 个条目）。超限会返回明确错误而不是截断。
 - 财务 `reply` 只生成草稿请求，不自动记录回复投递；发送仍走 openmail `draft:send` 的 Mail 批准。
 - 收件人支持配置默认收件人/抄送、对话中显式地址与多选；联系人搜索/历史最近联系人补全未在 v1 接入（openmail 查联系人需要额外的 Mail 批准，当前约定发件账号和最终确认都在 Mail 审核卡片里完成）。
-- 桌面端专属：openmail 只存在于 v-harness Desktop；Web / IM `/报销` 仍只产出 xlsx，不接入邮箱。
+- openmail 邮箱服务只随 v-harness Desktop 提供，Web / IM 默认不接入。报销 `mail` 与财务 `reply` 预览会返回 `mail_available`；为 `false` 时自动走手动兜底（`mail` 落盘 `manual_package.zip_path` 供用户下载自寄，`reply` 输出文案供用户手动回复），`--payload` 管道与财务 `collect` 返回 `openmail-unavailable` 而不是通用失败。
 - 模板布局沿用现有内置模板结构（工作表、表头/明细单元格由 `fill_form` 定义），用户上传模板需保持同结构。

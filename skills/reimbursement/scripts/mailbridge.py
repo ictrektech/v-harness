@@ -40,15 +40,18 @@ def _extract_command(text: str) -> str | None:
     return None
 
 
-def resolve_command(explicit: str | None = None) -> str:
+def find_command(explicit: str | None = None) -> str | None:
+    """Locate the openmail command without raising when this host has no mail bridge."""
     if explicit:
         return explicit
     env = os.environ.get("VIVI_MAIL_COMMAND", "").strip()
     if env and "VIVI_MAIL_COMMAND" not in env:
         return env
     skill_root = Path(__file__).resolve().parent.parent
+    dsh_home = Path(os.environ.get("DSH_HOME") or (Path.home() / ".dsh"))
     candidates = [
         skill_root.parent / "openmail" / "SKILL.md",
+        dsh_home / "skills" / "openmail" / "SKILL.md",
         skill_root.parents[1] / "scripts" / "openmail" / "SKILL.md",
     ]
     for path in candidates:
@@ -59,7 +62,19 @@ def resolve_command(explicit: str | None = None) -> str:
         command = _extract_command(text)
         if command:
             return command
-    raise MailError("找不到 openmail 技能命令；请在桌面版中启用邮箱，或通过 --mail-command 指定")
+    return None
+
+
+def is_available(explicit: str | None = None) -> bool:
+    """Return True when an openmail bridge command exists on this host."""
+    return find_command(explicit) is not None
+
+
+def resolve_command(explicit: str | None = None) -> str:
+    command = find_command(explicit)
+    if command:
+        return command
+    raise MailError("当前环境未接入 openmail 邮箱（Web/IM 默认无邮箱服务；请在已接入 Mail 的环境运行，或通过 --mail-command 指定）")
 
 
 def call(request: dict, command: str | None = None, timeout: int = 300) -> dict:

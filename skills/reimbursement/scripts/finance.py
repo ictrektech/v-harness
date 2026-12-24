@@ -241,6 +241,11 @@ def _resolve_message(ledger: dict, key: str | None) -> tuple[str, dict]:
 
 
 def cmd_collect(args) -> dict:
+    if not mailbridge.is_available(args.mail_command):
+        raise FinanceError(
+            "openmail-unavailable",
+            "当前环境未接入 openmail 邮箱（Web/IM 默认无邮箱服务），无法自动收取报销邮件；请在已接入邮箱的桌面版执行财务收单，不要让用户先绑定邮箱配置或重试",
+        )
     config = _finance_config()
     folder = (args.folder or config["folder"] or "").strip()
     if not folder:
@@ -904,11 +909,18 @@ def cmd_reply(args) -> dict:
     request_args: dict = {"to": to, "subject": subject, "bodyText": str(body)}
     if cc:
         request_args["cc"] = cc
+    mail_available = mailbridge.is_available(getattr(args, "mail_command", None))
     account = (args.account or config.get("account") or "").strip()
-    if not account:
+    if mail_available and not account:
         raise FinanceError("config-required", "未绑定财务邮箱账号：先 config --finance-account，或用 --account 指定")
-    request_args["accountId"] = account
+    if account:
+        request_args["accountId"] = account
     if args.payload:
+        if not mail_available:
+            raise FinanceError(
+                "openmail-unavailable",
+                "当前环境未接入 openmail 邮箱，不能管道发送回复草稿；去掉 --payload 运行 reply 查看手动回复内容",
+            )
         return {"action": "draft:update", "args": [request_args]}
     return {
         "ok": True,
@@ -918,7 +930,12 @@ def cmd_reply(args) -> dict:
         "cc": cc,
         "subject": subject,
         "body": str(body),
-        "next": "用户确认后用 --payload 管道给 openmail 生成草稿，并在 Mail 中批准发送",
+        "mail_available": mail_available,
+        "next": (
+            "用户确认后用 --payload 管道给 openmail 生成草稿，并在 Mail 中批准发送"
+            if mail_available
+            else "当前环境未接入邮箱：不要执行 --payload 管道发送；将 to/cc/subject/body 展示给用户，请用户用财务邮箱手动回复，不要声称已发送"
+        ),
     }
 
 
@@ -966,6 +983,7 @@ def build_parser() -> argparse.ArgumentParser:
     reply.add_argument("--body", help="正文")
     reply.add_argument("--account", help="发件账号；默认用配置 financeAccount")
     reply.add_argument("--payload", action="store_true", help="输出可直接管道给 openmail 的 JSON 请求")
+    reply.add_argument("--mail-command", help="openmail 命令覆盖（默认自动检测已安装的 openmail 技能）")
     reply.set_defaults(handler=cmd_reply)
     return parser
 

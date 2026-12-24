@@ -452,6 +452,102 @@ class MailFinanceTests(unittest.TestCase):
         self.assertEqual(allowed["version"], 2)
         self.assertEqual(self.mail_actions(), [])
 
+    @contextlib.contextmanager
+    def no_mail_env(self):
+        saved = {key: os.environ.get(key) for key in ("VIVI_MAIL_COMMAND", "DSH_HOME")}
+        os.environ.pop("VIVI_MAIL_COMMAND", None)
+        os.environ["DSH_HOME"] = str(self.folder / "empty-dsh-home")
+        try:
+            yield
+        finally:
+            for key, value in saved.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+
+    def test_web_mail_manual_package_fallback(self):
+        app, xlsx = self.make_app([(self.inv1, self.fields1)])
+        with self.no_mail_env():
+            self.assertFalse(mailbridge.is_available())
+            with self.assertRaises(mailbridge.MailError):
+                mailbridge.resolve_command()
+            code, preview = self.cli(reimbursement.main, ["mail", "--app", app])
+            self.assertEqual(code, 0, preview)
+            self.assertFalse(preview["mail_available"])
+            self.assertNotIn("base64", json.dumps(preview))
+            package = preview.get("manual_package") or {}
+            zip_path = Path(package.get("zip_path") or "")
+            self.assertTrue(zip_path.is_file())
+            self.assertEqual(package.get("xlsx_path"), str(xlsx))
+            with zipfile.ZipFile(zip_path) as bundle:
+                names = bundle.namelist()
+                self.assertEqual(names[0], xlsx.name)
+                self.assertEqual(bundle.read(names[0]), xlsx.read_bytes())
+                self.assertTrue(any(name.endswith(".pdf") for name in names))
+
+            code, blocked = self.cli(reimbursement.main, ["mail", "--app", app, "--payload"])
+            self.assertEqual(code, 2)
+            self.assertEqual(blocked["code"], "openmail-unavailable")
+            self.assertEqual(self.mail_actions(), [])
+
+            code, delivered = self.cli(reimbursement.main, [
+                "delivery", "--app", app, "--method", "local", "--target", str(zip_path),
+            ])
+            self.assertEqual(code, 0, delivered)
+            self.assertEqual(self.manifest(app)["deliveries"][-1]["method"], "local")
+            code, status = self.cli(reimbursement.main, ["status"])
+            self.assertEqual(code, 0, status)
+            entry = next(item for item in status["apps"] if item["id"] == app)
+            self.assertEqual(entry["sent_email_versions"], [])
+
+            code, explicit = self.cli(reimbursement.main, [
+                "mail", "--app", app, "--payload", "--mail-command", self.mail_command,
+            ])
+            self.assertEqual(code, 0, explicit)
+            self.assertEqual(explicit["action"], "draft:update")
+
+        code, desktop = self.cli(reimbursement.main, ["mail", "--app", app])
+        self.assertEqual(code, 0, desktop)
+        self.assertTrue(desktop["mail_available"])
+        self.assertNotIn("manual_package", desktop)
+
+    def test_web_finance_collect_fast_fail_and_reply_manual(self):
+        app, xlsx = self.make_app([(self.inv1, self.fields1)])
+        code, _ = self.collect([self.message("msg-web-1", [
+            ("form.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", xlsx.read_bytes()),
+            ("invoice1.pdf", "application/pdf", self.inv1.read_bytes()),
+        ])])
+        self.assertEqual(code, 0)
+        key = next(iter(finance._load_ledger()["messages"]))
+        self.assertTrue(key)
+        before_actions = self.mail_actions()
+
+        with self.no_mail_env():
+            reimbursement.CONFIG_PATH.write_text("{}", encoding="utf-8")
+            code, collected = self.cli(finance.main, ["collect"])
+            self.assertEqual(code, 2)
+            self.assertEqual(collected["code"], "openmail-unavailable")
+            self.assertEqual(self.mail_actions(), before_actions)
+
+            code, preview = self.cli(finance.main, ["reply", "--message", key, "--body", "已收到，稍后核对"])
+            self.assertEqual(code, 0, preview)
+            self.assertFalse(preview["mail_available"])
+            self.assertEqual(preview["to"], ["zhang@example.com"])
+            self.assertIn("手动回复", preview["next"])
+
+            code, blocked = self.cli(finance.main, [
+                "reply", "--message", key, "--body", "已收到", "--payload",
+            ])
+            self.assertEqual(code, 2)
+            self.assertEqual(blocked["code"], "openmail-unavailable")
+            self.assertEqual(self.mail_actions(), before_actions)
+
+            code, listing = self.cli(finance.main, ["list"])
+            self.assertEqual(code, 0, listing)
+            code, _ = self.inspect(key)
+            self.assertEqual(code, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

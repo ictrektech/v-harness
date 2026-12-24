@@ -46,6 +46,7 @@ ZIP_ENTRY_LIMIT = 256
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fill_form  # noqa: E402
+import mailbridge  # noqa: E402
 
 
 class WorkflowError(Exception):
@@ -1145,9 +1146,15 @@ def cmd_mail(args) -> dict:
         draft_id = getattr(args, "draft_id", None)
         if draft_id:
             request_args["draftId"] = draft_id
+        mail_available = mailbridge.is_available(getattr(args, "mail_command", None))
         if args.payload:
+            if not mail_available:
+                raise WorkflowError(
+                    "openmail-unavailable",
+                    "当前环境未接入 openmail 邮箱，不能管道发送；去掉 --payload 运行 mail 获取 manual_package 并改走手动交付",
+                )
             return {"action": "draft:update", "args": [request_args]}
-        return {
+        result = {
             "ok": True,
             "mode": "preview",
             "app": manifest["id"],
@@ -1163,6 +1170,7 @@ def cmd_mail(args) -> dict:
             "rows": rows,
             "resend": resend,
             "sent_versions": sorted(sent_versions),
+            "mail_available": mail_available,
             "archive": {
                 "name": archive_name,
                 "size": len(zip_bytes),
@@ -1170,6 +1178,20 @@ def cmd_mail(args) -> dict:
             },
             "next": "用户确认后，用 --payload 管道给 openmail 命令生成草稿，并在 Mail 中批准发送",
         }
+        if not mail_available:
+            manual_zip = export_path.parent / archive_name
+            manual_zip.write_bytes(zip_bytes)
+            result["manual_package"] = {
+                "zip_path": str(manual_zip),
+                "xlsx_path": str(export_path),
+                "size": len(zip_bytes),
+            }
+            result["next"] = (
+                "当前环境未接入邮箱：不要执行 --payload 管道发送或绕过 Mail 发 SMTP。"
+                "把 manual_package.zip_path 的 ZIP 文件交付给用户下载，并在对话里列出收件人、抄送、主题、正文请用户自行发邮件；"
+                "用 delivery --method local --target <zip_path> 记录文件交付，不要记 method=email sent"
+            )
+        return result
 
 
 def cmd_delivery(args) -> dict:
@@ -1538,6 +1560,7 @@ def main(argv: list[str] | None = None) -> int:
     mail.add_argument("--account", help="默认发件账号邮箱；缺省用配置 mailAccount")
     mail.add_argument("--draft-id", help="修订已有草稿时传入上一版 draftId")
     mail.add_argument("--payload", action="store_true", help="输出可直接管道给 openmail 命令的 JSON 请求")
+    mail.add_argument("--mail-command", help="openmail 命令覆盖（默认自动检测已安装的 openmail 技能）")
     mail.set_defaults(handler=cmd_mail)
 
     delivery = sub.add_parser("delivery", help="记录一次交付（本地 / V-Office / 邮件）与版本")
