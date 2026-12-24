@@ -271,13 +271,15 @@ def cmd_collect(args) -> dict:
             command=args.mail_command,
         )
     except mailbridge.MailError as error:
-        raise FinanceError("mail-failed", str(error)) from error
+        raise FinanceError(error.code or "mail-failed", str(error)) from error
     if response.get("status") != "collected":
         raise FinanceError("mail-failed", "openmail 没有返回收集结果")
     collected = []
     skipped = []
     with _locked_ledger() as ledger:
         for message in response.get("messages") or []:
+            if subject_keyword and subject_keyword.lower() not in str(message.get("subject") or "").lower():
+                continue
             message_id = message.get("id")
             if message_id is None:
                 continue
@@ -909,19 +911,31 @@ def cmd_reply(args) -> dict:
     request_args: dict = {"to": to, "subject": subject, "bodyText": str(body)}
     if cc:
         request_args["cc"] = cc
-    mail_available = mailbridge.is_available(getattr(args, "mail_command", None))
     account = (args.account or config.get("account") or "").strip()
-    if mail_available and not account:
-        raise FinanceError("config-required", "未绑定财务邮箱账号：先 config --finance-account，或用 --account 指定")
     if account:
         request_args["accountId"] = account
+    bridge_available = mailbridge.is_available(getattr(args, "mail_command", None))
     if args.payload:
-        if not mail_available:
+        if not bridge_available:
             raise FinanceError(
                 "openmail-unavailable",
                 "当前环境未接入 openmail 邮箱，不能管道发送回复草稿；去掉 --payload 运行 reply 查看手动回复内容",
             )
         return {"action": "draft:update", "args": [request_args]}
+    probe = mailbridge.sender_status(getattr(args, "mail_command", None), account or None)
+    mail_available = bool(probe["sender_ready"])
+    if mail_available and not account:
+        raise FinanceError("config-required", "未绑定财务邮箱账号：先 config --finance-account，或用 --account 指定")
+    if mail_available:
+        next_step = "用户确认后用 --payload 管道给 openmail 生成草稿，并在 Mail 中批准发送"
+    elif bridge_available:
+        reason = probe["message"] or str(probe["code"] or "邮箱未就绪")
+        next_step = (
+            f"openmail 桥接已接入，但财务邮箱未就绪（{reason}）：不要执行 --payload 管道发送；"
+            "请在 Mail 中检查账户后重试，或将 to/cc/subject/body 展示给用户用财务邮箱手动回复，不要声称已发送"
+        )
+    else:
+        next_step = "当前环境未接入邮箱：不要执行 --payload 管道发送；将 to/cc/subject/body 展示给用户，请用户用财务邮箱手动回复，不要声称已发送"
     return {
         "ok": True,
         "mode": "preview",
@@ -931,11 +945,9 @@ def cmd_reply(args) -> dict:
         "subject": subject,
         "body": str(body),
         "mail_available": mail_available,
-        "next": (
-            "用户确认后用 --payload 管道给 openmail 生成草稿，并在 Mail 中批准发送"
-            if mail_available
-            else "当前环境未接入邮箱：不要执行 --payload 管道发送；将 to/cc/subject/body 展示给用户，请用户用财务邮箱手动回复，不要声称已发送"
-        ),
+        "mail_bridge_available": probe["bridge_available"],
+        "sender_ready": probe["sender_ready"],
+        "next": next_step,
     }
 
 

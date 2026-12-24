@@ -101,6 +101,12 @@ class MailFinanceTests(unittest.TestCase):
         os.environ["FAKE_MAIL_LOG"] = str(self.mail_log)
         os.environ["FAKE_MAIL_RESPONSE"] = str(self.mail_response)
         self.addCleanup(self.restore_env)
+        self.write_mail_response({
+            "accounts:prepareSend": {
+                "status": "choose_sender", "count": 2,
+                "accounts": ["me@example.com", "finance@example.com"],
+            },
+        })
 
     def restore_env(self):
         for key, value in self._env.items():
@@ -207,7 +213,7 @@ class MailFinanceTests(unittest.TestCase):
         self.assertEqual(preview["account"], "me@example.com")
         self.assertTrue(preview["subject"].startswith("费用报销单-张三-"))
         self.assertEqual(preview["total"], "135.00")
-        self.assertEqual(self.mail_actions(), [])
+        self.assertEqual([item["action"] for item in self.mail_actions()], ["accounts:prepareSend"])
 
     # Acceptance 2: edit row subject / replace / remove creates new versions with old marked superseded.
     def test_modification_creates_new_version_and_supersedes_old(self):
@@ -285,7 +291,7 @@ class MailFinanceTests(unittest.TestCase):
         sent = mailbridge.call({"action": "draft:send", "args": ["draft-1"]}, command=self.mail_command)
         self.assertEqual(sent["status"], "sent")
         actions = self.mail_actions()
-        self.assertEqual([item["action"] for item in actions], ["draft:update", "draft:send"])
+        self.assertEqual([item["action"] for item in actions], ["accounts:prepareSend", "draft:update", "draft:send"])
         self.assertNotIn("base64", json.dumps(actions))
         code, delivery = self.cli(reimbursement.main, [
             "delivery", "--app", app, "--method", "email", "--target", "finance@example.com",
@@ -450,7 +456,7 @@ class MailFinanceTests(unittest.TestCase):
         self.assertEqual(code, 0, allowed)
         self.assertTrue(allowed["resend"])
         self.assertEqual(allowed["version"], 2)
-        self.assertEqual(self.mail_actions(), [])
+        self.assertEqual([item["action"] for item in self.mail_actions()], ["accounts:prepareSend"])
 
     @contextlib.contextmanager
     def no_mail_env(self):
@@ -547,6 +553,72 @@ class MailFinanceTests(unittest.TestCase):
             self.assertEqual(code, 0, listing)
             code, _ = self.inspect(key)
             self.assertEqual(code, 0)
+
+    def test_mail_preview_distinguishes_bridge_from_sender_readiness(self):
+        app, _xlsx = self.make_app([(self.inv1, self.fields1)])
+        self.write_mail_response({
+            "accounts:prepareSend": {"status": "configuration_required", "step": "add_account"},
+        })
+        code, preview = self.cli(reimbursement.main, ["mail", "--app", app])
+        self.assertEqual(code, 0, preview)
+        self.assertFalse(preview["mail_available"])
+        self.assertTrue(preview["mail_bridge_available"])
+        self.assertFalse(preview["sender_ready"])
+        self.assertTrue(Path(preview["manual_package"]["zip_path"]).is_file())
+        self.assertNotIn("base64", json.dumps(preview))
+        self.assertIn("Mail", preview["next"])
+        with self.assertRaises(mailbridge.MailError) as caught:
+            mailbridge.call({"action": "accounts:prepareSend", "args": [{}]}, command=self.mail_command)
+        self.assertEqual(caught.exception.code, "configuration_required")
+
+        self.write_mail_response({
+            "accounts:prepareSend": {"status": "choose_sender", "count": 1, "accounts": ["other@example.com"]},
+        })
+        code, wrong_sender = self.cli(reimbursement.main, ["mail", "--app", app, "--account", "me@example.com"])
+        self.assertEqual(code, 0, wrong_sender)
+        self.assertTrue(wrong_sender["mail_bridge_available"])
+        self.assertFalse(wrong_sender["sender_ready"])
+        self.assertFalse(wrong_sender["mail_available"])
+        self.assertIn("manual_package", wrong_sender)
+
+    def test_finance_collect_preserves_configuration_required_and_filters_subject(self):
+        _app, xlsx = self.make_app([(self.inv1, self.fields1)])
+        xlsx_bytes = xlsx.read_bytes()
+        self.write_mail_response({
+            "reimbursement:collect": {"status": "configuration_required", "step": "add_account"},
+        })
+        code, failed = self.cli(finance.main, ["collect"])
+        self.assertEqual(code, 2)
+        self.assertEqual(failed["code"], "configuration_required")
+
+        unrelated = {**self.message("m-other", [
+            ("form.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", xlsx_bytes),
+        ]), "subject": "团建聚餐通知"}
+        code, collected = self.collect([self.message("m-hit", [
+            ("form.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", xlsx_bytes),
+        ]), unrelated])
+        self.assertEqual(code, 0, collected)
+        self.assertEqual(collected["count"], 1)
+        self.assertEqual([item["subject"] for item in collected["collected"]], ["费用报销单-张三-2026-12-23"])
+
+    def test_finance_reply_preview_reports_bridge_without_ready_sender(self):
+        _app, xlsx = self.make_app([(self.inv1, self.fields1)])
+        self.collect([self.message("msg-reply-1", [
+            ("form.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", xlsx.read_bytes()),
+        ])])
+        key = next(iter(finance._load_ledger()["messages"]))
+        self.write_mail_response({
+            "accounts:prepareSend": {"status": "configuration_required", "step": "add_account"},
+        })
+        code, preview = self.cli(finance.main, ["reply", "--message", key, "--body", "请补发票"])
+        self.assertEqual(code, 0, preview)
+        self.assertTrue(preview["mail_bridge_available"])
+        self.assertFalse(preview["sender_ready"])
+        self.assertFalse(preview["mail_available"])
+        self.assertIn("手动回复", preview["next"])
+        code, payload = self.cli(finance.main, ["reply", "--message", key, "--body", "请补发票", "--payload"])
+        self.assertEqual(code, 0, payload)
+        self.assertEqual(payload["args"][0]["accountId"], "finance@example.com")
 
 
 if __name__ == "__main__":

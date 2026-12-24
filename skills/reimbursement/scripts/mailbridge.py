@@ -17,6 +17,10 @@ from pathlib import Path
 class MailError(Exception):
     """openmail could not complete the request or the user cancelled it."""
 
+    def __init__(self, message: str, code: str | None = None) -> None:
+        super().__init__(message)
+        self.code = code
+
 
 _ERROR_HINTS = {
     "configuration_required": "邮箱还没有配置完成，请在 Mail 中添加或检查邮箱账户",
@@ -70,6 +74,46 @@ def is_available(explicit: str | None = None) -> bool:
     return find_command(explicit) is not None
 
 
+def sender_status(command: str | None = None, account: str | None = None, timeout: int = 30) -> dict:
+    """Report bridge availability and sender-mailbox readiness separately.
+
+    Uses ``accounts:prepareSend``, which openmail answers without a Mail approval
+    prompt. ``sender_ready`` requires at least one configured mailbox and, when
+    ``account`` is non-empty, that sender present in the returned account list.
+    """
+    account = (account or "").strip() or None
+    result = {
+        "bridge_available": is_available(command),
+        "sender_ready": False,
+        "account": account,
+        "code": None,
+        "message": "",
+    }
+    if not result["bridge_available"]:
+        result["code"] = "openmail-unavailable"
+        return result
+    try:
+        response = call({"action": "accounts:prepareSend", "args": [{}]}, command=command, timeout=timeout)
+    except MailError as error:
+        result["code"] = error.code or "mail-failed"
+        result["message"] = str(error)
+        return result
+    raw_senders = response.get("accounts")
+    senders = [str(item).lower() for item in raw_senders] if isinstance(raw_senders, list) else []
+    count = response.get("count")
+    mailbox_count = count if isinstance(count, int) and not isinstance(count, bool) else len(senders)
+    if response.get("status") != "choose_sender" or mailbox_count <= 0:
+        result["code"] = "configuration_required"
+        result["message"] = _ERROR_HINTS["configuration_required"]
+        return result
+    if account and senders and account.lower() not in senders:
+        result["code"] = "unknown_account"
+        result["message"] = f"{_ERROR_HINTS['unknown_account']}：{account}"
+        return result
+    result["sender_ready"] = True
+    return result
+
+
 def resolve_command(explicit: str | None = None) -> str:
     command = find_command(explicit)
     if command:
@@ -103,9 +147,10 @@ def call(request: dict, command: str | None = None, timeout: int = 300) -> dict:
     if isinstance(parsed, dict):
         code = parsed.get("error")
         if code:
-            raise MailError(_ERROR_HINTS.get(str(code), f"邮箱操作失败：{code}"))
-        if parsed.get("status") == "cancelled":
-            raise MailError(_ERROR_HINTS["cancelled"])
+            raise MailError(_ERROR_HINTS.get(str(code), f"邮箱操作失败：{code}"), code=str(code))
+        status = parsed.get("status")
+        if status in ("cancelled", "configuration_required"):
+            raise MailError(_ERROR_HINTS[status], code=status)
         return parsed
     if completed.returncode != 0:
         raise MailError("openmail 命令执行失败")

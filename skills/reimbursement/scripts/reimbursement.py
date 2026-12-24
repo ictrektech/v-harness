@@ -520,14 +520,17 @@ def _extract_embedded_fields(path: Path) -> dict:
 
     Railway e-tickets embed this XML and usually render without a usable text
     layer; one pdfdetach pass yields exact fields — no OCR, no rendering.
-    Returns {} when the PDF carries no such attachment.
+    Returns {} when the PDF carries no such attachment or pdfdetach is unavailable.
     """
     tmp = Path(tempfile.mkdtemp(prefix="vh-rai-"))
     try:
-        result = subprocess.run(
-            ["pdfdetach", "-saveall", "-o", str(tmp), str(path)],
-            capture_output=True, text=True, timeout=30, check=False,
-        )
+        try:
+            subprocess.run(
+                ["pdfdetach", "-saveall", "-o", str(tmp), str(path)],
+                capture_output=True, text=True, timeout=30, check=False,
+            )
+        except (FileNotFoundError, subprocess.TimeoutExpired):
+            return {}
         xmls = sorted(tmp.glob("rai_issuer_*.xml"))
         if not xmls:
             return {}
@@ -1049,6 +1052,121 @@ def _mail_archive(app_dir: Path, manifest: dict, export_path: Path) -> tuple[byt
     return payload, files_meta
 
 
+def _mail_payload(app_dir: Path, args) -> dict:
+    manifest = _load(app_dir)
+    exports = _normalize_exports(manifest)
+    if _lifecycle(manifest) != "completed" or not exports:
+        raise WorkflowError("not-filled", "还没有生成报销单 xlsx；先 fill 再发邮件")
+    export = exports[-1]
+    version = int(export.get("version") or 0)
+    expected_version = getattr(args, "expected_version", None)
+    if expected_version is not None and int(expected_version) != version:
+        raise WorkflowError(
+            "version-changed",
+            f"报销单已更新为 v{version}，与确认的 v{expected_version} 不一致，未发送；请重新确认最新版本",
+        )
+    export_path = (app_dir / str(export.get("path") or "")).resolve()
+    if app_dir.resolve() not in export_path.parents or not export_path.is_file():
+        raise WorkflowError("export-missing", "找不到最新版本的报销单文件，请重新 fill")
+    zip_bytes, files_meta = _mail_archive(app_dir, manifest, export_path)
+    form = manifest.get("form") or {}
+    applicant = str(form.get("applicant") or manifest.get("applicant") or "").strip()
+    department = str(form.get("department") or manifest.get("department") or "").strip()
+    category = str(form.get("category") or manifest.get("category") or "").strip()
+    total = _mail_total(manifest)
+    rows = len(form.get("rows") or [])
+    settings = _mail_settings()
+    sent_versions = {
+        int(item.get("version") or 0)
+        for item in _deliveries(manifest)
+        if item.get("method") == "email" and item.get("status") == "sent"
+    }
+    resend = any(version_number < version for version_number in sent_versions)
+    if resend and not args.to:
+        raise WorkflowError(
+            "recipient-required",
+            "该单的旧版本已经发送过邮件；新版必须明确用 --to 指定收件人，不能沿用默认收件人或自动重发",
+        )
+    to = _split_addresses(args.to, settings.get("mail_to"))
+    if not to:
+        raise WorkflowError("missing-recipient", "缺少收件人：用 --to 指定，或先 config --mail-to 绑定默认财务邮箱")
+    cc = _split_addresses(args.cc, settings.get("mail_cc"))
+    bcc = _split_addresses(args.bcc, None)
+    account = (args.account or str(settings.get("mail_account") or "")).strip() or None
+    values = {
+        "applicant": applicant,
+        "department": department,
+        "category": category,
+        "total": total,
+        "rows": rows,
+        "app": manifest["id"],
+        "version": version,
+        "materials": len(files_meta) - 1,
+        "date": dt.date.today().isoformat(),
+        "date_compact": dt.date.today().strftime("%Y%m%d"),
+    }
+    if args.subject is None and not settings.get("mail_subject_template"):
+        raise WorkflowError(
+            "config-required",
+            "未配置邮件主题模板：先 config --mail-subject-template，或用 --subject 指定主题",
+        )
+    if args.body is None and not settings.get("mail_body_template"):
+        raise WorkflowError(
+            "config-required",
+            "未配置邮件正文模板：先 config --mail-body-template，或用 --body 指定正文",
+        )
+    try:
+        subject = args.subject if args.subject is not None else str(settings["mail_subject_template"]).format(**values)
+        body = args.body if args.body is not None else str(settings["mail_body_template"]).format(**values)
+    except (KeyError, ValueError, IndexError) as error:
+        raise WorkflowError("invalid-mail-template", f"邮件主题/正文模板占位符无效：{error}") from error
+    subject = str(subject).strip()
+    if not subject or re.search(r"[\r\n]", subject):
+        raise WorkflowError("invalid-subject", "邮件主题不能为空，也不能包含换行")
+    archive_name = _zip_name(subject + ".zip")
+    if not archive_name.lower().endswith(".zip"):
+        archive_name += ".zip"
+    if len(archive_name) > 220:
+        archive_name = archive_name[:216] + ".zip"
+    request_args: dict = {
+        "to": to,
+        "subject": subject,
+        "bodyText": body,
+        "archive": {
+            "name": archive_name,
+            "base64": base64.b64encode(zip_bytes).decode("ascii"),
+        },
+    }
+    if cc:
+        request_args["cc"] = cc
+    if bcc:
+        request_args["bcc"] = bcc
+    if account:
+        request_args["accountId"] = account
+    draft_id = getattr(args, "draft_id", None)
+    if draft_id:
+        request_args["draftId"] = draft_id
+    return {
+        "manifest": manifest,
+        "version": version,
+        "export_path": export_path,
+        "to": to,
+        "cc": cc,
+        "bcc": bcc,
+        "account": account,
+        "subject": subject,
+        "body": body,
+        "total": total,
+        "rows": rows,
+        "resend": resend,
+        "sent_versions": sorted(sent_versions),
+        "archive_name": archive_name,
+        "zip_bytes": zip_bytes,
+        "files_meta": files_meta,
+        "request_args": request_args,
+    }
+
+
 def cmd_mail(args) -> dict:
     """Prepare a reviewed reimbursement email for the openmail draft gate.
 
@@ -1057,141 +1175,135 @@ def cmd_mail(args) -> dict:
     the openmail command, so attachment bytes never enter the model context.
     """
     app_dir = _resolve_app(args.app)
-    config = _config()
     with _Lock(app_dir):
-        manifest = _load(app_dir)
-        exports = _normalize_exports(manifest)
-        if _lifecycle(manifest) != "completed" or not exports:
-            raise WorkflowError("not-filled", "还没有生成报销单 xlsx；先 fill 再发邮件")
-        export = exports[-1]
-        export_path = (app_dir / str(export.get("path") or "")).resolve()
-        if app_dir.resolve() not in export_path.parents or not export_path.is_file():
-            raise WorkflowError("export-missing", "找不到最新版本的报销单文件，请重新 fill")
-        version = int(export.get("version") or 0)
-        zip_bytes, files_meta = _mail_archive(app_dir, manifest, export_path)
-        form = manifest.get("form") or {}
-        applicant = str(form.get("applicant") or manifest.get("applicant") or "").strip()
-        department = str(form.get("department") or manifest.get("department") or "").strip()
-        category = str(form.get("category") or manifest.get("category") or "").strip()
-        total = _mail_total(manifest)
-        rows = len(form.get("rows") or [])
-        settings = _mail_settings()
-        sent_versions = {
-            int(item.get("version") or 0)
-            for item in _deliveries(manifest)
-            if item.get("method") == "email" and item.get("status") == "sent"
-        }
-        resend = any(version_number < version for version_number in sent_versions)
-        if resend and not args.to:
+        info = _mail_payload(app_dir, args)
+    bridge_available = mailbridge.is_available(getattr(args, "mail_command", None))
+    if args.payload:
+        if not bridge_available:
             raise WorkflowError(
-                "recipient-required",
-                "该单的旧版本已经发送过邮件；新版必须明确用 --to 指定收件人，不能沿用默认收件人或自动重发",
+                "openmail-unavailable",
+                "当前环境未接入 openmail 邮箱，不能管道发送；去掉 --payload 运行 mail 获取 manual_package 并改走手动交付",
             )
-        to = _split_addresses(args.to, settings.get("mail_to"))
-        if not to:
-            raise WorkflowError("missing-recipient", "缺少收件人：用 --to 指定，或先 config --mail-to 绑定默认财务邮箱")
-        cc = _split_addresses(args.cc, settings.get("mail_cc"))
-        bcc = _split_addresses(args.bcc, None)
-        account = (args.account or str(settings.get("mail_account") or "")).strip() or None
-        values = {
-            "applicant": applicant,
-            "department": department,
-            "category": category,
-            "total": total,
-            "rows": rows,
-            "app": manifest["id"],
-            "version": version,
-            "materials": len(files_meta) - 1,
-            "date": dt.date.today().isoformat(),
-            "date_compact": dt.date.today().strftime("%Y%m%d"),
+        return {"action": "draft:update", "args": [info["request_args"]]}
+    account = info["account"]
+    probe = mailbridge.sender_status(getattr(args, "mail_command", None), account)
+    mail_available = bool(probe["sender_ready"])
+    result = {
+        "ok": True,
+        "mode": "preview",
+        "app": info["manifest"]["id"],
+        "version": info["version"],
+        "export": str(info["export_path"]),
+        "to": info["to"],
+        "cc": info["cc"],
+        "bcc": info["bcc"],
+        "account": account,
+        "subject": info["subject"],
+        "body": info["body"],
+        "total": info["total"],
+        "rows": info["rows"],
+        "resend": info["resend"],
+        "sent_versions": info["sent_versions"],
+        "mail_available": mail_available,
+        "mail_bridge_available": probe["bridge_available"],
+        "sender_ready": probe["sender_ready"],
+        "archive": {
+            "name": info["archive_name"],
+            "size": len(info["zip_bytes"]),
+            "files": info["files_meta"],
+        },
+        "next": "用户确认后，用 --payload 管道给 openmail 命令生成草稿，并在 Mail 中批准发送",
+    }
+    if not mail_available:
+        manual_zip = info["export_path"].parent / info["archive_name"]
+        manual_zip.write_bytes(info["zip_bytes"])
+        result["manual_package"] = {
+            "zip_path": str(manual_zip),
+            "xlsx_path": str(info["export_path"]),
+            "size": len(info["zip_bytes"]),
         }
-        if args.subject is None and not settings.get("mail_subject_template"):
-            raise WorkflowError(
-                "config-required",
-                "未配置邮件主题模板：先 config --mail-subject-template，或用 --subject 指定主题",
+        if bridge_available:
+            reason = probe["message"] or str(probe["code"] or "发件邮箱未就绪")
+            result["next"] = (
+                f"openmail 桥接已接入，但发件邮箱未就绪（{reason}）：不要执行 --payload 管道发送。"
+                "提示用户在 Mail 中添加或检查邮箱账户、核对发件账号后可重新运行 mail 预览；"
+                "若用户选择手动发送，把 manual_package.zip_path 的 ZIP 文件交付给用户下载，并在对话里列出收件人、抄送、主题、正文请用户自行发邮件；"
+                "手动交付用 delivery --method local --target <zip_path> 记录文件交付，不要记 method=email sent"
             )
-        if args.body is None and not settings.get("mail_body_template"):
-            raise WorkflowError(
-                "config-required",
-                "未配置邮件正文模板：先 config --mail-body-template，或用 --body 指定正文",
-            )
-        try:
-            subject = args.subject if args.subject is not None else str(settings["mail_subject_template"]).format(**values)
-            body = args.body if args.body is not None else str(settings["mail_body_template"]).format(**values)
-        except (KeyError, ValueError, IndexError) as error:
-            raise WorkflowError("invalid-mail-template", f"邮件主题/正文模板占位符无效：{error}") from error
-        subject = str(subject).strip()
-        if not subject or re.search(r"[\r\n]", subject):
-            raise WorkflowError("invalid-subject", "邮件主题不能为空，也不能包含换行")
-        archive_name = _zip_name(subject + ".zip")
-        if not archive_name.lower().endswith(".zip"):
-            archive_name += ".zip"
-        if len(archive_name) > 220:
-            archive_name = archive_name[:216] + ".zip"
-        request_args: dict = {
-            "to": to,
-            "subject": subject,
-            "bodyText": body,
-            "archive": {
-                "name": archive_name,
-                "base64": base64.b64encode(zip_bytes).decode("ascii"),
-            },
-        }
-        if cc:
-            request_args["cc"] = cc
-        if bcc:
-            request_args["bcc"] = bcc
-        if account:
-            request_args["accountId"] = account
-        draft_id = getattr(args, "draft_id", None)
-        if draft_id:
-            request_args["draftId"] = draft_id
-        mail_available = mailbridge.is_available(getattr(args, "mail_command", None))
-        if args.payload:
-            if not mail_available:
-                raise WorkflowError(
-                    "openmail-unavailable",
-                    "当前环境未接入 openmail 邮箱，不能管道发送；去掉 --payload 运行 mail 获取 manual_package 并改走手动交付",
-                )
-            return {"action": "draft:update", "args": [request_args]}
-        result = {
-            "ok": True,
-            "mode": "preview",
-            "app": manifest["id"],
-            "version": version,
-            "export": str(export_path),
-            "to": to,
-            "cc": cc,
-            "bcc": bcc,
-            "account": account,
-            "subject": subject,
-            "body": body,
-            "total": total,
-            "rows": rows,
-            "resend": resend,
-            "sent_versions": sorted(sent_versions),
-            "mail_available": mail_available,
-            "archive": {
-                "name": archive_name,
-                "size": len(zip_bytes),
-                "files": files_meta,
-            },
-            "next": "用户确认后，用 --payload 管道给 openmail 命令生成草稿，并在 Mail 中批准发送",
-        }
-        if not mail_available:
-            manual_zip = export_path.parent / archive_name
-            manual_zip.write_bytes(zip_bytes)
-            result["manual_package"] = {
-                "zip_path": str(manual_zip),
-                "xlsx_path": str(export_path),
-                "size": len(zip_bytes),
-            }
+        else:
             result["next"] = (
                 "当前环境未接入邮箱：不要执行 --payload 管道发送或绕过 Mail 发 SMTP。"
                 "把 manual_package.zip_path 的 ZIP 文件交付给用户下载，并在对话里列出收件人、抄送、主题、正文请用户自行发邮件；"
                 "用 delivery --method local --target <zip_path> 记录文件交付，不要记 method=email sent"
             )
-        return result
+    return result
+
+
+def _record_email_delivery(app_dir: Path, version: int, to: list[str], status: str, note: str = "") -> None:
+    manifest = _load(app_dir)
+    deliveries = _deliveries(manifest)
+    record = {
+        "id": f"d{len(deliveries) + 1}",
+        "at": _now(),
+        "method": "email",
+        "target": ", ".join(to),
+        "status": status,
+        "version": version,
+    }
+    if note:
+        record["note"] = note
+    deliveries.append(record)
+    _save(app_dir, manifest)
+
+
+def cmd_send_mail(args) -> dict:
+    """Send an IM-confirmed reimbursement email via the logged-in openmail account.
+
+    Used only after the user explicitly confirms in chat; openmail sends directly
+    without opening a desktop review window. Records delivery atomically here.
+    """
+    if not mailbridge.is_available(getattr(args, "mail_command", None)):
+        raise WorkflowError(
+            "openmail-unavailable",
+            "当前环境没有可用的 Mail 邮箱服务（桌面 App 需在运行且已在 Mail 中登录邮箱），邮件未发送",
+        )
+    app_dir = _resolve_app(args.app)
+    with _Lock(app_dir):
+        info = _mail_payload(app_dir, args)
+        if info["version"] in info["sent_versions"]:
+            raise WorkflowError("already-sent", f"该报销单 v{info['version']} 已经通过邮件发送过，不会重复发送")
+    request_args = dict(info["request_args"])
+    request_args.pop("draftId", None)
+    try:
+        response = mailbridge.call(
+            {"action": "reimbursement:send", "args": [request_args]},
+            command=getattr(args, "mail_command", None),
+            timeout=120,
+        )
+    except mailbridge.MailError as error:
+        with _Lock(app_dir):
+            _record_email_delivery(app_dir, info["version"], info["to"], "failed", str(error))
+        raise WorkflowError(error.code or "mail-failed", str(error)) from error
+    if response.get("status") == "cancelled":
+        with _Lock(app_dir):
+            _record_email_delivery(app_dir, info["version"], info["to"], "cancelled", "已取消")
+        return {"ok": True, "status": "cancelled", "app": info["manifest"]["id"], "version": info["version"]}
+    if response.get("status") != "sent":
+        with _Lock(app_dir):
+            _record_email_delivery(app_dir, info["version"], info["to"], "failed", "发送结果未确认")
+        raise WorkflowError("send-unconfirmed", "Mail 服务未返回已发送状态，请到邮箱已发送核实，不要自动重发")
+    note = f"from={response.get('from') or ''} messageId={response.get('messageId') or ''}".strip()
+    with _Lock(app_dir):
+        _record_email_delivery(app_dir, info["version"], info["to"], "sent", note)
+    return {
+        "ok": True,
+        "status": "sent",
+        "app": info["manifest"]["id"],
+        "version": info["version"],
+        "from": response.get("from") or info["account"],
+        "to": info["to"],
+        "message_id": response.get("messageId"),
+    }
 
 
 def cmd_delivery(args) -> dict:
@@ -1562,6 +1674,18 @@ def main(argv: list[str] | None = None) -> int:
     mail.add_argument("--payload", action="store_true", help="输出可直接管道给 openmail 命令的 JSON 请求")
     mail.add_argument("--mail-command", help="openmail 命令覆盖（默认自动检测已安装的 openmail 技能）")
     mail.set_defaults(handler=cmd_mail)
+
+    send_mail = sub.add_parser("send-mail", help="IM 文字确认后通过已登录 Mail 邮箱直接发送（不弹桌面窗口），自动记录邮件交付")
+    send_mail.add_argument("--app")
+    send_mail.add_argument("--version", dest="expected_version", type=int, required=True, help="preview 确认的版本号，不一致则拒绝发送")
+    send_mail.add_argument("--to", action="append", help="收件人，可重复或逗号分隔，与 mail 参数一致")
+    send_mail.add_argument("--cc", action="append", help="抄送，可重复或逗号分隔")
+    send_mail.add_argument("--bcc", action="append", help="密送，可重复或逗号分隔")
+    send_mail.add_argument("--account", help="发件邮箱账号，须为 Mail 已登录账户")
+    send_mail.add_argument("--subject", help="邮件主题，与 preview 一致")
+    send_mail.add_argument("--body", help="邮件正文，与 preview 一致")
+    send_mail.add_argument("--mail-command", help="openmail 命令覆盖")
+    send_mail.set_defaults(handler=cmd_send_mail)
 
     delivery = sub.add_parser("delivery", help="记录一次交付（本地 / V-Office / 邮件）与版本")
     delivery.add_argument("--app")

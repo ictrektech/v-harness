@@ -8,9 +8,11 @@ import io
 import json
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 from pathlib import Path
 
@@ -346,6 +348,27 @@ class WorkflowTests(unittest.TestCase):
         )
         manifest = json.loads(next(self.root.glob("*/manifest.json")).read_text(encoding="utf-8"))
         self.assertEqual(manifest["form"]["rows"][0]["amount"], "108.93")
+
+    def test_local_mode_without_pdfdetach_falls_back_without_crashing(self):
+        real_run = subprocess.run
+
+        def missing_detach(cmd, *args, **kwargs):
+            if cmd and cmd[0] == "pdfdetach":
+                raise FileNotFoundError(2, "No such file or directory", "pdfdetach")
+            return real_run(cmd, *args, **kwargs)
+
+        self.assertEqual(self.invoice.suffix.lower(), ".pdf")
+        with mock.patch("subprocess.run", side_effect=missing_detach):
+            self.assertEqual(reimbursement._extract_embedded_fields(self.invoice), {})
+            reimbursement.CONFIG_PATH.write_text(json.dumps({"recognition": "local"}), encoding="utf-8")
+            reimbursement.main(["init", "--applicant", "张三", "--category", "管理"])
+            app = self.app_id()
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = reimbursement.main(["add", str(self.invoice), "--app", app])
+        payload = json.loads(out.getvalue().strip())
+        self.assertEqual(code, 2, payload)
+        self.assertEqual(payload["code"], "local-fields-required")
 
     def test_add_without_app_is_rejected(self):
         self.assertEqual(reimbursement.main(["init", "--applicant", "张三"]), 0)

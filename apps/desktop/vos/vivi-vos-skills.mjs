@@ -49,6 +49,30 @@ const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
  * runtime residue stays behind; a previously copied directory is replaced as a
  * whole so an updated skill set never leaves stale files behind.
  */
+const DESKTOP_DELIVERY_STEPS = [
+  '3. 桌面端如需在线预览/编辑，按已生成的 `voffice` 技能文档上传并打开第 1 步的 `path`（具体命令见 `voffice` 技能文档），拿到返回的 `url` 后把 `url` 原样发给用户；没有 `voffice` 技能、上传失败或未拿到 `url` 时，不要编造链接，直接用第 2 步已交付的本地文件',
+  '4. 无论在线链接还是本地文件，都向用户说明：审批/签字区留空、A4 横向打印',
+  '',
+  '',
+].join('\n');
+
+/**
+ * Rewrite the shipped reimbursement guide for the Desktop skill catalog.
+ * @param {string} skill - source SKILL.md text.
+ * @param {{ scriptPath: string, skillsDir: string }} paths - deployed script path and catalog root.
+ * @returns {string} localized SKILL.md text with runnable bash blocks.
+ */
+export function localizeReimbursementSkill(skill, { scriptPath, skillsDir }) {
+  const text = skill
+    .replaceAll('/usr/local/lib/zcode/vos-skills/reimbursement/scripts/reimbursement.py', scriptPath)
+    .replaceAll('/opt/v-harness/skills/reimbursement/scripts/reimbursement.py', scriptPath)
+    .replaceAll('/opt/v-harness/skills/', skillsDir);
+  const step3 = text.indexOf('3. V-Office 技能可用时执行');
+  const step5 = text.indexOf('5. 交付完成后记录一次交付');
+  if (step3 < 0 || step5 <= step3) throw new Error('reimbursement delivery section layout changed');
+  return text.slice(0, step3) + DESKTOP_DELIVERY_STEPS + text.slice(step5);
+}
+
 async function mergeShippedSkills(dir, staticDir, reimbursement) {
   await mkdir(dir, {recursive:true, mode:0o700});
   const sourceRoot = reimbursement ?? staticDir;
@@ -85,15 +109,10 @@ async function mergeShippedSkills(dir, staticDir, reimbursement) {
     const skill = await readFile(join(sourceRoot, 'SKILL.md'), 'utf8');
     const script = join(dir, 'reimbursement', 'scripts', 'reimbursement.py');
     const scriptPath = script.split(pathSeparator).join('/');
-    const localGuide = skill
-      .replaceAll('/usr/local/lib/zcode/vos-skills/reimbursement/scripts/reimbursement.py', scriptPath)
-      .replaceAll('/opt/v-harness/skills/reimbursement/scripts/reimbursement.py', scriptPath)
-      .split('\n')
-      .map(line => line.includes('/opt/v-harness/skills/voffice')
-        ? '   （桌面端由已生成的 V-Office 技能处理上传；没有 V-Office 时直接交付本地 `path`。）' : line)
-      .join('\n').split('\n')
-      .map(line => line.replaceAll('/opt/v-harness/skills/', dir.replaceAll('\\', '/') + '/'))
-      .join('\n');
+    const localGuide = localizeReimbursementSkill(skill, {
+      scriptPath,
+      skillsDir: dir.replaceAll('\\', '/') + '/',
+    });
     await mkdir(local, {recursive:true, mode:0o700});
     await writeFile(join(local, 'SKILL.md'), localGuide);
   } catch (error) {

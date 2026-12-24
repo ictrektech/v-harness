@@ -671,7 +671,8 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(asked["reply"], "")
         manifest = self.app_manifest()
         stored = (reimbursement.ROOT / app_id / manifest["materials"][0]["file"]).resolve()
-        self.assertEqual(asked["needs_fields"], [{
+        actual_needs = [{**item, "file": str(Path(item["file"]).resolve())} for item in asked["needs_fields"]]
+        self.assertEqual(actual_needs, [{
             "file": str(stored),
             "name": stored.name,
             "ocr_text": "重新识别 OCR 文本",

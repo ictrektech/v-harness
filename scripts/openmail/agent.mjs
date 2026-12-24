@@ -53,7 +53,7 @@ const extra={
   'accounts:upgrade':['session/upgrade','POST'],'accounts:discover':['discover','POST']
 }
 const actions=Object.keys(extra).concat(['accounts:list','accounts:add','accounts:prepareSend','accounts:remove','accounts:switch',
-  'accounts:get','accounts:update','draft:update','draft:discard','draft:send','reimbursement:collect',
+  'accounts:get','accounts:update','draft:update','draft:discard','draft:send','reimbursement:collect','reimbursement:send',
   ...Object.entries(resources).flatMap(([group,verbs])=>verbs.map(v=>group+':'+v))])
 const isText=value=>typeof value==='string'
 function address(value) {
@@ -81,8 +81,11 @@ async function execute({action,args=[]},api) {
   if(action==='ai:configure' && input.body?.key!==undefined)throw Error('invalid_request')
   const user=(await api('_auth/session')).user
   if(!user?.email)return setup()
-  const accounts=user.mailboxes.map(({email,name})=>({id:email,email,label:name}))
-  if(action==='accounts:prepareSend')return {status:'choose_sender',count:accounts.length}
+  const accounts=(Array.isArray(user.mailboxes)?user.mailboxes:[]).map(({email,name})=>({id:email,email,label:name}))
+  if(action==='accounts:prepareSend'){
+    if(!accounts.length)return setup()
+    return {status:'choose_sender',count:accounts.length,accounts:accounts.map(a=>a.email)}
+  }
   if(action==='draft:update') {
     if(input.draftId&&input.draftId!==current?.draftId)throw Error('invalid_draft')
     if(current?.mail?.archive&&['writing','cancelled'].includes(current.phase)&&!input.archive&&!input.draftId)
@@ -136,6 +139,30 @@ async function execute({action,args=[]},api) {
       throw Error('send_unconfirmed')
     }
   }
+  if(action==='reimbursement:send') {
+    // Chat-confirmed reimbursement delivery: the user has already confirmed
+    // recipient, subject and amount in IM, so send via the logged-in mailbox
+    // without opening a desktop Mail review window.
+    const {subject='',bodyText=''}=input
+    if(!isText(subject)||!isText(bodyText)||!subject.trim()||/[\r\n]/.test(subject))throw Error('invalid_draft')
+    const sender=input.accountId||user.email
+    if(!accounts.some(a=>a.id===sender))throw Error('unknown_account')
+    if(!Array.isArray(input.to)||!input.to.length)throw Error('missing_recipient')
+    const to=input.to.map(address), cc=(input.cc||[]).map(address), bcc=(input.bcc||[]).map(address)
+    if(!input.archive||typeof input.archive!=='object')throw Error('invalid_archive')
+    const zip=await reimbursement(input.archive)
+    const text=bodyText
+    const html='<div style="white-space:pre-wrap">'+text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')+'</div>'
+    const attachments=[{filename:zip.name,contentType:'application/zip',content:zip.bytes.toString('base64')}]
+    try {
+      const {messageId,scheduled}=await api('send','POST',{message:{to,cc,bcc,subject,text,html,attachments,readReceipt:false}},sender)
+      if(scheduled)return {status:'scheduled',scheduled}
+      return {status:'sent',from:sender,messageId}
+    } catch(e) {
+      if(e.message==='configuration_required')return setup()
+      throw Error('send_unconfirmed')
+    }
+  }
   const account=input.accountId||user.email
   if(!accounts.some(a=>a.id===account))throw Error('unknown_account')
   if(action==='reimbursement:collect') {
@@ -146,19 +173,40 @@ async function execute({action,args=[]},api) {
     const query={...(input.query||{})}
     const folder=String(query.folder||'INBOX')
     query.folder=folder
+    const keyword=String(query.q||'').trim().toLowerCase()
+    delete query.q
     const limit=Math.min(50,Math.max(1,Number.isInteger(input.limit)?input.limit:10))
-    if(await confirm({phase:'approval',detail:account+'\nreimbursement:collect\n'+JSON.stringify({query,limit},null,2)})!==true)
+    if(await confirm({phase:'approval',detail:account+'\nreimbursement:collect\n'+JSON.stringify({query:keyword?{...query,q:keyword}:query,limit},null,2)})!==true)
       return {status:'cancelled'}
-    const params=new URLSearchParams(query)
-    const listed=await api('messages?'+params,'GET',undefined,account)
-    const list=Array.isArray(listed)?listed
-      :Array.isArray(listed?.messages)?listed.messages
-      :Array.isArray(listed?.items)?listed.items
-      :Array.isArray(listed?.data)?listed.data
-      :Array.isArray(listed?.data?.messages)?listed.data.messages:[]
+    // Some IMAP servers return empty results for non-ASCII SEARCH queries, so
+    // filter the subject keyword client-side and page by the returned cursor.
+    const candidates=[]
+    let before
+    let scanned=0
+    let reachedEnd=false
+    const scanCap=Math.max(limit*20,200)
+    while(candidates.length<=limit && scanned<scanCap) {
+      const params=new URLSearchParams(query)
+      if(before)params.set('before',before)
+      const listed=await api('messages?'+params,'GET',undefined,account)
+      const list=Array.isArray(listed)?listed
+        :Array.isArray(listed?.messages)?listed.messages
+        :Array.isArray(listed?.items)?listed.items
+        :Array.isArray(listed?.data)?listed.data
+        :Array.isArray(listed?.data?.messages)?listed.data.messages:[]
+      if(!list.length){reachedEnd=true;break}
+      for(const item of list) {
+        scanned++
+        if(!keyword||String(item?.subject??'').toLowerCase().includes(keyword))candidates.push(item)
+        if(candidates.length>limit||scanned>=scanCap)break
+      }
+      const cursor=listed&&!Array.isArray(listed)?listed.cursor:undefined
+      if(!cursor||cursor===before){reachedEnd=true;break}
+      before=String(cursor)
+    }
     const out=[]
     let budget=32*1024*1024
-    for(const item of list.slice(0,limit)) {
+    for(const item of candidates.slice(0,limit)) {
       const id=item?.id??item?.messageId??item?.uid
       if(id===undefined||id===null)continue
       const folderName=item?.folder||folder
@@ -208,7 +256,7 @@ async function execute({action,args=[]},api) {
         attachments,
       })
     }
-    return {status:'collected',folder,count:out.length,truncated:list.length>limit,messages:out}
+    return {status:'collected',folder,count:out.length,truncated:candidates.length>limit||!reachedEnd,messages:out}
   }
   if(await confirm({phase:'approval',detail:account+'\n'+action+'\n'+JSON.stringify(input,null,2)})!==true)
     return {status:'cancelled'}

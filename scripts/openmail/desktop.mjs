@@ -134,7 +134,7 @@ export async function request(agent,locale) {
   if(policy())throw Error('denied')
   await updateLocale(locale)
   await (opening??current??(opening=open().finally(()=>{opening=null})))
-  if(!['help','accounts:discover','draft:discard'].includes(agent.action))await show(locale)
+  if(!['help','accounts:discover','draft:discard','accounts:prepareSend','reimbursement:send'].includes(agent.action))await show(locale)
   if(policy()||!worker)throw Error('denied')
   const id=randomUUID()
   return new Promise((resolve,reject)=>{

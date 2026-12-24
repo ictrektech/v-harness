@@ -55,7 +55,8 @@ export function mailBridge(blocked = () => false) {
       catch (err) {
         const message=err?.message;
         const known=['busy','unsupported','invalid_request','unknown_account','invalid_address',
-          'missing_recipient','invalid_draft','invalid_archive','encrypted_servers_required','send_unconfirmed'];
+          'missing_recipient','invalid_draft','invalid_archive','encrypted_servers_required','send_unconfirmed',
+          'configuration_required'];
         return send(known.includes(message)?400:502,{error:known.includes(message)?message:'operation_failed'});
       }
     }
