@@ -127,16 +127,12 @@ Ready to copy: `Make a 10-second, 16:9 product intro animation with OpenMotion, 
 
 The v-harness manifest declares only V-Scheduler, not V-Voice, Image Studio, or other application dependencies. Calling those applications' APIs is an on-demand integration: if they are not installed, only the corresponding feature is unavailable and v-harness installation, upgrade, or personal model use is not blocked. This change only adjusts installation constraints and does not change feature API requests or responses.
 
-## Store publication via Console
+## Immediate VOS publication
 
-After the GitHub release, the separate `appstore` job uses V-Scheduler's pinned publisher. Restrict the `vos-appstore` environment to the trusted release branch and this app's trigger tags. Set the direct asset manager origin `VOS_APPSTORE_URL` (scheme, host and port only) and the Console login `VOS_CONSOLE_USERNAME` and `VOS_CONSOLE_PASSWORD` in that environment.
+The release administrator configures `VOS_DISPATCH_TOKEN` in the restricted `vos-appstore` environment. Store credentials stay exclusively in `ictrektech/vos-publisher`.
 
-The job verifies the GitHub digest and manifest ID `com.ictrek.v-harness`, publishes to `apps-prod` on `stable` via OIDC, then checks the version and downloaded bytes. If publication fails, check the store before retrying only the failed job. Existing versions are never overwritten.
+The release workflow submits the release digest to the central publisher and waits for the stable download to match the packaged bytes. Check the appstore job for the delivery link. If it fails, retry the failed job for the same release. Developers need no local dispatch credentials or central repository access.
 
 ### Resume a paired release
 
 If signing fails after all four packages have built in a manual main-branch VOS release, run `gh workflow run vos-publish-desktop.yml -R ictrektech/v-harness --ref main -f build_run_id=RUN_ID -f intel_signing=true` to sign both Mac installers on Intel runners. Use the original run ID while its artifacts are available and the package version is unchanged. Recovery publishes the original build commit and requests store publication after digest verification. Omit the Intel option to use ARM runners.
-
-## Immediate VOS publication
-
-The release workflow submits the release digest to the central publisher and waits for the stable download to match the packaged bytes. Check the appstore job for the delivery link. If it fails, retry the failed job for the same release. Developers need no local dispatch credentials or central repository access.
