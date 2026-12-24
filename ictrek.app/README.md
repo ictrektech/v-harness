@@ -136,3 +136,7 @@ The job verifies the GitHub digest and manifest ID `com.ictrek.v-harness`, publi
 ### Resume a paired release
 
 If signing fails after all four packages have built in a manual main-branch VOS release, run `gh workflow run vos-publish-desktop.yml -R ictrektech/v-harness --ref main -f build_run_id=RUN_ID -f intel_signing=true` to sign both Mac installers on Intel runners. Use the original run ID while its artifacts are available and the package version is unchanged. Recovery publishes the original build commit and requests store publication after digest verification. Omit the Intel option to use ARM runners.
+
+## Immediate VOS publication
+
+The release workflow submits the release digest to the central publisher and waits for the stable download to match the packaged bytes. Check the appstore job for the delivery link. If it fails, retry the failed job for the same release. Developers need no local dispatch credentials or central repository access.
