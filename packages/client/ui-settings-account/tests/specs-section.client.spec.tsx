@@ -38,10 +38,11 @@ it('renders uploads, switches to compiled packs and refreshes after each delete'
   expect(screen.getByRole('status').textContent).toBe(specsEn.loading)
   expect(await screen.findByText('制度.docx')).toBeTruthy()
   expect(screen.getByRole('tab', { name: `${specsEn.uploads} (1)` }).getAttribute('aria-selected')).toBe('true')
-  expect(screen.queryByText('某银行 · gongwen · v1.2.0')).toBeNull()
+  expect(screen.queryByText('某银行 · gongwen')).toBeNull()
 
   fireEvent.click(screen.getByRole('tab', { name: `${specsEn.packs} (1)` }))
-  expect(screen.getByText('某银行 · gongwen · v1.2.0')).toBeTruthy()
+  expect(screen.getByText('某银行 · gongwen')).toBeTruthy()
+  expect(screen.getByText('1.2.0')).toBeTruthy()
   expect(screen.queryByText('制度.docx')).toBeNull()
 
   fireEvent.click(screen.getByRole('button', { name: specsEn.delete }))

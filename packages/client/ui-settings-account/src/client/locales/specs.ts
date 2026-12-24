@@ -1,7 +1,7 @@
 /** Copy for the correctness-gate standard specs section in VOS settings. */
 
 export type SpecsKey =
-  | 'title' | 'description' | 'uploadLabel' | 'uploadHint' | 'uploading'
+  | 'title' | 'description' | 'uploadLabel' | 'uploadHint' | 'uploading' | 'chooseFiles'
   | 'uploads' | 'uploadsEmpty' | 'packs' | 'packsEmpty' | 'delete'
   | 'loading' | 'failed' | 'uploadFailed' | 'deleteFailed'
   | 'source.section' | 'source.root' | 'source.rootHint' | 'source.back'
@@ -12,6 +12,7 @@ export const specsEn = {
   title: 'Standard specs',
   description: 'Upload your organization\'s standard documents (format rules, requirements, templates). The Agent compiles them into a spec pack after you confirm it; deliverables are then checked against your specs instead of the built-in defaults.',
   uploadLabel: 'Upload standard documents',
+  chooseFiles: 'Choose files',
   uploadHint: 'Word (.docx), Markdown or text, up to 20 MB per file.',
   uploading: 'Uploading…',
   uploads: 'Uploaded documents',
@@ -39,6 +40,7 @@ export const specsZh: Record<keyof typeof specsEn, string> = {
   title: '规范管理',
   description: '上传本单位的规范文档（格式规则、要求、模板等）。Agent 会先编译成规范包，经你确认后生效；之后交付物按这里的规范核对，不再使用内置默认。',
   uploadLabel: '上传规范文档',
+  chooseFiles: '选择文件',
   uploadHint: '支持 Word（.docx）、Markdown 或文本，单文件不超过 20 MB。',
   uploading: '正在上传…',
   uploads: '已上传文档',
@@ -66,6 +68,7 @@ export const specsJa = {
   title: '規格管理',
   description: '所属組織の規格文書（書式ルール、要件、テンプレートなど）をアップロードします。Agent が仕様パックに編纂し、確認後に有効になります。以降の成果物は内蔵の既定値ではなくここの規格で照合されます。',
   uploadLabel: '規格文書をアップロード',
+  chooseFiles: 'ファイルを選択',
   uploadHint: 'Word（.docx）、Markdown、テキストに対応。1 ファイル 20 MB まで。',
   uploading: 'アップロード中…',
   uploads: 'アップロード済み文書',
@@ -93,6 +96,7 @@ export const specsEs = {
   title: 'Normas',
   description: 'Sube los documentos normativos de tu organización (reglas de formato, requisitos, plantillas). El Agent los compila en un paquete de normas tras tu confirmación; los entregables se revisan con estas normas en lugar de los valores predeterminados.',
   uploadLabel: 'Subir documentos normativos',
+  chooseFiles: 'Elegir archivos',
   uploadHint: 'Word (.docx), Markdown o texto, hasta 20 MB por archivo.',
   uploading: 'Subiendo…',
   uploads: 'Documentos subidos',
@@ -120,6 +124,7 @@ export const specsFr = {
   title: 'Normes',
   description: 'Téléversez les documents normatifs de votre organisation (règles de mise en forme, exigences, modèles). L\'Agent les compile en un pack de normes après votre confirmation ; les livrables sont ensuite vérifiés avec ces normes au lieu des valeurs par défaut.',
   uploadLabel: 'Téléverser des documents normatifs',
+  chooseFiles: 'Choisir des fichiers',
   uploadHint: 'Word (.docx), Markdown ou texte, jusqu\'à 20 Mo par fichier.',
   uploading: 'Téléversement…',
   uploads: 'Documents téléversés',
@@ -147,6 +152,7 @@ export const specsDe = {
   title: 'Normen',
   description: 'Laden Sie die Normdokumente Ihrer Organisation hoch (Formatregeln, Anforderungen, Vorlagen). Der Agent kompiliert sie nach Ihrer Bestätigung zu einem Normpaket; Ergebnisse werden danach anhand dieser Normen statt der eingebauten Standards geprüft.',
   uploadLabel: 'Normdokumente hochladen',
+  chooseFiles: 'Dateien auswählen',
   uploadHint: 'Word (.docx), Markdown oder Text, bis 20 MB pro Datei.',
   uploading: 'Wird hochgeladen…',
   uploads: 'Hochgeladene Dokumente',
@@ -174,6 +180,7 @@ export const specsRu = {
   title: 'Регламенты',
   description: 'Загрузите нормативные документы вашей организации (правила оформления, требования, шаблоны). Agent скомпилирует их в пакет регламентов после вашего подтверждения; затем результаты проверяются по этим регламентам вместо встроенных значений по умолчанию.',
   uploadLabel: 'Загрузить нормативные документы',
+  chooseFiles: 'Выбрать файлы',
   uploadHint: 'Word (.docx), Markdown или текст, до 20 МБ на файл.',
   uploading: 'Загрузка…',
   uploads: 'Загруженные документы',
@@ -201,6 +208,7 @@ export const specsPt = {
   title: 'Normas',
   description: 'Envie os documentos normativos da sua organização (regras de formato, requisitos, modelos). O Agent compila-os em um pacote de normas após sua confirmação; os entregáveis passam a ser verificados por essas normas em vez dos padrões internos.',
   uploadLabel: 'Enviar documentos normativos',
+  chooseFiles: 'Escolher arquivos',
   uploadHint: 'Word (.docx), Markdown ou texto, até 20 MB por arquivo.',
   uploading: 'Enviando…',
   uploads: 'Documentos enviados',
