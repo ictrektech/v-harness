@@ -141,7 +141,9 @@ def sign(app, prefix, common, private):
 if __name__ == "__main__":
     version, credentials = release_inputs()
     arch = os.environ["ARCH"]
-    expected = {"arm64": "arm64", "x64": "x86_64"}[arch]
+    if arch != "arm64":
+        raise SystemExit("Expected an Apple silicon build")
+    expected = "arm64"
     name = f"ViviHarness-{version}-mac-{arch}"
     output = Path("signed").resolve()
     output.mkdir()

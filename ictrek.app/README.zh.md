@@ -128,4 +128,4 @@ v-harness 的安装清单只声明 V-Scheduler，不声明 V-Voice、Image Studi
 
 ### 继续未完成的联合发布
 
-如果在 main 分支手动发版时四个包都已构建成功，但签名失败，可执行 `gh workflow run vos-publish-desktop.yml -R ictrektech/v-harness --ref main -f build_run_id=RUN_ID -f intel_signing=true`，改用 Intel Mac 为两款 Mac 安装包签名。将 RUN_ID 换成原任务编号，确保构建产物尚未过期且版本号未变。恢复流程会按原构建提交发布，校验文件摘要后申请上架。省略 Intel 选项即可使用 ARM 构建机。
+如果在 main 分支手动发版时三个包都已构建成功，但签名失败，可执行 `gh workflow run vos-publish-desktop.yml -R ictrektech/v-harness --ref main -f build_run_id=RUN_ID`，为 Apple 芯片版 Mac 安装包签名。将 RUN_ID 换成原任务编号，确保构建产物尚未过期且版本号未变。恢复流程会按原构建提交发布，校验文件摘要后申请上架。

@@ -7,7 +7,7 @@ win="$prefix-win-x64.exe"
 mv "input/$prefix-win-x64-unsigned.exe" "signed/$win"
 cd signed
 test "$(head -c2 "$win")" = MZ
-files=("$prefix-mac-arm64.dmg" "$prefix-mac-x64.dmg" "$win")
+files=("$prefix-mac-arm64.dmg" "$win")
 for file in "${files[@]}"; do
   test "$(stat -c %s "$file")" -gt 10000000
 done
@@ -48,7 +48,7 @@ for file in "${files[@]}"; do
 done
 if ! jq -e '(.body // "") | contains("<!-- harness-desktop -->")' ../release.json >/dev/null; then
   jq -r '.body // ""' ../release.json > ../notes.md
-  printf '\n<!-- harness-desktop -->\n### Desktop\n\nmacOS (Apple silicon and Intel) is signed and notarized. The Windows x64 installer is unsigned. Verify downloads with SHA256SUMS.txt.\n\nDesktop source: %s\n' "$BUILD_SHA" >> ../notes.md
+  printf '\n<!-- harness-desktop -->\n### Desktop\n\nmacOS (Apple silicon) is signed and notarized. The Windows x64 installer is unsigned. Verify downloads with SHA256SUMS.txt.\n\nDesktop source: %s\n' "$BUILD_SHA" >> ../notes.md
   gh release edit "$tag" --notes-file ../notes.md
 fi
 

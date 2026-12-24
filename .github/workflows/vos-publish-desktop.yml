@@ -6,10 +6,6 @@ on:
         description: Main run ID for desktop backfill or recovery of a failed paired release
         required: true
         type: string
-      intel_signing:
-        description: Use Intel macOS runners for signing when ARM capacity is unavailable
-        type: boolean
-        default: false
   workflow_call:
     secrets:
       APPLE_P12_BASE64: { required: true }
@@ -52,7 +48,7 @@ jobs:
             if jq -e '.path == ".github/workflows/vos-release.yml" and .conclusion == "failure"' run.json; then
               gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_ID/jobs?per_page=100" |
                 jq -e '[.jobs[] | select(.conclusion == "success") | .name] as $ok |
-                  (["release", "desktop / mac arm64", "desktop / mac x64", "desktop / win x64"] - $ok) == []'
+                  (["release", "desktop / mac arm64", "desktop / win x64"] - $ok) == []'
               echo "recovery=true" >> "$GITHUB_OUTPUT"
               echo "version=$version" >> "$GITHUB_OUTPUT"
             else
@@ -73,12 +69,12 @@ jobs:
 
   sign:
     needs: source
-    runs-on: ${{ inputs.intel_signing && 'macos-15-intel' || 'macos-15' }}
+    runs-on: macos-15
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        arch: [arm64, x64]
+        arch: [arm64]
     steps:
       - uses: actions/checkout@v6
         with:
