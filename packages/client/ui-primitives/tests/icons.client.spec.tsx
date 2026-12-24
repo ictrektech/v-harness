@@ -318,11 +318,11 @@ describe('BrandWordmark', () => {
   it('can render the name artwork with or without its leading mark', () => {
     const view = render(<primitives.BrandWordmark />)
     const svg = view.container.querySelector('svg')!
-    expect(svg.getAttribute('width')).toBe('158')
-    expect(svg.getAttribute('viewBox')).toBe('0 0 158 24')
+    expect(svg.getAttribute('width')).toBe('182')
+    expect(svg.getAttribute('viewBox')).toBe('0 0 182 24')
 
     view.rerender(<primitives.BrandWordmark includeMark={false} />)
-    expect(svg.getAttribute('width')).toBe('124')
-    expect(svg.getAttribute('viewBox')).toBe('0 0 124 24')
+    expect(svg.getAttribute('width')).toBe('146')
+    expect(svg.getAttribute('viewBox')).toBe('0 0 146 24')
   })
 })
