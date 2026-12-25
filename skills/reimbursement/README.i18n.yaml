@@ -1,0 +1,25 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write skills/reimbursement/README.md
+/reimbursement-mail-assistant-v1:
+  en: c676395b47fa137f
+  zh: d578854a50ad940b
+/reimbursement-mail-assistant-v1/components:
+  en: 07b4801af5847946
+  zh: d8966ecf730a4143
+/reimbursement-mail-assistant-v1/environment-dependencies:
+  en: c746d691f21eb4d0
+  zh: 1511e4b289625dc1
+/reimbursement-mail-assistant-v1/binding-roles-and-default-configuration:
+  en: 6bac3d96bf3d60c1
+  zh: 392c809a5867ba02
+/reimbursement-mail-assistant-v1/full-demonstration-run:
+  en: a314695f0bb24639
+  zh: 57bebef831a0db27
+/reimbursement-mail-assistant-v1/test-and-acceptance-coverage:
+  en: 3666fc0f79293e54
+  zh: 2ffd83222628f231
+/reimbursement-mail-assistant-v1/open-questions-and-limitations:
+  en: ffc8a3e7370b3125
+  zh: bf54de8562abaaf9

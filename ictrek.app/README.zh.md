@@ -126,6 +126,12 @@ OpenMotion、Billion Context，以及「插件 → 已安装 → 实验性插件
 
 v-harness 的安装清单只声明 V-Scheduler，不声明 V-Voice、Image Studio 或其他应用依赖。调用这些应用的 API 属于按需集成：未安装时仅对应功能不可用，不应阻止 v-harness 安装、升级或使用个人模型。此变更只调整安装约束，不改变功能 API 的请求和响应。
 
+## 立即发布 VOS
+
+发布管理员在受限的 `vos-appstore` 环境中配置 `VOS_DISPATCH_TOKEN`。商店凭据只保存在 `ictrektech/vos-publisher`。
+
+发布工作流把发布摘要提交给中央发布器，并等待稳定下载内容与打包字节一致。在 appstore 作业中查看交付链接；失败时重试同一发布的失败作业。开发者不需要本地 dispatch 凭据或中央仓库访问权限。
+
 ### 继续未完成的联合发布
 
 如果在 main 分支手动发版时三个包都已构建成功，但签名失败，可执行 `gh workflow run vos-publish-desktop.yml -R ictrektech/v-harness --ref main -f build_run_id=RUN_ID`，为 Apple 芯片版 Mac 安装包签名。将 RUN_ID 换成原任务编号，确保构建产物尚未过期且版本号未变。恢复流程会按原构建提交发布，校验文件摘要后申请上架。

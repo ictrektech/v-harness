@@ -16,7 +16,6 @@ The skill family lets agents and users discover and load reusable task instructi
 - [Packages](#packages)
 - [Related documentation](#related-documentation)
 - [Dev Note](#dev-note)
-| [`skill-photocraft/`](skill-photocraft/README.md) | Natural-language photo editing over the per-tenant PhotoCraft capability | registers on `ctx.tools` |
 
 -----
 
@@ -33,6 +32,7 @@ The skill family lets agents and users discover and load reusable task instructi
 | [`tool-skill/`](tool-skill/README.md) | Publishes the session skill catalog and the model-facing `skill` loader tool | registers on `ctx.tools` |
 | [`tool-workspace-dependencies/`](tool-workspace-dependencies/README.md) | Reports bundled Office interpreter paths and versions for Desktop and SDK carriers | registers on `ctx.tools` |
 
+| [`skill-photocraft/`](skill-photocraft/README.md) | Natural-language photo editing over the per-tenant PhotoCraft capability | registers on `ctx.tools` |
 -----
 
 <a id="related-documentation"></a>

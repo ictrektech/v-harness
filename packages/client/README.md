@@ -16,12 +16,6 @@ The `client/` group provides the browser experience for the dsh web GUI, includi
 - [Packages](#packages)
 - [Related documentation](#related-documentation)
 - [Dev Note](#dev-note)
-| [`ui-knowledge/`](ui-knowledge/README.md) | Web knowledge-base surface: the `@knowledge` scope picker, answer source cards, and the evidence panel | — |
-| [`ui-mcphub/`](ui-mcphub/README.md) | MCPHub service panel: the left Sidebar entry and the page listing the MCP services the gateway discovers for the current tenant | — |
-| [`ui-services/`](ui-services/README.md) | Tenant-run web services tab for the right Sidebar: list, open, stop, and restart the services registered through the gateway's vh-services capability | — |
-| [`ui-tool-cards/`](ui-tool-cards/README.md) | Interactive result cards for the bundled product skills | — |
-| [`ui-voffice/`](ui-voffice/README.md) | V-Office document picker: the composer's `@` source for the current user's cloud documents | — |
-| [`ui-vos-container/`](ui-vos-container/README.md) | VOS container picker: the composer's `@` source for VOS application containers | — |
 
 -----
 
@@ -116,6 +110,12 @@ The kernel packages boot and serve the page; the UI feature packages present it.
 | [`ui-file-actions/`](ui-file-actions/README.md) | Original-file download/save and image clipboard actions for Web and Desktop | `ctx.fileActions` |
 | [`ui-file-drag/`](ui-file-drag/README.md) | Application-scoped file drag transfers and localized failure feedback | `ctx.fileDrag` |
 
+| [`ui-knowledge/`](ui-knowledge/README.md) | Web knowledge-base surface: the `@knowledge` scope picker, answer source cards, and the evidence panel | — |
+| [`ui-mcphub/`](ui-mcphub/README.md) | MCPHub service panel: the left Sidebar entry and the page listing the MCP services the gateway discovers for the current tenant | — |
+| [`ui-services/`](ui-services/README.md) | Tenant-run web services tab for the right Sidebar: list, open, stop, and restart the services registered through the gateway's vh-services capability | — |
+| [`ui-tool-cards/`](ui-tool-cards/README.md) | Interactive result cards for the bundled product skills | — |
+| [`ui-voffice/`](ui-voffice/README.md) | V-Office document picker: the composer's `@` source for the current user's cloud documents | — |
+| [`ui-vos-container/`](ui-vos-container/README.md) | VOS container picker: the composer's `@` source for VOS application containers | — |
 -----
 
 <a id="related-documentation"></a>

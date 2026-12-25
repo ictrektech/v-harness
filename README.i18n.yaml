@@ -30,11 +30,14 @@
   en: 6704e9e5a8d49a91
   zh: 85c9cdd8d56f8e9d
 /deepseek-harness/license:
-  en: 464f948ade240195
-  zh: b7943bccd641c72f
+  en: f6acd42b282f83ec
+  zh: 36c5a7e6efaeece7
 /deepseek-harness/license/host-management:
   en: 5831c6e81f4f2449
   zh: 6991f0172e0e49cd
 /deepseek-harness/license/batch-cleanup:
   en: e9e088c19fce1dc4
   zh: 78bb9359da1e25c6
+/deepseek-harness/license/vai-build-notifications:
+  en: 4413c0277efc31cb
+  zh: 37e319bf89b67823

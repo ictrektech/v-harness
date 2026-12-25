@@ -16,12 +16,6 @@ kind: "package-group"
 - [包](#packages)
 - [相关文档](#related-documentation)
 - [开发备注](#dev-note)
-| [`ui-knowledge/`](ui-knowledge/README.zh.md) | Web 知识库界面：`@knowledge` 范围选择器、回答来源卡片与证据面板 | — |
-| [`ui-mcphub/`](ui-mcphub/README.zh.md) | MCPHub 服务面板：左侧栏入口及列出网关为当前租户发现的 MCP 服务的页面 | — |
-| [`ui-services/`](ui-services/README.zh.md) | 右侧栏的租户 Web 服务标签页：列出、打开、停止并重启通过网关 vh-services 能力注册的服务 | — |
-| [`ui-tool-cards/`](ui-tool-cards/README.zh.md) | 内置产品技能的可交互结果卡片 | — |
-| [`ui-voffice/`](ui-voffice/README.zh.md) | V-Office 文档选择器：输入框 `@` 的当前用户云文档来源 | — |
-| [`ui-vos-container/`](ui-vos-container/README.zh.md) | VOS 容器选择器：输入框 `@` 的 VOS 应用容器来源 | — |
 
 -----
 
@@ -116,6 +110,12 @@ kind: "package-group"
 | [`ui-file-actions/`](ui-file-actions/README.zh.md) | Web 与 Desktop 的原始文件下载/另存及图片剪贴板操作 | `ctx.fileActions` |
 | [`ui-file-drag/`](ui-file-drag/README.zh.md) | 应用作用域内的文件拖放传递与本地化失败反馈 | `ctx.fileDrag` |
 
+| [`ui-knowledge/`](ui-knowledge/README.zh.md) | Web 知识库界面：`@knowledge` 范围选择器、回答来源卡片与证据面板 | — |
+| [`ui-mcphub/`](ui-mcphub/README.zh.md) | MCPHub 服务面板：左侧栏入口及列出网关为当前租户发现的 MCP 服务的页面 | — |
+| [`ui-services/`](ui-services/README.zh.md) | 右侧栏的租户 Web 服务标签页：列出、打开、停止并重启通过网关 vh-services 能力注册的服务 | — |
+| [`ui-tool-cards/`](ui-tool-cards/README.zh.md) | 内置产品技能的可交互结果卡片 | — |
+| [`ui-voffice/`](ui-voffice/README.zh.md) | V-Office 文档选择器：输入框 `@` 的当前用户云文档来源 | — |
+| [`ui-vos-container/`](ui-vos-container/README.zh.md) | VOS 容器选择器：输入框 `@` 的 VOS 应用容器来源 | — |
 -----
 
 <a id="related-documentation"></a>

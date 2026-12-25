@@ -16,7 +16,6 @@ skill 家族让 agent 和用户仅在需要时发现并加载可复用的任务�
 - [包](#packages)
 - [相关文档](#related-documentation)
 - [开发备注](#dev-note)
-| [`skill-photocraft/`](skill-photocraft/README.zh.md) | 基于每租户 PhotoCraft 能力的自然语言照片编辑 | 注册到 `ctx.tools` |
 
 -----
 
@@ -33,6 +32,7 @@ skill 家族让 agent 和用户仅在需要时发现并加载可复用的任务�
 | [`tool-skill/`](tool-skill/README.zh.md) | 发布会话 skill 目录与面向模型的 `skill` 加载工具 | 注册到 `ctx.tools` |
 | [`tool-workspace-dependencies/`](tool-workspace-dependencies/README.zh.md) | 为 Desktop 与 SDK 载体报告内置 Office 解释器路径和版本 | 注册到 `ctx.tools` |
 
+| [`skill-photocraft/`](skill-photocraft/README.zh.md) | 基于每租户 PhotoCraft 能力的自然语言照片编辑 | 注册到 `ctx.tools` |
 -----
 
 <a id="related-documentation"></a>

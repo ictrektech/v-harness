@@ -1,0 +1,25 @@
+# Bilingual-pair consistency record for 2026-12-22-viviharness-desktop-release-handoff.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/2026-12-22-viviharness-desktop-release-handoff.md
+/viviharness-desktop-release-handoff-evening-of-2026-12-22:
+  en: 876f638cc9e54d3d
+  zh: 75a23279993100a8
+/viviharness-desktop-release-handoff-evening-of-2026-12-22/1-fixes-landed-today-all-merged-to-main:
+  en: ecb3346756a99e63
+  zh: ac05590626afcde5
+/viviharness-desktop-release-handoff-evening-of-2026-12-22/2-release-pipeline-status-viviharness-vos-05:
+  en: 0688adb587349c84
+  zh: 2b80b22d075fa3de
+/viviharness-desktop-release-handoff-evening-of-2026-12-22/3-release-steps:
+  en: e0193fbb21616bca
+  zh: 33f72563a7178a59
+/viviharness-desktop-release-handoff-evening-of-2026-12-22/4-capability-mapping-desktop-real-vos-platform-entry-points-all-measured-probed:
+  en: c38ec3baa8e23f6c
+  zh: acddd56c18d9ba84
+/viviharness-desktop-release-handoff-evening-of-2026-12-22/5-windows-technical-notes-must-read-for-successors:
+  en: 7a069303c609ea97
+  zh: 9ecae7d875ef6f12
+/viviharness-desktop-release-handoff-evening-of-2026-12-22/6-open-items-and-risks:
+  en: f9129aa9a1c2339d
+  zh: 9f79910c66379446

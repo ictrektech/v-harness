@@ -1,79 +1,81 @@
-# ViviHarness 桌面版发布交接文档（2026-12-22 晚）
+# ViviHarness desktop release handoff (evening of 2026-12-22)
 
-**接手人必读**：main = `bb8cf3aada5`，已推送。VERSION = `0.3.0-rc.1.vos.05`。
-发布 run `51052206247`（workflow_dispatch on main）三平台桌面包全部构建成功，正在进行 `publish-desktop` 签名/公证（macOS 托管 runner 容量受限，首次失败作业已重跑）；完成后自动挂 GitHub Release `v0.3.0-rc.1.vos.05` 并触发 App Store 上架。
+English | [中文](2026-12-22-viviharness-desktop-release-handoff.zh.md)
+
+**Read first**: `main` has pushed `v0.3.0-rc.1.vos.05`. Release run `51052206247` (workflow_dispatch on main) built all three desktop packages successfully and is signing/notarizing in `publish-desktop` (hosted macOS runner capacity was limited, so the first failed job was rerun); when complete it attaches GitHub Release `v0.3.0-rc.1.vos.05` and triggers App Store publication.
 
 ---
 
-## 一、今天修复的问题（全部已合入 main）
+## 1. Fixes landed today (all merged to main)
 
-| # | 现象 | 根因 | 修复提交 | 验证方式 |
+| # | Symptom | Root cause | Fixed in | Verification |
 |---|---|---|---|---|
-| 1 | 规范管理/产品技能/API 文档 三个设置页 404（**每个包都坏，从第一个 VOS 桌面包起**） | 插件加载器从桌面 profile 自己的 node_modules 解析 bundle 入口；`@deepseek-ai/dsh-desktop-host`（承载 vos-sections/vos-voice）从未进 profile → 两个 Host 插件从未加载 | `78f2d8c2530`：applyRelease 把内置 Host 包复制进 profile 作用域（`applyRelease` → `stageDesktopHostPackage`） | 本机真实 Host 复现：修复前三接口 404，修复后全部 200 |
-| 2 | V-Office/V-Lens 等 agent 技能报「未接入/当前不可达」（Windows） | ① Windows 无 unix socket，`vh-capabilities` 只会绑文件路径必 EACCES；② 技能用 `existsSync` 探测命名管道恒 false；③ 契约 0600 权限校验在 Windows（文件固定读 0666）恒拒绝 | `3e8c682537d`+`bb5d9a2c280`（能力网关+契约+管道）、`0f4cc2dc026`（契约校验仅 POSIX+技能直拨管道）、`41eb864454f`（技能点文件进包） | Wine+Windows Node 实测管道绑定；契约测试 win32 接受/linux 拒绝 |
-| 3 | 能力转发 404（各应用入口前缀错） | 桌面映射套了 `/app/<app-id>` 规则；实际大部分应用在 `/api/<app-id>`，weknora 应用 id 是 `com.ictrek.hybrag` | `59172deb700`（按设备实测修正映射） | 未登录探测：401=路由存在/404=前缀错 |
-| 4 | 模型列表 404 | 桥接层 `/v1` 重复拼接 | `40b361a96fb` 内 | 实测 11 模型、chat 200 |
-| 5 | 安装包解压慢 + 载荷损坏风险 | 插件载荷 18,473 文件（16 份重复嵌套 zod 9,536 文件 + 测试/文档/类型声明） | `115003e8010`：暂存后自动裁剪 → 5,261 文件（-72%） | 实测裁剪后插件可加载 |
-| 6 | 技能启动即 ERR_MODULE_NOT_FOUND | 安装包 skills 目录丢失 `.skill-guard.mjs` / `.capability-socket.mjs`（electron-builder `**/*` 过滤器不带点文件） | `41eb864454f`：copy filter 显式带上 + `verifyVosInstalledResources` 加校验门槛 | 单测：缺失时校验报错 |
-| 7 | mac x64 打包失败（LibreOffice 冒烟转换超时/卡死） | 共享 Intel runner 上 LibreOffice 原生操作偶发卡死（成功构建同一阶段仅 34–50s）；`dd628200b6c` 把引擎超时放宽到 300s 仍不够，且冒烟客户端 fetch 超时（120s/240s）比引擎超时更短，直接暴露成 undici `TimeoutError` | `dd628200b6c` + `bb8cf3aada5`：每个 Office 操作拆为独立 HTTP 请求并记录阶段日志；客户端超时 330s 大于引擎 300s；整次冒烟超时后换新 Host 重试一次 | run `51052206247` mac x64 冒烟全阶段通过（`smoke-runtime.spec.ts` / `prepared-runtime-smoke.spec.ts` 9 passed） |
-| 8 | 安装后启动 ENOENT `dsh\node_modules\@deepseek-ai\dsh-desktop-host not found in ...app.asar` | **不是 asar 缺包**：`stageDesktopHostPackage` 用 `fs.cpSync` 从密封 `app.asar` 目录树复制整个 Host 包，Electron 44 的 ASAR 层不代理 `cpSync`，对 asar 内目录必抛这个误导性的 ENOENT（`existsSync`/`statSync`/`readdirSync`/`readFileSync` 都正常；已在 Electron 44.22 用 asar 夹具实锤） | 本次修复提交：改为递归 `statSync`+`readdirSync`+`readFileSync`/`writeFileSync` 的 asar 兼容复制；`0ba4e7a5273`+`8262b10e35d` 保留 asar 逐包门槛 | Electron 44 实测旧实现抛同错、新实现复制成功；单测 `project-manager.spec.ts` 覆盖嵌套目录与覆盖旧文件 |
+| 1 | The Standards, Product skills, and API docs settings pages returned 404 (**every package was broken, from the first VOS desktop package**) | The plugin loader resolved bundle entries from the desktop profile's own node_modules; `@deepseek-ai/dsh-desktop-host` (which carries vos-sections/vos-voice) never entered the profile, so both Host plugins never loaded | `v0.3.0-rc.1.vos.05`: applyRelease copies the bundled Host package into the profile scope (`applyRelease` → `stageDesktopHostPackage`) | Reproduced on a real local Host: all three endpoints 404 before the fix, 200 after |
+| 2 | Agent skills such as V-Office/V-Lens reported "not connected/currently unreachable" (Windows) | ① Windows has no unix socket, and `vh-capabilities` only bound a file path, always EACCES; ② skills used `existsSync` to probe named pipes, always false; ③ the contract's 0600 permission check always rejected on Windows (files always read 0666) | `v0.3.0-rc.1.vos.05`: capability gateway + contract + pipes; contract validation POSIX-only and skills dial the pipe directly; skill dotfiles included in the package | Verified pipe binding with Wine + Windows Node; contract tests accept win32 and reject linux |
+| 3 | Capability forwarding returned 404 (wrong entry prefix per app) | Desktop mapping applied the `/app/<app-id>` rule; most apps actually live at `/api/<app-id>`, and the weknora app id is `com.ictrek.hybrag` | `v0.3.0-rc.1.vos.05`: mapping corrected from device measurements | Unauthenticated probe: 401 = route exists, 404 = wrong prefix |
+| 4 | Model list returned 404 | The bridge layer duplicated `/v1` | `v0.3.0-rc.1.vos.05`: bridge-layer fix | Verified 11 models and chat 200 |
+| 5 | Slow installer extraction + payload corruption risk | Plugin payload had 18,473 files (16 nested copies of zod = 9,536 files + tests/docs/type declarations) | `v0.3.0-rc.1.vos.05`: auto-trim after staging → 5,261 files (-72%) | Verified the trimmed plugin loads |
+| 6 | Skills failed at startup with ERR_MODULE_NOT_FOUND | The packaged skills directory lost `.skill-guard.mjs` / `.capability-socket.mjs` (electron-builder `**/*` filter omits dotfiles) | `v0.3.0-rc.1.vos.05`: copy filter explicitly includes them + `verifyVosInstalledResources` gate | Unit test: validation fails when either is missing |
+| 7 | mac x64 packaging failed (LibreOffice smoke conversion timeout/hang) | Native LibreOffice operations occasionally hung on the shared Intel runner (successful builds took only 34–50s for the same stage); raising the engine timeout to 300s was still insufficient, and the smoke client fetch timeouts (120s/240s) were shorter than the engine timeout, surfacing as undici `TimeoutError` | `v0.3.0-rc.1.vos.05`: each Office operation became an independent HTTP request with stage logs; client timeout 330s exceeds the 300s engine timeout; a whole-smoke timeout retries once with a fresh Host | Run `51052206247` mac x64 smoke passed all stages (`smoke-runtime.spec.ts` / `prepared-runtime-smoke.spec.ts` 9 passed) |
+| 8 | Installed app failed at startup with ENOENT `dsh\node_modules\@deepseek-ai\dsh-desktop-host not found in ...app.asar` | **Not a missing asar package**: `stageDesktopHostPackage` used `fs.cpSync` to copy the whole Host package from the sealed `app.asar` tree, and Electron 44's ASAR layer does not proxy `cpSync`, always throwing this misleading ENOENT for directories inside asar (`existsSync`/`statSync`/`readdirSync`/`readFileSync` all work; confirmed with an asar fixture on Electron 44.22) | `v0.3.0-rc.1.vos.05`: replaced with recursive `statSync`+`readdirSync`+`readFileSync`/`writeFileSync` asar-compatible copying; asar per-package gate retained | Electron 44 reproduced the old failure and confirmed the new copy succeeds; unit test `project-manager.spec.ts` covers nested directories and overwriting old files |
 
-## 二、发布流程现状（ViviHarness / vos.05）
+## 2. Release pipeline status (ViviHarness / vos.05)
 
-- VERSION = `0.3.0-rc.1.vos.05`，main = `bb8cf3aada5`（含 #1–#8 与冒烟修复）；tag `vos-v-harness-v0.3.0-rc.1.vos.05` 指向 `12491b588f3`（代码同源，仅缺构建脚本修复，不影响产物）。
-- 发布 run `51052206247` 为 `vos-release.yml` workflow_dispatch on main：release ✅、mac x64 ✅、mac arm64 ✅、win x64 ✅；`publish-desktop / source` ✅。
-- 2026-12-22 21:07 CST 首次 `publish-desktop / sign (arm64|x64)` 因 GitHub macOS 托管 runner 容量不足未被领取（注解 `The job was not acquired by Runner of type hosted even after multiple attempts`）被取消；已执行 `POST /actions/runs/51052206247/rerun-failed-jobs` 重跑，等待签名、发布与 appstore。
-- 同事新建了配对发布流程：`vos-release.yml` 只暂存 web 包 artifact；`vos-publish-desktop.yml` 取桌面包+web 包校验后一起挂 GitHub Release；App Store 上架在桌面发布完成之后。桌面构建已支持 workflow_call。
-- 桌面构建产物上传已改为**仅单个安装包文件**（不再带 2.7 万文件的 win-unpacked）。
+- VERSION = `0.3.0-rc.1.vos.05`; `main` includes #1–#8 and the smoke fixes; tag `vos-v-harness-v0.3.0-rc.1.vos.05` points to this release.
+- Release run `51052206247` was `vos-release.yml` workflow_dispatch on main: release ✅, mac x64 ✅, mac arm64 ✅, win x64 ✅; `publish-desktop / source` ✅.
+- At 21:07 CST on 2026-12-22 the first `publish-desktop / sign (arm64|x64)` was cancelled because no hosted macOS runner was acquired (annotation `The job was not acquired by Runner of type hosted even after multiple attempts`); `POST /actions/runs/51052206247/rerun-failed-jobs` was run to retry, and signing, publishing, and App Store publication are pending.
+- A teammate added the paired release flow: `vos-release.yml` only stages the web package artifact; `vos-publish-desktop.yml` verifies the desktop and web packages and attaches both to the GitHub Release; App Store submission happens after desktop publication. Desktop builds now support workflow_call.
+- Desktop build artifact upload now contains **only a single installer file** (no longer the 27k-file win-unpacked directory).
 
-## 三、发布操作步骤
+## 3. Release steps
 
 ```bash
-# 1. 桌面包（含全部修复）
+# 1. Desktop packages (including all fixes)
 gh workflow run vos-desktop.yml --ref main
-# win x64 job 完成（约 40 分钟）后下载 exe：
+# After the win x64 job finishes (~40 minutes), download the exe:
 gh run download <run-id> -n v-harness-win-x64-<run号> -D win-x64
 
-# 2. web 包 + 配对发布（web 包会 stage，桌面包可选 build_run_id 回填或取最新）
+# 2. Web package + paired release (web package stages; desktop package optionally backfilled via build_run_id or latest)
 gh workflow run vos-release.yml --ref main
-# 之后 vos-publish-desktop 自动把两者挂上 GitHub Release v0.3.0-rc.1.vos.05 并上架 App Store
+# vos-publish-desktop then attaches both to GitHub Release v0.3.0-rc.1.vos.05 and submits to the App Store
 ```
 
-**安装包验证清单（装前装后各一遍）**：
-1. `npx @electron/asar list resources/app.asar | grep "dsh-desktop-host/package.json"` 必须存在（#8 门槛已在打包端做，人工复核保险）；
-2. `resources/vos/skills/` 下必须有 `.skill-guard.mjs` 和 `.capability-socket.mjs`；
-3. 启动 → 规范管理/产品技能/API 文档能加载；
-4. 连 VOS 主机（`https://10.144.144.232:1180`）后让 agent 跑 `voffice me`、`ocr`（V-Lens）验证技能。
+**Installer verification checklist (once before and once after install)**:
 
-## 四、能力映射（桌面 → VOS 平台真实入口，全部实测/探测过）
+1. `npx @electron/asar list resources/app.asar | grep "dsh-desktop-host/package.json"` must find the file (#8's gate runs during packaging; this is a manual cross-check);
+2. `resources/vos/skills/` must contain `.skill-guard.mjs` and `.capability-socket.mjs`;
+3. Launch the app → Standards, Product skills, and API docs load;
+4. Connect to the VOS host (`https://10.144.144.232:1180`) and have the agent run `voffice me` and `ocr` (V-Lens) to verify the skills.
 
-| 能力 | 桌面入口前缀 | 说明 |
+## 4. Capability mapping (desktop → real VOS platform entry points, all measured/probed)
+
+| Capability | Desktop entry prefix | Notes |
 |---|---|---|
-| voffice | `/api/com.ictrek.v-office` | 设备热修实测通过 |
-| image-studio | `/api/com.ictrek.image-studio` | 探测 200 |
-| weknora | `/api/com.ictrek.hybrag` | 应用 id 是 hybrag（web 网关代码印证） |
-| v-scheduler | `/api/com.ictrek.v-scheduler` | 按规则推断，**未登录实测** |
-| album | `/app/com.ictrek.ai-album/api` | 探测本来就对 |
-| v-lens | `/app/com.ictrek.v-lens` | 探测本来就对 |
-| photocraft | `/app/com.ictrek.photocraft/storage` | 探测确认 |
+| voffice | `/api/com.ictrek.v-office` | Verified by device hotfix |
+| image-studio | `/api/com.ictrek.image-studio` | Probe 200 |
+| weknora | `/api/com.ictrek.hybrag` | App id is hybrag (confirmed in web gateway code) |
+| v-scheduler | `/api/com.ictrek.v-scheduler` | Inferred from the rule, **not verified while signed in** |
+| album | `/app/com.ictrek.ai-album/api` | Probe was already correct |
+| v-lens | `/app/com.ictrek.v-lens` | Probe was already correct |
+| photocraft | `/app/com.ictrek.photocraft/storage` | Confirmed by probe |
 
-配置位置：`apps/desktop/vos/vivi-vos-capabilities.mjs` 的 `CAPABILITY_APPS`。**各应用前缀不统一，不能套 `/app/` 或 `/api/` 单一规则**。服务端 agent 建议用登录态逐项复检一遍。
+Configuration lives in `CAPABILITY_APPS` in `apps/desktop/vos/vivi-vos-capabilities.mjs`. **App prefixes are not uniform; do not apply a single `/app/` or `/api/` rule.** The server-side agent should recheck each entry while signed in.
 
-## 五、Windows 技术要点（后人必读）
+## 5. Windows technical notes (must-read for successors)
 
-1. **Windows 没有 unix socket**：能力传输在 Windows 用命名管道 `\\.\pipe\v-harness-<能力>-<DSH_HOME 摘要前16>`。规则实现在两处，必须一致：
-   - 插件侧：`packages/host/vh-capabilities/src/contract.ts` 的 `capabilitySocketPath`；
-   - 技能侧：`skills/.capability-socket.mjs`。
-2. **`existsSync` 对 Windows 命名管道恒 false**：技能不能用它判断管道是否存在，win32 直接拨（连接失败会报真实错误）。
-3. **Windows 文件 mode 固定 0666**：任何"0600/无组权限"校验必须加 `platform !== 'win32'` 条件。
-4. **asar 是密封包**：里面的文件缺失只能重装，无法热修；打包端已有 asar 完整性门槛（#8）。热修只能动 `resources/vos/` 与 profile 目录（`~/.dsh/profiles/desktop`），**绝不能动 app.asar**。
-5. 插件加载器从 **profile 自己的 node_modules** 解析 bundle 入口；桌面包给 profile 暂存 `@deepseek-ai/dsh-desktop-host`（applyRelease）与能力传输覆盖包（`resources/vos/capability-transport` → 启动时覆盖 `@deepseek-ai/dsh-host-vh-capabilities`）。
-6. 环境变量注入：主进程设置 `process.env` 即可传导到 Host 子进程（`VH_GATEWAY_PORT`、`VH_PHOTOCRAFT_ENDPOINT`、`VH_SCHEDULER_SOCKET` 都是这么注入的）。
+1. **Windows has no unix socket**: capability transport uses named pipes `\\.\pipe\v-harness-<capability>-<first 16 chars of DSH_HOME digest>` on Windows. The rule is implemented in two places and must stay identical:
+   - Plugin side: `capabilitySocketPath` in `packages/host/vh-capabilities/src/contract.ts`;
+   - Skill side: `skills/.capability-socket.mjs`.
+2. **`existsSync` is always false for Windows named pipes**: skills must not use it to check pipe existence; on win32 dial directly (a failed connection reports the real error).
+3. **Windows file mode is always 0666**: any "0600/no group permissions" check must add a `platform !== 'win32'` condition.
+4. **asar is sealed**: missing files inside can only be fixed by reinstalling, not by hotfix; packaging already has an asar integrity gate (#8). Hotfixes may only touch `resources/vos/` and the profile directory (`~/.dsh/profiles/desktop`), **never app.asar**.
+5. The plugin loader resolves bundle entries from **the profile's own node_modules**; the desktop package stages `@deepseek-ai/dsh-desktop-host` (applyRelease) and the capability-transport override package into the profile (`resources/vos/capability-transport` overrides `@deepseek-ai/dsh-host-vh-capabilities` at startup).
+6. Environment injection: the main process only needs to set `process.env`, which propagates to the Host child process (`VH_GATEWAY_PORT`, `VH_PHOTOCRAFT_ENDPOINT`, and `VH_SCHEDULER_SOCKET` are injected this way).
 
-## 六、遗留与风险
+## 6. Open items and risks
 
-1. **#8 已实锤并修复**：报错文案是 Electron ASAR 层对 `cpSync` 内部 stat 失败的固定措辞，不代表 asar 真缺包；修复后需要新包验证启动（`stageDesktopHostPackage` 不再崩，Host/VOS 路由正常）。asar 逐包门槛保留作为打包端保险。
-2. **能力映射两处未登录实测**：v-scheduler、weknora（hybrag）建议登录后复检。
-3. **桌面包改名 ViviHarness 后 userData 路径变化**：`%APPDATA%\v-harness` → `%APPDATA%\ViviHarness`，老用户设置/主机列表不会自动迁移（如需保留要加迁移逻辑）。
-4. **PR #11（CitrusMail 邮箱）**：同事的 Draft PR，基于 main 无冲突，真实邮箱收发未验证；合入需重新打包。
-5. **问题 2（用户报"自定义插件用不了"）**：依赖能力 socket 的插件随 #2/#8 修复应恢复；若有独立插件仍报错，需具体插件名/报错再查。
+1. **#8 is confirmed and fixed**: the error text is Electron's fixed wording for an ASAR-layer stat failure inside `cpSync`, not evidence that asar lacks the package; after the fix, a new package is needed to verify startup (`stageDesktopHostPackage` no longer crashes and Host/VOS routes work). The asar per-package gate remains as a packaging safeguard.
+2. **Two capability mappings were not verified while signed in**: recheck v-scheduler and weknora (hybrag) after signing in.
+3. **Renaming the desktop package to ViviHarness changes the userData path**: `%APPDATA%\v-harness` → `%APPDATA%\ViviHarness`; existing user settings/host lists are not migrated automatically (add migration logic if they must be preserved).
+4. **PR #11 (CitrusMail mailbox)**: a teammate's draft PR, conflict-free against main, but real mailbox send/receive is unverified; merging requires repackaging.
+5. **Issue 2 (users report "custom plugins do not work")**: plugins depending on capability sockets should recover with #2/#8; if an independent plugin still fails, provide the exact plugin name/error for further investigation.

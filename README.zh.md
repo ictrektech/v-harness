@@ -110,3 +110,9 @@ VOS 系统管理员打开一个对话，选择**主机管理**，并确认**启�
 ### 批量清理
 
 让 Agent 在一次提案中收集全部清理目标。确认窗口跟随 VOS 界面语言并列出每个目标。对整个批次只需选择一次**确认此操作**或**跳过**。结果会显示移除了哪些对象。VOS 操作接受处于 `created` 或 `exited` 状态的已识别退役容器。API 参考说明了批量限制与错误。
+
+### VAI 构建通知
+
+GitHub Actions 使用仓库密钥 `FEISHU_APP_ID`、`FEISHU_APP_SECRET` 和 `VAI_FEISHU_CHAT_ID`，把新的 VAI 产品构建通知到 VAI 飞书群。失败时会附带可用的作业与步骤详情以及运行链接。VOS 商店发布由 vos-publisher 单独报告。
+
+镜像构建时，把 `.github/vai_notify.py` 同步到源目录并安装 Python 3。构建主机使用 `~/.feishu.json`，未设置 `VAI_FEISHU_CHAT_ID` 时解析唯一的 VAI 群。通知失败不改变构建退出码。覆盖脚本：`build_image.sh`。

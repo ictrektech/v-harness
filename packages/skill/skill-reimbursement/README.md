@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The plugin registers `reimbursement_flow`, a model-facing tool that advances the bundled `/报销` slot state machine over the existing Python CLI. The tool supplies the current DSH session id as the chat key and the latest user message id for retry idempotency, so the model passes only structured slot updates. One conversation keeps a single current reimbursement flow; a new `/报销` entry restarts it. A template `.xlsx` the user uploads in the conversation is passed as `template` and takes precedence over the built-in form template for that conversation. It returns the engine's JSON result, including template-driven `allowed_categories` and `allowed_subjects`, without placing chat identifiers in the prompt.
+The plugin registers `reimbursement_flow`, a model-facing tool that advances the bundled `/报销` slot state machine over the Python CLI. The tool supplies the DSH session id as chat key and the latest user message id for retry idempotency, so the model passes only structured slot updates. One conversation keeps one current flow; a new `/报销` entry restarts it. A user-uploaded `.xlsx` template is passed as `template` and overrides the built-in template for that conversation. The engine's JSON result includes template-driven `allowed_categories` and `allowed_subjects` without chat identifiers in the prompt.
 
 ## Table of Contents
 

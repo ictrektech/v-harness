@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-本插件注册面向模型的 `reimbursement_flow` 工具，通过现有 Python CLI 推进内置 `/报销` 槽位状态机。工具自动把当前 DSH session id 作为聊天键，把最近一条用户消息 id 作为重试幂等键，模型只传结构化槽位更新。同一对话只维护当前一笔报销流程；新的 `/报销` 入口会重开当前流程。用户在对话里上传的 `.xlsx` 模板通过 `template` 传入，并在该对话中优先于内置模板。工具返回状态机 JSON，其中的 `allowed_categories` 和 `allowed_subjects` 来自模板校验列表，不把聊天标识放进提示词。
+本插件注册面向模型的 `reimbursement_flow` 工具，通过 Python CLI 推进内置 `/报销` 槽位状态机。工具自动把 DSH session id 作为聊天键，把最近一条用户消息 id 作为重试幂等键，模型只传结构化槽位更新。同一对话只维护当前一笔报销流程；新的 `/报销` 入口会重开当前流程。用户上传的 `.xlsx` 模板通过 `template` 传入，并在该对话中优先于内置模板。工具返回状态机 JSON，其中的 `allowed_categories` 和 `allowed_subjects` 来自模板校验列表，不把聊天标识放进提示词。
 
 ## 目录
 
@@ -19,6 +19,7 @@ kind: "package-reference"
 - [已知限制与后续工作](#known-limitations-and-deferred-work)
 - [开发备注](#dev-note)
 
+<a id="use-this-package"></a>
 ## 使用本包
 
 列在 `gateway/agent-plugins/plugins.txt` 中，由 `vh-agent-plugins` 载体挂载：
@@ -36,6 +37,7 @@ kind: "package-reference"
 | `python` | `python3` | Python 解释器命令。 |
 | `timeoutMs` | `600000` | 单次调用时限（毫秒）。 |
 
+<a id="understand-the-implementation"></a>
 ## 理解实现
 
 `src/tool.ts` 组装现有 `reimbursement.py flow` 命令，并用 `agent.session.id` 补 `--chat`、用最近一条用户消息补 `--message-id`（优先 `source.rpcId`，否则回退到 DSH 消息 id），以及用可选的 `--template` 传入对话上传的模板。它通过 `ctx.shell` 在会话工作目录下、携带会话沙箱策略执行命令，返回解析后的 JSON 对象。`skills/reimbursement/scripts/flow.py` 在同一聊天键下只保存当前一笔流程状态；新的 `/报销` 入口会重开当前流程。草稿编辑（`remove`、`replace`、`reocr`）会同步更新单行明细、对应材料和已存文件并重算合计，同时清除“已发完”确认，需再次 `done` 才会重新生成报销单；已完成的报销单在编辑或 `reopen` 时回到草稿，重新生成会产出新版本文件。对话上传的模板单独保存，并在建单时复制到该申请目录。

@@ -11,5 +11,5 @@
   "dependencies": {
     "@deepseek-ai/schemastery": "workspace:~"
   },
-  "description": "Profile-scope overlay of @deepseek-ai/dsh-host-vh-capabilities with Windows named-pipe transports. Rebuild: tsdown packages/host/vh-capabilities/src/index.ts (see commit 3e8c682537d)."
+  "description": "Profile-scope overlay of @deepseek-ai/dsh-host-vh-capabilities with Windows named-pipe transports. Rebuild: tsdown packages/host/vh-capabilities/src/index.ts."
 }
