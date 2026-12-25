@@ -260,6 +260,7 @@ describe('viewer session plugin', () => {
           listRows(page, { ownFork: false, shared: false })
           await vi.waitFor(() => {
             expect(page.blocks.get(SHARED)?.reason).toBe(dictionary['viewer.driveUnavailableNote'])
+            expect(viewerStatus.getSnapshot()).toBe('ready')
           })
           const reason = page.blocks.get(SHARED)!.reason
           const editor = render(createElement(DraftEditor, {

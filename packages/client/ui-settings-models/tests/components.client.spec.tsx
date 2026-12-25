@@ -617,6 +617,7 @@ describe('Auxiliary models', () => {
     mutate.mockResolvedValueOnce(remoteOk(titleRow({ reasoningEffort: 'high' }, 2)))
     change(label, 'High')
     await waitFor(() => { expect(field(label).textContent).toBe('High') })
+    await waitFor(() => { expect(field(label).disabled).toBe(false) })
     mutate.mockResolvedValueOnce(remoteOk(titleRow({}, 3)))
     change(label, 'Default (Off)')
     await waitFor(() => { expect(field(label).textContent).toBe('Default (Off)') })

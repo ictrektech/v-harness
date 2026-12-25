@@ -171,7 +171,7 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
                 class="fallbackBrandName copyVersion"
                 data-copy-version="true"
               >
-                v-harness
+                ViviHarness
               </span>
             </div>
           </span>
@@ -467,7 +467,7 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, capsul
                 class="fallbackBrandName copyVersion"
                 data-copy-version="true"
               >
-                v-harness
+                ViviHarness
               </span>
             </div>
           </span>
@@ -631,7 +631,7 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
                 class="fallbackBrandName copyVersion"
                 data-copy-version="true"
               >
-                v-harness
+                ViviHarness
               </span>
             </div>
           </span>

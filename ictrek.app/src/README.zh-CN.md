@@ -45,8 +45,8 @@ ViviHarness 的安装清单只声明 V-Scheduler，不声明 V-Voice、Image Stu
 
 - **Context**（`dsh-context@0.87.2`）。从会话右栏打开 Context，查看上下文用量、组成和压缩历史。 [使用说明](https://github.com/bowenliang123/dsh-context)
 - **Image Gen**（`dsh-image-gen@0.12.3`）。从插件设置配置可用的生图供应商和凭据，保存后在会话中请求生成或编辑图片。 [供应商配置](https://github.com/shanliuling/dsh-image-gen)
-- **ModSearch**（`@liustack/modsearch@5.10.17`）。在「插件 → 已安装」中启用插件。在插件设置中选择搜索引擎，按引擎要求填写 API 密钥，再在对话里让智能体搜索网页。启用后，当前用户的 Web 搜索由 ModSearch 接管。[搜索引擎配置](https://github.com/liustack/modsearch)
-- **Billion Context**（`billion-context@0.1.216`）。默认开启，可直接开始对话。它通过租户内部的代理管理会话上下文。要恢复 DSH 默认压缩方式，请在同一页面停用整个插件。[上游使用指南](https://github.com/ranxianglei/billion-context)
+- **ModSearch**（`@liustack/modsearch@5.10.19`）。在「插件 → 已安装」中启用插件。在插件设置中选择搜索引擎，按引擎要求填写 API 密钥，再在对话里让智能体搜索网页。启用后，当前用户的 Web 搜索由 ModSearch 接管。[搜索引擎配置](https://github.com/liustack/modsearch)
+- **Billion Context**（`billion-context@0.1.219`）。默认开启，可直接开始对话。它通过租户内部的代理管理会话上下文。要恢复 DSH 默认压缩方式，请在同一页面停用整个插件。[上游使用指南](https://github.com/ranxianglei/billion-context)
 - Billion Context 默认开启，ModSearch 默认关闭。启用或停用后若提示重启，请点击「重启」并等待 ViviHarness 重新打开。
 - **Mnemon**（`dsh-mnemon@0.5.56`）。从插件面板查看 Memory System，检查当前工作区的记忆视图和存储设置。首次连接外部记忆空间时，按供应商说明配置凭据。 [使用说明](https://github.com/omdsh-dev/dsh-mnemon)
 - **Skills Manager**（`@michengai/dsh-skills-manager@1.5.5`）。打开「插件 → Skills Manager」，查看和管理租户的技能。 [使用说明](https://github.com/MichengAI/dsh-skills-manager)
@@ -55,8 +55,8 @@ ViviHarness 的安装清单只声明 V-Scheduler，不声明 V-Voice、Image Stu
 - **自媒体工作台**（`dsh-media-desk@2.7.2`）。登录 VOS 并打开 ViviHarness，从侧栏进入「自媒体工作台」。先在「灵感」记一条素材，再点开卡片生成脚本、标题、封面、配图和分镜。可在「排期」安排发布，并在「复盘」手动录入或导入数据。写稿沿用 ViviHarness 的默认模型，也可在工作台中另选模型。需要生成图片时，在工作台设置中配置图片服务或选择已接入的订阅生图工具，并先试画一张。首次打开时可使用示例数据，也可点「示例数据 · 清空」后开始记录。[上游使用说明](https://github.com/woniuniuniu/dsh-media-desk)
 - **IM 机器人**（`@xmanrui/dsh-im@5.14.1`）。进入「设置 → IM机器人」，选择渠道，按页面提示扫码或填写机器人凭据，再绑定工作区、选择模型并设置允许访问的会话。确认连接后，从相应聊天应用给机器人发一条测试消息。连接失败时检查平台权限、凭据和网络。各渠道接入方式见[上游使用说明](https://github.com/xmanrui/dsh-im)。
 - 插件在当前 VOS 用户的独立环境中运行。自媒体工作台的 `/media-desk/*` 是该插件网页使用的会话接口，随插件版本发布。IM 平台接入由各渠道适配器管理。如果多个渠道都显示初始化失败，请展开「诊断详情」，把参考号交给管理员核查已安装版本和启动日志。公开 Agent API v1 保持原样。
-- **MCP Connector**（`dsh-mcp-connector@0.2.122`）。在「插件」中打开 MCP Connector，添加服务并检查连接和工具列表。
-- **插件市场**（`dshmarket@1.84.2`）。插件市场默认使用「全球」下载区域，标准 npm 安装使用官方源。可在插件市场设置中手动调整下载区域。
+- **MCP Connector**（`dsh-mcp-connector@0.2.134`）。在「插件」中打开 MCP Connector，添加服务并检查连接和工具列表。
+- **插件市场**（`dshmarket@1.88.11`）。插件市场默认使用「全球」下载区域，标准 npm 安装使用官方源。可在插件市场设置中手动调整下载区域。
 
 ### 自定义 Agent Teams 的分工
 
