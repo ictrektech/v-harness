@@ -77,7 +77,7 @@ export class HostConnectionService extends Service implements HostConnectionHand
   ) {
     super(ctx, 'connection')
     this.owner = ctx
-    this.authentication = ctx['connection.authentication']
+    this.authentication = ctx['connection:authentication']
     this.browserPeer = new Peer(ctx, { principal: { kind: 'owner' } })
     ctx.effect(() => async () => {
       this.disposed = true
@@ -124,7 +124,7 @@ export class HostConnectionService extends Service implements HostConnectionHand
   requestRejection(request: ConnectionTrustRequest): 401 | 403 | 503 | undefined {
     if (!this.isTrustedRequest(request)) return 403
     if (this.disposed) return 401
-    const admission = this.owner['connection.authentication'].authenticate(request)
+    const admission = this.owner['connection:authentication'].authenticate(request)
     return 'rejection' in admission ? admission.rejection : undefined
   }
 

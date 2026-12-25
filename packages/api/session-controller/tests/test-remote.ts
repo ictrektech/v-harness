@@ -62,6 +62,8 @@ import type {
   SessionPromptValue,
   SessionRenameRequest,
   SessionRenameValue,
+  SessionResumeQueueRequest,
+  SessionResumeQueueValue,
   SessionSearchRequest,
   SessionSearchValue,
   SessionSelectModelRequest,
@@ -84,6 +86,7 @@ export interface TestSessionRemote {
   prompt(request: SessionPromptRequest, signal?: AbortSignal): Promise<RemoteResult<SessionPromptValue>>
   attachment(request: SessionAttachmentRequest): Promise<RemoteResult<SessionAttachmentValue>>
   updateQueue(request: SessionUpdateQueueRequest): Promise<RemoteResult<SessionUpdateQueueValue>>
+  resumeQueue(request: SessionResumeQueueRequest): Promise<RemoteResult<SessionResumeQueueValue>>
   cancel(request: SessionCancelRequest): Promise<RemoteResult<SessionCancelValue>>
   events(request: SessionPageRequest, signal?: AbortSignal): Promise<RemoteResult<SessionEventsPage>>
   projections(request: SessionProjectionsRequest, signal?: AbortSignal): Promise<RemoteResult<SessionProjectionsValue>>
@@ -462,6 +465,7 @@ export async function createSessionTestRemote(
     ),
     attachment: request => remoteResult(() => direct.attachment(request)),
     updateQueue: request => remoteResult(() => direct.updateQueue(request)),
+    resumeQueue: request => remoteResult(() => direct.resumeQueue(request)),
     cancel: request => remoteResult(() => direct.cancel(request)),
     events: (request, signal = new AbortController().signal) => remoteResult(
       () => direct.events(request, signal),

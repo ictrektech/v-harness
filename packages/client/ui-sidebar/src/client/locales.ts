@@ -102,7 +102,7 @@ export const de = {
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
   'panels.unpinTooltip': 'Открепить от левой боковой панели',
-  'panels.unpin': 'Открепить {name} от боковой панели',
+  'panels.unpin': 'Открепить от боковой панели: {name}',
   'mail.open': 'Почта',
   'mail.failed': 'Не удалось открыть почту.',
   'session.new': 'Новая сессия',

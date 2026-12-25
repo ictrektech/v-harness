@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-client-ui-knowledge",
   "description": "Web knowledge-base surface: the @knowledge scope picker, the answer's source cards, and the evidence panel",
-  "version": "0.3.0-rc.5",
+  "version": "0.4.0-alpha.1",
   "publishConfig": {
     "access": "public"
   },
@@ -28,6 +28,7 @@
   },
   "dsh": {
     "client": {
+      "platform": "web",
       "inject": [
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-chat",
