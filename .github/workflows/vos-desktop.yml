@@ -114,6 +114,11 @@ jobs:
           APPLE_P8_BASE64: ${{ secrets.APPLE_P8_BASE64 }}
         run: |
           set -euo pipefail
+          # Swift 6.2 toolchain required by CuaNative; macos-15 defaults to Xcode 16.4.
+          xcode_app="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -n 1)"
+          test -d "$xcode_app/Contents/Developer"
+          export DEVELOPER_DIR="$xcode_app/Contents/Developer"
+          xcrun swift --version
           cleanup() {
             rm -f apps/desktop/.env.macos "$RUNNER_TEMP/cua-developer-id.p12" "$RUNNER_TEMP/cua-AuthKey.p8"
           }
