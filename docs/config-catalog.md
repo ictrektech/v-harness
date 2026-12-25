@@ -191,32 +191,6 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-agent-team -->
 
-<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-agent-tool-presentation -->
-<a id="deepseek-aidsh-agent-tool-presentation"></a>
-
-## `@deepseek-ai/dsh-agent-tool-presentation`
-
-- `inject`: `tools`
-- `source`: [`packages/core/agent-tool-presentation/src/index.ts`](../packages/core/agent-tool-presentation/src/index.ts)
-
-```ts config-catalog
-/**
- * Plugin config.
- * @deprecated Select the native or PTC root registry plugin directly instead of configuring a mode.
- */
-export interface Config {
-  /**
-   * The form this agent's model sees. `native` sends every visible schema,
-   * `ptc` sends only `run_code` plus a generated SDK.
-   * Required rather than defaulted: the deployment default is what a preset
-   * without this row already gets, so an omitted value would mean the row was
-   * composed for nothing.
-   */
-  mode: 'native' | 'ptc'
-}
-```
-<!-- END GENERATED config-catalog:@deepseek-ai/dsh-agent-tool-presentation -->
-
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-api-gateway -->
 <a id="deepseek-aidsh-api-gateway"></a>
 
@@ -759,6 +733,25 @@ export interface ContextMenuConfig {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-context-menu -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-client-ui-exec-host -->
+<a id="deepseek-aidsh-client-ui-exec-host"></a>
+
+## `@deepseek-ai/dsh-client-ui-exec-host`
+
+- `source`: [`packages/experimental/client-ui-exec-host/src/index.ts`](../packages/experimental/client-ui-exec-host/src/index.ts)
+
+```ts config-catalog
+/** Loader configuration of the Host half. */
+export interface Config {
+  /**
+   * Directory that holds the local directory of each workspace of a folder on an execution host, and the record of
+   * the host and folder it stands for. The bundle sets it to a directory of the Harness home.
+   */
+  workspaces: string
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-exec-host -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-client-ui-office-frame-forwarding -->
 <a id="deepseek-aidsh-client-ui-office-frame-forwarding"></a>
 
@@ -1226,8 +1219,8 @@ export type SourceSigning = 'ad-hoc' | {
 /** Connection policy configurable from the profile patch. */
 export interface Config {
   /**
-   * Who grants application and pointer consent for the connection's Agent: `allow` grants every request for
-   * this session without a human; `elicit` forwards each request to the MCP client as a form elicitation.
+   * `elicit` forwards requests for application access and system mouse or keyboard control to the MCP client.
+   * `allow` approves both kinds of requests automatically for this connection.
    */
   consent: ConsentMode
   /**
@@ -1238,7 +1231,7 @@ export interface Config {
   workspace: string
 }
 
-/** Who decides application and pointer consent for the connection's Agent. */
+/** Who approves access to applications and the system mouse and keyboard for this connection. */
 export type ConsentMode = 'allow' | 'elicit'
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-cua-mcp -->
@@ -1458,11 +1451,11 @@ export interface Config {
 
 ## `@deepseek-ai/dsh-exec-host-policy`
 
-- `inject`: `tools` · `execHosts` · `sessionProjections` · `systemPrompt` · `workingDirectory`
+- `inject`: `tools` · `execHosts` · `sessionProjections` · `systemPrompt` · `workingDirectory` · `fs`
 - `source`: [`packages/experimental/exec-host-policy/src/index.ts`](../packages/experimental/exec-host-policy/src/index.ts)
 
 ```ts config-catalog
-/** Execution-host style, host names, and whether the model may switch hosts. */
+/** Execution-host style and host names. */
 export interface Config {
   /**
    * How the model chooses an execution host. `switch`: the `change_host` tool selects the host of the
@@ -1476,13 +1469,6 @@ export interface Config {
   separator: string
   /** Name the model uses for the local host. */
   localAlias: string
-  /**
-   * Whether the switch style offers `list_host` and `change_host`, shows the selected host in the model's runtime context,
-   * and lets workspace instructions and skills name the host of their paths. Without it, model context treats a selected
-   * execution host as the agent's only machine. False by default; a Host plugin can still select the host through
-   * `ctx.execHostPolicy`.
-   */
-  allowHostSwitch: boolean
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-exec-host-policy -->
@@ -1544,10 +1530,19 @@ export interface Config {
   hostKeys: string[]
   /** Absolute known_hosts file where trusted keys are recorded; read before the user's own files. Omission uses the DSH state directory. */
   knownHostsFile?: string
-  /** `ssh` argv prefix; it cannot contain options, so the transport's host-key options always apply. Use ssh_config for options. */
+  /**
+   * `ssh` argv prefix; it cannot contain options, so the transport's host-key and connection-timeout options always
+   * apply. Use ssh_config for other options.
+   */
   ssh: string[]
   /** `ssh-keygen` argv prefix. */
   sshKeygen: string[]
+  /**
+   * Time in milliseconds for each OpenSSH connection to the destination, passed to OpenSSH as `ConnectTimeout` and
+   * rounded up to whole seconds. OpenSSH documents that option to cover connecting and the initial protocol handshake
+   * and key exchange. This limit does not include waiting for host-key confirmation, bootstrap transfers or commands.
+   */
+  connectTimeoutMs: number
   /**
    * `scp` argv prefix without options, such as `['scp']`, which copies files with OpenSSH `scp`. The default, an empty
    * prefix, copies through the daemon, as a missing executable does.
@@ -1762,13 +1757,8 @@ export interface Config {
   maxOutputBytes?: number
   /** Deadline in milliseconds for one provider sign-in probe. */
   readinessTimeoutMs?: number
-  /** Most local branches listed as worktree bases, and most branches in each group of base branches listed for the `branch` scope. */
+  /** Most branches in each group of base branches listed for the `branch` scope. */
   maxBranches?: number
-  /**
-   * Prefix of the branch and checkout directory created for a Session worktree; the first eight
-   * hexadecimal digits of the Session id's UUID, a hyphen, and four random hexadecimal digits follow it.
-   */
-  worktreePrefix?: string
   /** Largest diff, file read to show unchanged lines, or list of base branch refs, in bytes. */
   maxDiffBytes?: number
   /** Most untracked files a local diff or the local changes row includes. */
@@ -2249,6 +2239,15 @@ export interface Config {
    * listing, so it bounds only their stderr.
    */
   maxOutputBytes?: number
+  /**
+   * Deadline in milliseconds for one Git query of `inspectSource`, `checkMissing`, `request`, and `baseBranches`,
+   * which an interface or a waiting message waits on.
+   */
+  queryTimeoutMs?: number
+  /** Most local branches, and most branches of each remote, that `baseBranches` lists. */
+  maxBaseBranches?: number
+  /** Maximum bytes of the ref listing `baseBranches` reads; a repository's refs can far exceed other Git output. */
+  maxBaseListBytes?: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-experimental-worktree -->
@@ -2282,7 +2281,7 @@ export interface Config {
 - `source`: [`packages/context/file-reference-local/src/index.ts`](../packages/context/file-reference-local/src/index.ts)
 
 ```ts config-catalog
-/** Local file-reference discovery configuration. */
+/** File-reference discovery configuration. */
 export interface Config {
   /** Maximum ranked candidates returned for one query. */
   maxResults?: number
@@ -6721,7 +6720,6 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@deepseek-ai/dsh-client-ui-directory-picker-native` | — | [`packages/client/ui-directory-picker-native/src/index.ts`](../packages/client/ui-directory-picker-native/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-dockkit` | — | [`packages/client/ui-dockkit/src/index.js`](../packages/client/ui-dockkit/src/index.js) |
 | `@deepseek-ai/dsh-client-ui-entry-customization` | — | [`packages/client/ui-entry-customization/src/index.ts`](../packages/client/ui-entry-customization/src/index.ts) |
-| `@deepseek-ai/dsh-client-ui-exec-host` | — | [`packages/experimental/client-ui-exec-host/src/index.ts`](../packages/experimental/client-ui-exec-host/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-file-actions` | — | [`packages/client/ui-file-actions/src/index.ts`](../packages/client/ui-file-actions/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-file-drag` | — | [`packages/client/ui-file-drag/src/index.ts`](../packages/client/ui-file-drag/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-goal` | — | [`packages/client/ui-goal/src/index.ts`](../packages/client/ui-goal/src/index.ts) |
@@ -6774,6 +6772,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@deepseek-ai/dsh-client-ui-voffice` | — | [`packages/client/ui-voffice/src/index.ts`](../packages/client/ui-voffice/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-vos-container` | — | [`packages/client/ui-vos-container/src/index.ts`](../packages/client/ui-vos-container/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-workspace` | — | [`packages/client/ui-workspace/src/index.ts`](../packages/client/ui-workspace/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-worktree` | `worktrees` · `workingDirectory` · `agents` | [`packages/experimental/client-ui-worktree/src/index.ts`](../packages/experimental/client-ui-worktree/src/index.ts) |
 | `@deepseek-ai/dsh-command-compact` | `commands` · `compaction` | [`packages/compaction/command-compact/src/index.ts`](../packages/compaction/command-compact/src/index.ts) |
 | `@deepseek-ai/dsh-command-feedback` | `commands` | [`packages/feedback/command-feedback/src/index.ts`](../packages/feedback/command-feedback/src/index.ts) |
 | `@deepseek-ai/dsh-command-goal` | `commands` · `goals` | [`packages/goal/command-goal/src/index.ts`](../packages/goal/command-goal/src/index.ts) |

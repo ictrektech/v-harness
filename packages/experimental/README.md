@@ -101,14 +101,15 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`tool-worktree`](tool-worktree/README.md) | Optional bundle and model tool for creating and entering worktrees | `ctx.tools` |
 | [`webworker-packer`](webworker-packer/README.md) | Builds the gzip-compressed VFS image consumed by the browser worker preview | library and CLI — no ctx key |
 | [`webworker-runtime`](webworker-runtime/README.md) | Runs the harness plugin tree inside a dedicated browser worker | library and worker entry — no ctx key |
-| [`worktree`](worktree/README.md) | Creates a named Git worktree and changes the calling Session directory | `ctx.worktrees` |
+| [`worktree`](worktree/README.md) | Creates Git worktrees for Sessions, starts a new Session in a requested worktree, and restores a removed one | `ctx.worktrees` |
+| [`client-ui-worktree`](client-ui-worktree/README.md) | New Session worktree option, creation card, and worktree settings | `ctx.worktreeUi` |
 | [`sandbox-policy-git`](sandbox-policy-git/README.md) | Grants a Session in a linked worktree write access to its repository's Git directory | — |
 | [`exec-host-local`](exec-host-local/README.md) | Contributes a managed local execution process | registers on `ctx.execHosts` |
 | [`exec-host-ssh-config`](exec-host-ssh-config/README.md) | Contributes concrete OpenSSH aliases through the SSH provider | registers on `ctx.execHosts` |
 | [`exec-host`](exec-host/README.md) | Runs tool-owned functions in a daemon on another machine, with calls back to host handlers | `ctx.execHosts` |
 | [`exec-host-ssh`](exec-host-ssh/README.md) | Reaches the execution host daemon over OpenSSH with strict host-key checking | registers on `ctx.execHosts` |
-| [`exec-host-policy`](exec-host-policy/README.md) | Lets the model switch the host that tool calls run on among registered execution hosts | `ctx.execHostPolicy` |
-| [`client-ui-exec-host`](client-ui-exec-host/README.md) | Optional bundle adding a New Session option that chooses the execution host and directory for tool calls | `ctx.execHostOption` |
+| [`exec-host-policy`](exec-host-policy/README.md) | Limits the tool calls of a Session to the execution hosts added for it and lets the model switch among them | `ctx.execHostPolicy` |
+| [`client-ui-exec-host`](client-ui-exec-host/README.md) | Optional bundle adding folders on execution hosts as workspaces whose Sessions run their tool calls there | `ctx.execHostOption` |
 | [`forge`](forge/README.md) | Code host provider registry with shared change request polling | `ctx.forge` |
 | [`forge-github`](forge-github/README.md) | GitHub provider that reads pull requests through the host GitHub CLI | registers a provider on `ctx.forge` |
 | [`forge-gitlab`](forge-gitlab/README.md) | GitLab provider that reads and writes merge requests through the host GitLab CLI | registers a provider on `ctx.forge` |

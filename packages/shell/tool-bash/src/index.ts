@@ -1,18 +1,8 @@
 /**
- * Model-facing Consumer of the `ctx.shell` capability seam. While a job
- * registry is composed, every local call registers its process with `ctx.jobs` as
- * it starts: `run_in_background` returns the id at once, and a foreground call
- * waits on its job until the command finishes or the wait times out, at which
- * point it returns the same id. Without a registry the tool is foreground-only
- * and the executor's deadline kills the command. A call that targets a
- * non-local execution host runs there through `./exec-host.ts`: in the
- * foreground until the command exits or times out, or, with
- * `run_in_background`, as a job bound to the target the call named. The
- * sandbox policy resolved here, or the mode an escalation approved here,
- * travels with the run and that machine enforces it.
- *
- * TODO(permissions): deployment policy belongs in `tools/pre-execute` and
- * sandboxing executors; see docs/architecture.md § Where new behavior goes.
+ * Runs Bash on the selected execution host with the approved sandbox policy. A local foreground timeout
+ * returns the running job ID when a registry exists and kills the command otherwise.
+ * TODO(permissions): Move deployment policy to tools/pre-execute and sandboxing executors.
+ * @see [Running a command](../README.md#running-a-command)
  * @module @deepseek-ai/dsh-tool-bash
  */
 
@@ -28,7 +18,7 @@ import type { JobId, JobRegistry, JobSpec, JobView } from '@deepseek-ai/dsh-jobs
 import type {} from '@deepseek-ai/dsh-user-approval'
 import type {} from '@deepseek-ai/dsh-shell-env'
 import type { EscalationHost, SandboxExecutionPolicy, SandboxMode } from '@deepseek-ai/dsh-sandbox'
-import { ESCALATION_TARGETS, approveEscalation, sandboxPermissionsDescription, validateEscalationArgs } from '@deepseek-ai/dsh-sandbox'
+import { ESCALATION_SCHEMA_FIELDS, ESCALATION_TARGETS, approveEscalation, validateEscalationArgs } from '@deepseek-ai/dsh-sandbox'
 import { subprocessSpawnFailure } from '@deepseek-ai/dsh-subprocess'
 import type { SandboxPolicyService } from '@deepseek-ai/dsh-sandbox-policy'
 import { DSH_ENV_PREFIX } from '@deepseek-ai/dsh-shell'
@@ -281,19 +271,16 @@ export function apply(ctx: Context, config: Config = {}): void {
   if (defaultMode !== undefined && sandboxPolicy === undefined) {
     throw new Error('tool-bash: the mounted bash executor confines but ctx.sandboxPolicy is missing')
   }
-  /** Resolve the complete standing policy for this call when a confining executor is mounted. */
+  /** Resolve the effective policy for this call (parent-inherited escalation or standing mode) when confined. */
   const resolveSandboxPolicy = (exec: ToolExecution): SandboxExecutionPolicy | undefined =>
-    sandboxPolicy?.resolve(exec.agent === undefined ? {} : { session: exec.agent.session })
+    sandboxPolicy?.resolve({
+      ...exec.agent === undefined ? {} : { session: exec.agent.session },
+      ...exec.parent === undefined ? {} : { parent: exec.parent.token },
+    })
 
   /**
-   * Resolve a sandbox-escalation request through `ctx.approval` BEFORE
-   * anything executes, delegating the shared fail-closed sequence (strict
-   * widening, channel resolution, outcome mapping) to
-   * {@link approveEscalation}. This tool contributes only the approval
-   * ingredients; {@link validateBashArgs} has already rejected the fields when
-   * no sandboxing executor advertises them. The shared policy resolver is
-   * required whenever the executor advertises confinement, so a split
-   * composition fails at tool-plugin load.
+   * Require the policy resolver at load when confinement is available. Resolve any escalation through
+   * {@link approveEscalation} before executing the command.
    */
   const approveBashEscalation = (
     mode: string,
@@ -324,14 +311,8 @@ export function apply(ctx: Context, config: Config = {}): void {
   })
 
   /**
-   * Run a call that targets a non-local execution host, with no local sandbox. A
-   * foreground call takes the executor's resolved timeout and output cap; a
-   * background call takes the output cap, no timeout, and the target this call
-   * names, so a later host switch leaves the job where it started. The standing
-   * `ctx.sandboxPolicy`, or the mode an escalation granted, travels with the
-   * call, so the target machine enforces that policy itself, or refuses a
-   * command it cannot confine. An escalation is approved on this host before
-   * anything reaches that machine, and its prompt names the execution host.
+   * Approve escalation locally before dispatch and require enforcement on the named host. Background
+   * jobs retain their original host and output cap without the foreground timeout.
    */
   const execHostBash = execHostBashRunners(ctx, escalationModes)
   const executeOnExecHost = async (
@@ -506,18 +487,7 @@ export function apply(ctx: Context, config: Config = {}): void {
         ...background ? {
           run_in_background: { type: 'boolean' as const, description: 'Run in the background and return a job id immediately (collect with job_output, stop with job_kill). No timeout applies.' },
         } : {},
-        ...escalationModes.length > 0 ? {
-          sandbox_permissions: {
-            type: 'string' as const,
-            enum: [...escalationModes],
-            description: sandboxPermissionsDescription('command'),
-          },
-          justification: {
-            type: 'string' as const,
-            description: 'Required with sandbox_permissions: one sentence for the user explaining why this exact command needs the wider access. '
-              + 'Use the language of the user’s current request.',
-          },
-        } : {},
+        ...escalationModes.length > 0 ? ESCALATION_SCHEMA_FIELDS.command : {},
       },
       output: {
         schema: {
