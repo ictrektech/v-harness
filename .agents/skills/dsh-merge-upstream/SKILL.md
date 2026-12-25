@@ -13,6 +13,8 @@ The fork keeps VOS-only features (gateway, tenant jail, fork-owned plugin packag
 - List the VOS commits since the previous upstream tag (`git log --oneline <previous-upstream-tag>..main`) so each fork feature is accounted for during conflict resolution.
 - List the fork-owned plugin files before merging so you know what to check afterwards: `git diff --stat <upstream-tag>..HEAD -- packages gateway/agent-plugins apps/desktop/vos`.
 - Keep the user's branch rules: no commits or pushes without instruction, and resolve on `main` or a branch as directed.
+- For a large upstream jump, merge in stages on the designated integration branch using checkpoints on upstream `master`'s first-parent chain, and keep `main` untouched. Use real merge commits at each checkpoint so the next merge's merge-base advances. Upstream release tags can land on a release branch and only merge back into `master` near its tip, so an early checkpoint's merge-base with the fork can predate the previous upstream tag; expect duplicate-change conflicts on the first stage and strict ancestor merges afterwards.
+- At intermediate checkpoints, resolve root and package version conflicts in favor of the fork version even when upstream's intermediate version is lower, then perform one full version alignment at the final checkpoint. Keep `ictrek.app/VERSION` unchanged until release.
 
 ## 2. Merge and preserve fork features
 
@@ -26,6 +28,8 @@ The fork keeps VOS-only features (gateway, tenant jail, fork-owned plugin packag
 - Follow the upstream client package resplit: imports and `LocaleNamespaceMap` augmentations use the `/client` subpath of `dsh-client-ui-primitives` and its `slots`/`dockkit` entries. Update every fork client package, not only the upstream ones.
 - When upstream renames, moves, or removes a symbol or file, port the fork behavior onto the new API instead of keeping the old file; adopt the upstream equivalent when one exists.
 - Do not edit `vendor/` directly; follow `vendor/README.md` for vendored updates and re-apply the logged local modifications.
+- When upstream removes packages that the fork only carried through version alignment, accept the deletion (including git rename conflicts that leave a stale `package.json` behind). When upstream replaces a fork-pinned dependency patch (for example `pi-ai`), restore the fork's patch file and align `patchedDependencies` and `minimumReleaseAgeExclude` in `pnpm-workspace.yaml` with the pinned version before regenerating `pnpm-lock.yaml`.
+- Regenerate derived artifacts after conflict resolution: `pnpm run gen-client-catalog`, `pnpm run gen-config-catalog`, and `tsx scripts/verify-translation-pairing.ts --write <pairs...>` for every conflicted `README.i18n.yaml`.
 
 ## 3. Fork-owned plugins (our own code — always check)
 
