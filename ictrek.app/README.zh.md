@@ -31,7 +31,7 @@
 
 首次登录使用租户工作目录作为默认工作区的目录基准，不依赖容器中不存在的桌面 Documents/XDG 服务；已有工作区不改名或迁移。
 
-新用户首次启动和旧用户升级后首次启动时，网关将预装插件及其依赖同步到各自的 Web profile。DSH 运行时为 `0.2.2-rc.3`。操作入口见 [中文使用说明](src/README.zh-CN.md) 和 [English usage guide](src/README.en.md)。
+新用户首次启动和旧用户升级后首次启动时，网关将预装插件及其依赖同步到各自的 Web profile。DSH 运行时为 `0.4.0-alpha.1`。操作入口见 [中文使用说明](src/README.zh-CN.md) 和 [English usage guide](src/README.en.md)。
 
 | 路径 | 用途 |
 |---|---|
@@ -98,7 +98,7 @@ Start PGV on the same VOS device, then use `/pgv` with the workspace's approved 
 
 V-Scheduler 自动发现的 ModelInfer DeepSeek V4 对话模型支持在会话模型选择器设置「关闭」「低」「高」「最高」。默认「高」。沿用现有会话模型目录和 Chat Completions 端点，分别发送 `reasoning_effort: "none"` 或 `reasoning_effort: "high"`。
 
-本版基于 DSH 0.2.3-alpha.2。预装 OpenMotion 本地应用 0.2.1 的 MCP/Skills 插件，默认开启。在「设置 → VOS 运维」查看节点与应用后端，并进入 V-Scheduler 节点管理或 Image Studio 部署界面。会话可使用内置 Image Studio 技能执行节点管理、后端部署和模型传输注册。文件持久化路径及完整流程见包内中英文 README。
+本版基于 DSH 0.4.0-alpha.1。预装 OpenMotion 本地应用 0.2.1 的 MCP/Skills 插件，默认开启。在「设置 → VOS 运维」查看节点与应用后端，并进入 V-Scheduler 节点管理或 Image Studio 部署界面。会话可使用内置 Image Studio 技能执行节点管理、后端部署和模型传输注册。文件持久化路径及完整流程见包内中英文 README。
 
 
 ## 默认开启的语音与实验功能

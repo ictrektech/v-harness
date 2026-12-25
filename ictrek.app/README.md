@@ -32,7 +32,7 @@ The 12 preinstalled plugins and their versions are pinned by the [image configur
 
 On first sign-in, the tenant working directory is used as the base for the default workspace; it does not depend on desktop Documents/XDG services, which do not exist in the container. Existing workspaces are neither renamed nor migrated.
 
-On a new user's first launch and an existing user's first launch after upgrade, the gateway syncs the preinstalled plugins and their dependencies into each Web profile. The DSH runtime is `0.2.2-rc.3`. See the [Chinese usage guide](src/README.zh-CN.md) and the [English usage guide](src/README.en.md).
+On a new user's first launch and an existing user's first launch after upgrade, the gateway syncs the preinstalled plugins and their dependencies into each Web profile. The DSH runtime is `0.4.0-alpha.1`. See the [Chinese usage guide](src/README.zh-CN.md) and the [English usage guide](src/README.en.md).
 
 | Path | Purpose |
 |---|---|
@@ -99,7 +99,7 @@ Start PGV on the same VOS device, then use `/pgv` with the workspace's approved 
 
 ModelInfer DeepSeek V4 chat models auto-discovered by V-Scheduler support `off`, `low`, `high`, and `highest` in the conversation model picker. The default is `high`. They use the existing conversation model catalog and Chat Completions endpoint, sending `reasoning_effort: "none"` or `reasoning_effort: "high"` respectively.
 
-This release is based on DSH 0.2.3-alpha.2. The MCP/Skills plugin for the preinstalled OpenMotion local app 0.2.1 is enabled by default. View nodes and application backends under `Settings → VOS operations`, then open V-Scheduler node management or the Image Studio deployment page. Conversations can use the built-in Image Studio skill for node management, backend deployment, and model transfer registration. See the package's Chinese and English READMEs for persistence paths and the full workflow.
+This release is based on DSH 0.4.0-alpha.1. The MCP/Skills plugin for the preinstalled OpenMotion local app 0.2.1 is enabled by default. View nodes and application backends under `Settings → VOS operations`, then open V-Scheduler node management or the Image Studio deployment page. Conversations can use the built-in Image Studio skill for node management, backend deployment, and model transfer registration. See the package's Chinese and English READMEs for persistence paths and the full workflow.
 
 
 ## Default-enabled voice and experimental features
