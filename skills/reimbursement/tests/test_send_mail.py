@@ -184,6 +184,18 @@ class SendMailTests(unittest.TestCase):
         self.assertEqual(failed["code"], "openmail-unavailable")
         self.assertEqual([d for d in self.manifest(app)["deliveries"] if d["method"] == "email"], [])
 
+    def test_send_mail_old_bridge_unsupported_does_not_fall_back_to_popup_draft(self):
+        app = self.make_app()
+        self.write_mail_response({"reimbursement:send": {"error": "unsupported"}})
+        code, failed = self.cli(reimbursement.main, [
+            "send-mail", "--app", app, "--version", "1", "--to", "finance@example.com",
+        ])
+        self.assertEqual(code, 2)
+        self.assertEqual(failed["code"], "openmail-unsupported")
+        actions = [a["action"] for a in self.mail_actions()]
+        self.assertNotIn("draft:update", actions)
+        self.assertNotIn("draft:send", actions)
+
 
 if __name__ == "__main__":
     unittest.main()

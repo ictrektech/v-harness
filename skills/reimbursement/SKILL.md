@@ -17,9 +17,9 @@ python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py <命令>
 
 | 当前环境 | 怎么判断 | 报销与交付流程 |
 |---|---|---|
-| **Web 网页端** | 用户在浏览器网页里对话（没有 IM 聊天渠道上下文） | 走下面「六步」填表出单；发邮件只走「邮件交付 · **A. Web 端**」小节，**禁止使用 `send-mail`、禁止用文字回复代替 Mail 批准** |
-| **桌面客户端** | 用户在 Mac 桌面 App 窗口里直接对话（非 IM 渠道），本机有 Mail（openmail） | 走「六步」填表出单（桌面第六步已做本地化）；发邮件只走「邮件交付 · **B. 桌面端**」小节 |
-| **IM 渠道** | 对话来自微信 / QQ / 飞书等 IM 插件（`reimbursement_flow` 工具可用） | `/报销` 走状态机；发邮件只走「邮件交付 · **C. IM 端文字确认**」小节 |
+| **Web 网页端** | 用户在浏览器网页里对话（没有 IM 聊天渠道上下文） | 走下面「六步」填表出单；发邮件看「邮件交付」：`mail_available: true` 走文字确认 + `send-mail` 直发（不弹窗），`false` 走手动 ZIP |
+| **桌面客户端** | 用户在 Mac 桌面 App 窗口里直接对话（非 IM 渠道），本机有 Mail（openmail） | 走「六步」填表出单（桌面第六步已做本地化）；发邮件看「邮件交付」：默认文字确认 + `send-mail` 直发（不弹窗） |
+| **IM 渠道** | 对话来自微信 / QQ / 飞书等 IM 插件（`reimbursement_flow` 工具可用） | `/报销` 走状态机；发邮件看「邮件交付」：默认文字确认 + `send-mail` 直发（不弹窗） |
 
 ## 第一步：看开关
 
@@ -164,9 +164,11 @@ python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py fill --app 
 
 ## 邮件交付（可选，只有用户明确说“发邮件 / 发给财务”才进入）
 
-未说发邮件时不要询问收件人/账号，不要调用任何邮件写接口，不要索要密码/授权码。**按最上面的环境表只走 A / B / C 其中一个小节，不要混用命令。**
+未说发邮件时不要询问收件人/账号，不要调用任何邮件写接口，不要索要密码/授权码。
 
-共用两步准备（三个小节都先跑这两步，已跑过 `config` 且无变化可跳过第 1 步）：
+**默认发送规则（所有环境统一，不要按环境去弹 Mail 窗）**：只要 preview 返回 `mail_available: true`（Mail 桥接可用且已登录邮箱），**统一走「文字确认 + `send-mail` 直发」，绝不默认调用 `draft:send` 弹窗**——文字确认就是用户的确认，确认后后台直接发出，用户在电脑/手机上都不用再点一次 Mail 窗口。只有用户明确说「打开 Mail 窗口让我审核」时，才用 `--payload` 弹窗分支。
+
+先跑两步准备（已跑过 `config` 且无变化可跳过第 1 步）：
 
 1. 绑定默认配置（缺值先问用户，不要编）：
 
@@ -178,58 +180,20 @@ python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py fill --app 
    ```
 
    主题/正文模板支持 `{applicant}` `{department}` `{category}` `{rows}` `{total}` `{app}` `{version}` `{materials}` `{date}` `{date_compact}`；也可用 `--subject` / `--body` 临时覆盖。
-2. 跑 preview（只生成确认信息和 ZIP，不读邮件、不生成草稿、不输出 base64）：
+2. 跑 preview（只生成确认信息，不读邮件、不生成草稿、不输出 base64）：
 
    ```bash
    python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py mail --app <ID> [--to <邮箱>] [--cc <邮箱>] [--subject <主题>] [--body <正文>]
    ```
 
-   返回 `mail_available`/`mail_bridge_available`/`sender_ready`/`to`/`cc`/`account`/`subject`/`body`/`total`/`version`/`resend`/`archive.files`/`manual_package`。`mail_available: true` 表示桥接存在且发件邮箱已就绪（preview 会用 `accounts:prepareSend` 探测账户状态，不弹批准窗口）。
+   返回 `mail_available`/`mail_bridge_available`/`sender_ready`/`to`/`cc`/`account`/`subject`/`body`/`total`/`version`/`archive.files`/`manual_package`。`mail_available: true` 表示桥接存在且发件邮箱已就绪（preview 用 `accounts:prepareSend` 探测，不弹批准窗口）。
    若 `fill` 返回 `resend_required: true` 或本命令报 `recipient-required`，说明旧版本已通过邮件发过：必须问用户「新版重新发给谁」，不能沿用默认收件人。
 
-### A. Web 端（浏览器网页会话专用；禁止 `send-mail`）
+### 路径 1：默认文字确认直发（`mail_available: true` 时走这里，不弹窗）
 
-1. 向用户展示 preview 里的收件人、抄送、主题、正文摘要、附件名和金额合计，请用户确认；用户取消就停止，不调任何发送接口。
-2. 用户确认后按 `mail_available` 二选一：
-   - **`mail_available: false`（Web 默认情况）**：不要执行 `--payload` 管道。preview 已把最新报销单和原始发票打包到 `manual_package.zip_path`。直接用 `present`（或交付文件方式）把 ZIP 交给用户下载，并在对话里列出建议收件人（`to`）、抄送（`cc`）、主题（`subject`）、正文（`body`），明确告诉用户：「当前 Web 环境未接入邮箱，请下载 ZIP 后用你自己的邮箱发送。」然后执行文件交付记录（**只记 `local`，不记 `email`**）：
-
-     ```bash
-     python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py delivery --app <ID> --method local --target <manual_package.zip_path> --status sent --version <版本号>
-     ```
-
-   - **`mail_available: true`（该 Web 环境确实接入了 openmail 时才存在）**：执行 `--payload` 管道生成草稿，再调 openmail `draft:send` 请用户在 Mail 里批准：
-
-     ```bash
-     python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py mail --app <ID> --to <邮箱> --payload | <openmail 技能文档中的命令>
-     ```
-
-     返回 `{status:"preview", draftId}` 后调用 `{"action":"draft:send","args":["<draftId>"]}`。用户在 Mail 批准发送后按返回值记录 `delivery --method email`（`sent` 记 `--status sent`；取消记 `cancelled`；`send_unconfirmed` 或失败记 `failed` 并提示去已发送核实，**不自动重试**）。
-
-### B. 桌面端（桌面 App 窗口内会话专用；走桌面 Mail 弹窗批准）
-
-1. 向用户展示 preview 里的收件人、抄送、主题、金额合计和附件清单，请用户在对话里确认（用户取消就停止，不调任何接口）。
-2. `mail_available: true`（桌面 Mail 已登录且就绪）：执行：
-
-   ```bash
-   python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py mail --app <ID> --to <邮箱> --payload | <openmail 技能文档中的命令>
-   ```
-
-   拿到 `draftId` 后调用 openmail `draft:send`（`{"action":"draft:send","args":["<draftId>"]}`），桌面会弹出 **Mail 审核窗口**；告诉用户「请在弹出的 Mail 窗口里确认发件账户并点击发送」。
-3. 用户在桌面 Mail 窗口里操作后，按 `draft:send` 返回值写 `delivery`（此路径必须手工写，不用 `send-mail`）：
-
-   ```bash
-   python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py delivery --app <ID> --method email --target <收件人> --status sent --version <版本号>
-   ```
-
-   返回 `cancelled` 记 `--status cancelled`；返回 `send_unconfirmed` 或失败记 `--status failed`，提示去 Mail 已发送核实，**不自动重试**。`version` 取 `fill` 最新版本号。
-4. `mail_available: false`：说明桌面 Mail 未登录邮箱或账户未就绪（看 `sender_ready`/`mail_bridge_available`），提示用户在 Mail 里检查账户后重跑 preview；用户不愿处理时把 `manual_package.zip_path` 交付给用户自寄，并记 `delivery --method local`（同 A 节 local 命令）。
-
-### C. IM 端文字确认（微信 / QQ / 飞书等 IM 渠道专用；不弹电脑窗口、不给网页链接）
-
-1. 前提：桌面 App 在电脑上开着且 Mail 已登录本人邮箱（preview `mail_available: true`）。若为 `false`，告诉用户去打开电脑上的桌面 App 并在 Mail 登录/检查邮箱后重试，或直接用 `manual_package.zip_path` 给用户自寄并记 `method: local`。
-2. 发一条纯文字给用户确认：发件邮箱（`account`，未指定写「Mail 默认邮箱」）、收件人、抄送、主题、金额合计、版本号、附件清单名；末尾写「回复『发送』确认发出，回复『取消』放弃」。**用户回复前绝不发送。**
-3. 用户回「取消」→ 告诉用户「已取消，邮件未发送」，不调用任何发送或 `delivery` 接口。
-4. 用户回「发送」→ 执行（`--version` 填 preview 的版本号；`--to`/`--cc`/`--subject`/`--body`/`--account` 与 preview 一致，没显式改过的可不传）：
+1. 发一条纯文字给用户确认：发件邮箱（`account`，未指定写「Mail 默认邮箱」）、收件人、抄送、主题、金额合计、版本号、附件清单名；末尾写「回复『发送』确认发出，回复『取消』放弃」。**用户回复前绝不发送。**
+2. 用户回「取消」→ 告诉用户「已取消，邮件未发送」，不调用任何发送或 `delivery` 接口。
+3. 用户回「发送」→ 执行（`--version` 填 preview 的版本号；`--to`/`--cc`/`--subject`/`--body`/`--account` 与 preview 一致，没显式改过的可不传；`--to` 可重复或逗号分隔）：
 
    ```bash
    python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py send-mail --app <ID> --version <preview的版本号> [--to <收件人>] [--cc <抄送>] [--account <发件邮箱>]
@@ -241,7 +205,35 @@ python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py fill --app 
    - `code: "version-changed"`：单据已被修改成新版本，重新 preview 让用户确认新版后再发。
    - `code: "recipient-required"`：旧版本已发过，必须问清新收件人并用 `--to` 指定后再发。
    - `code: "send_unconfirmed"` / `"send-unconfirmed"` / `"failed"`：结果未确认或失败，提示用户到邮箱「已发送」核实，**绝不自动重试**，绝不声称已发送。
-   - `code: "openmail-unavailable"` / `"configuration_required"`：桌面 App 未运行或 Mail 未登录邮箱，按第 1 步提示用户处理。
+   - `code: "openmail-unsupported"` 或 `"unsupported"`：当前运行的桌面 Mail 桥接版本过旧，不支持免弹窗发送（不要回退弹窗发送冒充修好），提示用户更新/重启桌面 App 后再试。
+   - `code: "openmail-unavailable"` / `"configuration_required"`：桌面 App 未运行或 Mail 未登录邮箱，提示用户打开电脑上的桌面 App 并在 Mail 登录/检查邮箱后重试；用户不愿等待时走路径 3 手动 ZIP。
+
+### 路径 2：仅当用户明确要求「在 Mail 窗口里审核/手动点发送」时（可选弹窗）
+
+1. 确保 preview `mail_available: true` 且用户已在对话里同意走 Mail 窗口审核。
+2. 执行 `--payload` 管道生成草稿，再调 `draft:send` 打开桌面 Mail 审核窗口：
+
+   ```bash
+   python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py mail --app <ID> --to <邮箱> --payload | <openmail 技能文档中的命令>
+   ```
+
+   拿到 `draftId` 后调用 openmail `draft:send`（`{"action":"draft:send","args":["<draftId>"]}`），告诉用户「请在弹出的 Mail 窗口里确认并点击发送」。
+3. 用户在 Mail 窗口操作后按返回值手工写 `delivery`（此路径才手工写）：
+
+   ```bash
+   python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py delivery --app <ID> --method email --target <收件人> --status sent --version <版本号>
+   ```
+
+   返回 `cancelled` 记 `--status cancelled`；返回 `send_unconfirmed` 或失败记 `--status failed`，提示去 Mail 已发送核实，**不自动重试**。
+
+### 路径 3：未接入/未登录 Mail（`mail_available: false`）——手动交付 ZIP 兜底
+
+preview 已把最新报销单和原始发票打包到 `manual_package.zip_path`。不要执行 `--payload` 管道（无桥接时报 `openmail-unavailable`），也不要调 `send-mail`。
+直接用 `present`（或交付文件方式）把 ZIP 交给用户下载，并在对话里列出建议收件人（`to`）、抄送（`cc`）、主题（`subject`）、正文（`body`），明确告诉用户：「当前环境未接入可用邮箱，请下载 ZIP 后用你自己的邮箱发送。」（若 `mail_bridge_available: true` 但 `sender_ready: false`，同时提示用户在 Mail 中登录/检查账户后可重新发起邮件）。然后执行文件交付记录（**只记 `local`，不记 `email`**）：
+
+```bash
+python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py delivery --app <ID> --method local --target <manual_package.zip_path> --status sent --version <版本号>
+```
 
 **所有路径通用**：已通过邮件发送的单被修改后重新 `fill` 会生成新版本并把旧版本/旧交付标为 `superseded`；绝不自动重发，必须用新 `--to` 显式确认收件人。仅手动交付（`method: local`）不触发 `sent_email_versions` 和 `recipient-required`。
 
@@ -302,7 +294,7 @@ python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py config \
 
 ## `/报销` 入口（飞书 / 微信 / QQ 等 IM 渠道）
 
-IM 渠道里的 `/报销` 走槽位状态机，通过 `reimbursement_flow` 工具驱动；其他说法和网页流程仍按上面六步交付。**`/报销` 已经出单交付 xlsx 后，用户再单独说「发给财务 / 发邮件」时，按上面「邮件交付」的 C. IM 端文字确认处理**（直接用这笔已完成的单据编号跑 `mail` preview，不要重新出单、不要改动已完成的单）。状态机只保存槽位、校验、渲染提示和出单，**语义理解由你完成**：
+IM 渠道里的 `/报销` 走槽位状态机，通过 `reimbursement_flow` 工具驱动；其他说法和网页流程仍按上面六步交付。**`/报销` 已经出单交付 xlsx 后，用户再单独说「发给财务 / 发邮件」时，按上面「邮件交付」的默认文字确认路径处理**（直接用这笔已完成的单据编号跑 `mail` preview，不要重新出单、不要改动已完成的单）。状态机只保存槽位、校验、渲染提示和出单，**语义理解由你完成**：
 
 - `reimbursement_flow` 自动绑定当前聊天会话和入站消息 id，**不要自己猜或传聊天 id、消息 id，也不要再手工执行 `reimbursement.py flow`**；工具不可用就直接说明当前环境不支持 IM 报销流程。
 - 同一个聊天只维护**当前一笔**报销流程。用户发 `/报销` 传 `entry: true`：开始一次全新流程；如果当前还有进行中的草稿会先作废（`canceled`）并清空待收文件，已上传的报销模板保留；历史已完成/已取消的单仍在磁盘。拿不准是不是要继续上一笔、还是用户已经想换人/重开时，直接问用户，不要自己假设。

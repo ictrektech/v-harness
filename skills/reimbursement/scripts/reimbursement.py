@@ -1283,7 +1283,10 @@ def cmd_send_mail(args) -> dict:
     except mailbridge.MailError as error:
         with _Lock(app_dir):
             _record_email_delivery(app_dir, info["version"], info["to"], "failed", str(error))
-        raise WorkflowError(error.code or "mail-failed", str(error)) from error
+        code = error.code or "mail-failed"
+        if code == "unsupported":
+            raise WorkflowError("openmail-unsupported", "当前桌面 Mail 服务版本过旧不支持免弹窗直发，请更新并重启桌面 App 后再试") from error
+        raise WorkflowError(code, str(error)) from error
     if response.get("status") == "cancelled":
         with _Lock(app_dir):
             _record_email_delivery(app_dir, info["version"], info["to"], "cancelled", "已取消")
