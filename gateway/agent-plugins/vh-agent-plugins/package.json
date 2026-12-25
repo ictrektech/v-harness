@@ -10,14 +10,14 @@
     }
   },
   "dependencies": {
-    "@deepseek-ai/dsh-client-ui-knowledge": "0.2.1-rc.2",
-    "@deepseek-ai/dsh-client-ui-services": "0.2.1-rc.2",
-    "@deepseek-ai/dsh-client-ui-tool-cards": "0.2.1-rc.2",
-    "@deepseek-ai/dsh-client-ui-user-questions": "0.2.1-rc.2",
-    "@deepseek-ai/dsh-host-vh-capabilities": "0.2.1-rc.2",
-    "@deepseek-ai/dsh-mcp-client": "0.2.1-rc.2",
-    "@deepseek-ai/dsh-skill-image-studio": "0.2.1-rc.2",
-    "@deepseek-ai/dsh-skill-photocraft": "0.2.1-rc.2",
-    "@deepseek-ai/dsh-skill-reimbursement": "0.3.0-rc.1"
+    "@deepseek-ai/dsh-client-ui-knowledge": "0.3.0-rc.5",
+    "@deepseek-ai/dsh-client-ui-services": "0.3.0-rc.5",
+    "@deepseek-ai/dsh-client-ui-tool-cards": "0.3.0-rc.5",
+    "@deepseek-ai/dsh-client-ui-user-questions": "0.3.0-rc.5",
+    "@deepseek-ai/dsh-host-vh-capabilities": "0.3.0-rc.5",
+    "@deepseek-ai/dsh-mcp-client": "0.3.0-rc.5",
+    "@deepseek-ai/dsh-skill-image-studio": "0.3.0-rc.5",
+    "@deepseek-ai/dsh-skill-photocraft": "0.3.0-rc.5",
+    "@deepseek-ai/dsh-skill-reimbursement": "0.3.0-rc.5"
   }
 }

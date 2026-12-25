@@ -16,6 +16,7 @@ skill 家族让 agent 和用户仅在需要时发现并加载可复用的任务�
 - [包](#packages)
 - [相关文档](#related-documentation)
 - [开发备注](#dev-note)
+| [`skill-photocraft/`](skill-photocraft/README.zh.md) | 基于每租户 PhotoCraft 能力的自然语言照片编辑 | 注册到 `ctx.tools` |
 
 -----
 

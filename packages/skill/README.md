@@ -16,6 +16,7 @@ The skill family lets agents and users discover and load reusable task instructi
 - [Packages](#packages)
 - [Related documentation](#related-documentation)
 - [Dev Note](#dev-note)
+| [`skill-photocraft/`](skill-photocraft/README.md) | Natural-language photo editing over the per-tenant PhotoCraft capability | registers on `ctx.tools` |
 
 -----
 

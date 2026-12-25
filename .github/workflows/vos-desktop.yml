@@ -148,7 +148,7 @@ jobs:
           env_path.write_text("\n".join(f"{k}={dotenv_quote(v)}" for k, v in settings.items()) + "\n")
           env_path.chmod(0o600)
           PY
-          test ! -e packages/experimental/cua-macos/native/bin
+          test ! -e packages/computer-use/cua-macos/native/bin
           mkdir -p dist
           pnpm exec tsx scripts/cua-helper/package.ts --out dist/cua-helper
           mkdir -p dist/cua-helper/extracted
