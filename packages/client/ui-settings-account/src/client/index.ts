@@ -29,7 +29,7 @@ import { SpecsSection } from './SpecsSection.tsx'
 import { SpecsDocumentChip } from './SpecsDocumentChip.tsx'
 import { specDocumentRule } from './specs-markers.ts'
 import { specsSource } from './specs-source.ts'
-import { DesktopVosSection } from './VosHostsSection.tsx'
+import { DesktopMiniSkydiveSection, DesktopVosHostsSection, MiniSkydiveSectionIcon, VosHostsSectionIcon } from './VosHostsSection.tsx'
 import { vosHostsEn, vosHostsZh, vosHostsJa, vosHostsEs, vosHostsFr, vosHostsDe, vosHostsRu, vosHostsPt, type VosHostsKey } from './locales/vos-hosts.ts'
 import { specsEn, specsZh, specsJa, specsEs, specsFr, specsDe, specsRu, specsPt, type SpecsKey } from './locales/specs.ts'
 import { skillTogglesEn, skillTogglesZh, skillTogglesJa, skillTogglesEs, skillTogglesFr, skillTogglesDe, skillTogglesRu, skillTogglesPt, type SkillTogglesKey } from './locales/skill-toggles.ts'
@@ -86,7 +86,17 @@ export function apply(ctx: Context): void {
     ctx.slots.inject('settings.section', () => ctx.slots.register({
       name: 'settings.section', id: 'vh-hosts', order: 89, label: () => vosHosts('title'),
       locale: 'settings.vh-hosts',
-    }, DesktopVosSection))
+    }, DesktopVosHostsSection))
+    ctx.slots.inject('settings.section', () => ctx.slots.register({
+      name: 'settings.section', id: 'vh-miniskydive', order: 89.5, label: () => vosHosts('miniTitle'),
+      locale: 'settings.vh-hosts',
+    }, DesktopMiniSkydiveSection))
+    ctx.slots.inject('settings.section.icon', () => ctx.slots.register({
+      name: 'settings.section.icon', id: 'vh-hosts', label: () => vosHosts('title'),
+    }, VosHostsSectionIcon))
+    ctx.slots.inject('settings.section.icon', () => ctx.slots.register({
+      name: 'settings.section.icon', id: 'vh-miniskydive', label: () => vosHosts('miniTitle'),
+    }, MiniSkydiveSectionIcon))
   }
   if (config.hideSignIn && config.vosGatewaySections) {
     ctx.effect(() => ctx.locale.register('settings.vh-api', { en: apiDocsEn, zh: apiDocsZh, ja: apiDocsJa, es: apiDocsEs, fr: apiDocsFr, de: apiDocsDe, ru: apiDocsRu, pt: apiDocsPt }), 'VOS API documentation')

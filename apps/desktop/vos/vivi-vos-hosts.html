@@ -4,58 +4,82 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
-  <title>ViviCode · VOS</title>
+  <title>ViviHarness · VOS</title>
   <link rel="stylesheet" href="vivi-vos-hosts.css">
   <script defer src="vivi-vos-hosts-ui.js"></script>
 </head>
 <body>
-  <main>
+  <header class="window-header">
     <h1 id="title">VOS hosts</h1>
-    <form id="host-form" autocomplete="off">
-      <fieldset>
-        <legend id="add-title">Add host</legend>
-        <label><span id="address-label">IP address or HTTPS URL</span><input name="origin" required placeholder="192.168.1.35"></label>
-        <label><span id="name-label">Name</span><input name="name" maxlength="100"></label>
-        <label><span id="user-label">VOS username</span><input name="username" required autocomplete="username"></label>
-        <label><span id="password-label">VOS password</span><input type="password" name="password" required autocomplete="current-password"></label>
-        <label><span id="web-label">HTTPS port</span><input type="number" min="1" max="65535" name="webPort" placeholder="1180"></label>
-        <p id="port-help"></p>
-        <details class="optional"><summary id="ports-label">Optional diagnostics</summary>
+  </header>
+  <main>
+    <section class="card nearby" aria-labelledby="nearby-title">
+      <header class="card-header">
+        <h2 id="nearby-title" class="card-title">Nearby VOS hosts</h2>
+        <button id="scan-nearby" class="btn" type="button">Refresh</button>
+      </header>
+      <div id="nearby-rows" class="nearby-rows" aria-live="polite"></div>
+    </section>
+    <form id="host-form" class="card host-form" autocomplete="off">
+      <header class="card-header">
+        <h2 id="add-title" class="card-title">Add or update a host</h2>
+      </header>
+      <div class="form-grid">
+        <label class="field"><span id="address-label" class="field-label">IP address or HTTPS URL</span><input name="origin" required placeholder="192.168.1.35"></label>
+        <label class="field"><span id="name-label" class="field-label">Name</span><input name="name" maxlength="100"></label>
+        <label class="field"><span id="user-label" class="field-label">VOS username</span><input name="username" required autocomplete="username"></label>
+        <label class="field"><span id="password-label" class="field-label">VOS password</span><input type="password" name="password" required autocomplete="current-password"></label>
+        <label class="field"><span id="web-label" class="field-label">HTTPS port</span><input type="number" min="1" max="65535" name="webPort" placeholder="1180"></label>
+        <p id="port-help" class="field-help"></p>
+        <details class="optional">
+          <summary id="ports-label">Optional diagnostics</summary>
           <div class="port-options">
-            <label><span id="ssh-label"></span><input type="number" min="1" max="65535" name="sshPort" value="22"></label>
-            <label><span id="ssh-user-label"></span><input name="sshUser" list="ssh-users" placeholder="ictrek / vivibit" maxlength="64"></label>
-            <label><span id="ssh-auth-label"></span><select name="sshAuth">
+            <label class="field"><span id="ssh-label" class="field-label"></span><input type="number" min="1" max="65535" name="sshPort" value="22"></label>
+            <label class="field"><span id="ssh-user-label" class="field-label"></span><input name="sshUser" list="ssh-users" placeholder="ictrek / vivibit" maxlength="64"></label>
+            <label class="field"><span id="ssh-auth-label" class="field-label"></span><select name="sshAuth">
               <option id="ssh-none" value="later"></option><option id="ssh-pass" value="password"></option><option id="ssh-key" value="key"></option>
             </select></label>
-            <div id="key-field" hidden>
-              <button id="choose-key" type="button"></button>
+            <div id="key-field" class="key-field" hidden>
+              <button id="choose-key" class="btn" type="button"></button>
               <span id="key-name" role="status"></span>
             </div>
-            <label id="secret-field" hidden><span id="secret-label"></span><input type="password" name="sshSecret" autocomplete="new-password"></label>
-            <label id="remember-field" hidden><span id="remember-label"></span><input type="checkbox" name="remember"></label>
+            <label id="secret-field" class="field" hidden><span id="secret-label" class="field-label"></span><input type="password" name="sshSecret" autocomplete="new-password"></label>
+            <label id="remember-field" class="check-field" hidden><input type="checkbox" name="remember"><span id="remember-label"></span></label>
             <datalist id="ssh-users"><option value="ictrek"></option><option value="vivibit"></option></datalist>
-            <label><span id="debug-label"></span><input type="number" min="1" max="65535" name="debugPort" value="1182"></label>
+            <label class="field"><span id="debug-label" class="field-label"></span><input type="number" min="1" max="65535" name="debugPort" value="1182"></label>
           </div>
         </details>
-        <details><summary id="tls-label">Custom VOS certificate</summary><label><span id="pin-label">Certificate SHA-256 fingerprint</span><input name="pin" spellcheck="false" maxlength="100"></label></details>
-        <button id="save-button" type="submit">Connect</button>
-        <button id="cancel-edit" type="button" hidden>Cancel edit</button>
-      </fieldset>
+        <details class="optional">
+          <summary id="tls-label">Custom VOS certificate</summary>
+          <div class="detail-body">
+            <label class="field"><span id="pin-label" class="field-label">Certificate SHA-256 fingerprint</span><input name="pin" spellcheck="false" maxlength="100"></label>
+          </div>
+        </details>
+        <div class="form-actions">
+          <button id="cancel-edit" class="btn" type="button" hidden>Cancel edit</button>
+          <button id="save-button" class="btn primary" type="submit">Connect</button>
+        </div>
+      </div>
     </form>
-    <p id="notice" role="status"></p>
-    <section aria-labelledby="hosts-title">
-      <h2 id="hosts-title">Connected hosts</h2>
-      <label><span id="filter-label">Find a host, app, or model</span><input id="filter" type="search" placeholder="@"></label>
-      <div id="hosts"></div>
+    <p id="notice" class="notice" role="status"></p>
+    <section class="card hosts-card" aria-labelledby="hosts-title">
+      <header class="card-header">
+        <h2 id="hosts-title" class="card-title">Connected hosts</h2>
+      </header>
+      <label class="search-field">
+        <span id="filter-label" class="field-label">Find a host, app, or model</span>
+        <input id="filter" type="search" placeholder="@">
+      </label>
+      <div id="hosts" class="hosts"></div>
     </section>
   </main>
   <dialog id="operations" aria-labelledby="operation-title">
     <header class="actions">
       <h2 id="operation-title"></h2>
-      <form method="dialog"><button id="close-operations">Close</button></form>
+      <form method="dialog"><button id="close-operations" class="btn">Close</button></form>
     </header>
-    <div id="operation-body"></div>
-    <p id="operation-status" role="status"></p>
+    <div id="operation-body" class="operation-body"></div>
+    <p id="operation-status" class="operation-status" role="status"></p>
   </dialog>
 </body>
 </html>

@@ -1,5 +1,7 @@
 const chinese = window.viviVos.chinese;
 document.documentElement.lang = chinese ? 'zh-CN' : 'en';
+if (window.viviVos.platform) document.documentElement.dataset.platform = window.viviVos.platform;
+if (window.viviVos.standalone) document.documentElement.dataset.standalone = 'true';
 const t = (en, zh) => chinese ? zh : en;
 const byId = (id) => document.getElementById(id);
 const form = byId('host-form');
@@ -22,6 +24,7 @@ for (const [id, en, zh] of [
   ['tls-label', 'Custom VOS certificate', '自定义 VOS 证书'], ['pin-label', 'Certificate SHA-256 fingerprint', '证书 SHA-256 指纹'],
   ['save-button', 'Connect', '连接'], ['hosts-title', 'Connected hosts', '已配置的主机'],
   ['filter-label', 'Find a host, app, or model', '查找主机、应用或模型'],
+  ['nearby-title', 'Nearby VOS hosts', '附近的 VOS 主机'], ['scan-nearby', 'Refresh', '刷新'],
 ]) byId(id).textContent = t(en, zh);
 
 let hosts = [];
@@ -60,8 +63,8 @@ function element(tag, content, className) {
   return node;
 }
 
-function action(label, onClick) {
-  const button = element('button', label);
+function actionButton(label, onClick, className) {
+  const button = element('button', label, className);
   button.type = 'button';
   button.addEventListener('click', async () => {
     button.disabled = true;
@@ -71,6 +74,55 @@ function action(label, onClick) {
   });
   return button;
 }
+
+function action(label, onClick, variant) {
+  return actionButton(label, onClick, variant ? 'btn ' + variant : 'btn');
+}
+
+function menuAction(label, onClick, danger = false) {
+  const button = actionButton(label, onClick, danger ? 'menu-item danger' : 'menu-item');
+  button.setAttribute('role', 'menuitem');
+  return button;
+}
+
+let openMenu;
+function closeMenu() {
+  if (!openMenu) return;
+  openMenu.menu.hidden = true;
+  openMenu.trigger.setAttribute('aria-expanded', 'false');
+  openMenu = undefined;
+}
+
+function openMenuFor(wrap, menu, trigger) {
+  const opening = menu.hidden;
+  closeMenu();
+  if (!opening) return;
+  menu.hidden = false;
+  trigger.setAttribute('aria-expanded', 'true');
+  openMenu = { wrap, menu, trigger };
+}
+
+document.addEventListener('click', (event) => {
+  if (openMenu && !openMenu.wrap.contains(event.target)) closeMenu();
+});
+
+document.addEventListener('keydown', (event) => {
+  if (!openMenu) return;
+  if (event.key === 'Escape') {
+    const trigger = openMenu.trigger;
+    closeMenu();
+    trigger.focus();
+    return;
+  }
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    const items = [...openMenu.menu.querySelectorAll('.menu-item:not(:disabled)')];
+    if (!items.length) return;
+    event.preventDefault();
+    const index = items.indexOf(document.activeElement);
+    const next = event.key === 'ArrowDown' ? (index + 1) % items.length : (index - 1 + items.length) % items.length;
+    items[next].focus();
+  }
+});
 
 function itemName(app) {
   return localized(app.name, app.id);
@@ -161,7 +213,7 @@ async function configureInstall(host, app, sourceId) {
     profiles.append(label);
   }
   const install = action(t('Install', '安装'), () => runLifecycle(host, app, 'install',
-    { version: app.version, sourceId, volumeId: volume.value, profiles: [...selected] }));
+    { version: app.version, sourceId, volumeId: volume.value, profiles: [...selected] }), 'primary');
   install.disabled = true;
   volume.addEventListener('change', () => { install.disabled = !volume.value || options.compatible === false; });
   const hint = element('p', options.compatible === false
@@ -195,7 +247,7 @@ async function openStore(host) {
     results.replaceChildren(element('p', summary + status), rows);
   };
   const form = element('form', undefined, 'actions');
-  const submit = element('button', t('Search', '搜索'));
+  const submit = element('button', t('Search', '搜索'), 'btn primary');
   form.append(keyword, submit);
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -242,6 +294,7 @@ function checks(host) {
 }
 
 function render() {
+  closeMenu();
   const query = filter.value.trim().replace(/^@/, '').toLowerCase();
   const matches = (...values) => values.some((value) => String(value || '').toLowerCase().includes(query));
   const rows = [];
@@ -252,16 +305,47 @@ function render() {
     const models = (current?.models || []).filter((model) => whole || matches(modelName(model), model.qualified, model.id, model.kind));
     if (!whole && apps.length === 0 && models.length === 0) continue;
     const section = element('article', undefined, 'host');
-    section.append(element('h3', [host.name, host.origin, host.username].filter(Boolean).join(' · ')));
-    section.append(element('p', current?.error || (current?.online
+    const header = element('div', undefined, 'host-header');
+    const identity = element('div', undefined, 'host-identity');
+    identity.append(element('h3', host.name || host.origin));
+    const meta = [host.origin, host.username].filter(Boolean).join(' · ');
+    if (meta) identity.append(element('p', meta, 'host-meta'));
+    const statusLine = element('p', current?.error || (current?.online
       ? (current.signedIn ? t('Connected', '已连接') : t('Online · sign in to read apps', '在线 · 登录后可读取应用'))
-      : t('Checking…', '检查中…'))));
+      : t('Checking…', '检查中…')), 'host-status');
+    statusLine.dataset.state = current?.error ? 'error' : current?.online ? (current.signedIn ? 'connected' : 'online') : 'checking';
+    header.append(identity, statusLine);
+    section.append(header);
     const buttons = element('div', undefined, 'actions');
     buttons.append(
       action(t('Open VOS', '打开 VOS'), () => request('portal', { id: host.id })),
-      action(t('Refresh', '刷新'), () => refresh(host, true)),
-      action(t('Check ports', '检查端口'), () => checks(host)),
-      action(t('Edit', '编辑'), () => {
+      action(t('Reconnect', '重新连接'), async () => {
+        hosts = await request('reconnect', { id: host.id });
+        render();
+        await refresh(host, true);
+      }),
+    );
+    const menuWrap = element('div', undefined, 'menu-wrap');
+    const menu = element('div', undefined, 'menu');
+    menu.hidden = true;
+    menu.setAttribute('role', 'menu');
+    const trigger = element('button', '⋯', 'btn menu-trigger');
+    trigger.type = 'button';
+    trigger.setAttribute('aria-label', t('More actions', '更多操作'));
+    trigger.setAttribute('aria-haspopup', 'menu');
+    trigger.setAttribute('aria-expanded', 'false');
+    trigger.addEventListener('click', (event) => {
+      event.stopPropagation();
+      openMenuFor(menuWrap, menu, trigger);
+    });
+    const menuEntry = (label, onClick, danger = false) => menuAction(label, async () => {
+      closeMenu();
+      await onClick();
+    }, danger);
+    menu.append(
+      menuEntry(t('Refresh', '刷新'), () => refresh(host, true)),
+      menuEntry(t('Check ports', '检查端口'), () => checks(host)),
+      menuEntry(t('Edit', '编辑'), () => {
         resetForm();
         for (const key of ['origin', 'name', 'username', 'pin', 'sshUser', 'sshPort', 'debugPort']) form.elements[key].value = host[key] || '';
         form.elements.password.required = false;
@@ -272,25 +356,24 @@ function render() {
         byId('cancel-edit').hidden = false;
         form.elements.name.focus();
       }),
-      action(t('Remove', '移除'), async () => {
-        if (!window.confirm(t('Remove this saved VOS host?', '移除此已保存的 VOS 主机？'))) return;
-        hosts = await request('delete', { id: host.id });
-        status.delete(host.id);
-        tasks.delete(host.id);
-        render();
-      }),
     );
-    if (host.sshConnected) buttons.append(action(t('Disconnect SSH','断开 SSH'), async () => {
+    if (current?.signedIn) menu.append(menuEntry(t('App Store', '应用商店'), () => openStore(host)));
+    if (host.sshConnected) menu.append(menuEntry(t('Disconnect SSH','断开 SSH'), async () => {
       hosts = await request('disconnect-ssh', {id:host.id});
       render();
     }));
-    if (current?.signedIn) {
-      buttons.append(
-        action(t('App Store', '应用商店'), () => openStore(host)),
-      );
-    }
+    menu.append(element('div', undefined, 'menu-separator'));
+    menu.append(menuEntry(t('Remove', '移除'), async () => {
+      if (!window.confirm(t('Remove this saved VOS host?', '移除此已保存的 VOS 主机？'))) return;
+      hosts = await request('delete', { id: host.id });
+      status.delete(host.id);
+      tasks.delete(host.id);
+      render();
+    }, true));
+    menuWrap.append(trigger, menu);
+    buttons.append(menuWrap);
     section.append(buttons);
-    if (tasks.has(host.id)) section.append(element('p', tasks.get(host.id)));
+    if (tasks.has(host.id)) section.append(element('p', tasks.get(host.id), 'host-task'));
     if (apps.length) {
       const details = element('details');
       details.open = Boolean(query);
@@ -420,17 +503,8 @@ request('list').then((saved) => {
   return Promise.allSettled(hosts.map(refresh));
 }).catch((error) => { notice.textContent = friendlyError(error); });
 
-const nearby = document.createElement('section');
-nearby.className = 'nearby';
-const scan = document.createElement('button');
-scan.type = 'button';
-scan.textContent = t('Refresh','刷新');
-const nearbyTitle = document.createElement('strong');
-nearbyTitle.textContent = t('Nearby VOS hosts','附近的 VOS 主机');
-const nearbyRows = document.createElement('div');
-nearbyRows.setAttribute('aria-live','polite');
-nearby.append(nearbyTitle, scan, nearbyRows);
-document.querySelector('main').insertBefore(nearby, document.querySelector('main').children[1]);
+const scan = byId('scan-nearby');
+const nearbyRows = byId('nearby-rows');
 async function findNearby() {
   scan.disabled = true;
   nearbyRows.textContent = t('Looking for devices…','正在查找设备…');
@@ -444,12 +518,10 @@ async function findNearby() {
     }
     nearbyRows.replaceChildren();
     for (const item of devices) {
-      const row = document.createElement('div');
-      const label = document.createElement('span');
-      label.textContent = item.device + ' · ' + item.address;
-      const add = document.createElement('button');
+      const row = element('div', undefined, 'nearby-row');
+      const label = element('span', item.device + ' · ' + item.address);
+      const add = element('button', item.conflict ? t('Certificate changed','证书已变更') : t('Add','添加'), 'btn');
       add.type = 'button';
-      add.textContent = item.conflict ? t('Certificate changed','证书已变更') : t('Add','添加');
       add.disabled = item.conflict;
       add.onclick = () => {
         resetForm();

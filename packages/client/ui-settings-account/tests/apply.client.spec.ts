@@ -79,14 +79,22 @@ withoutAccountAccess('opens no account stream and registers no account surface w
   expect(c.ctx.get('accountSignIn')).toBeUndefined()
 }, 60_000)
 
-it('registers the desktop VOS section only when the Desktop bridge exposes VOS windows', async ({ start }) => {
+it('registers the desktop VOS host and MiniSkydive sections only when the Desktop bridge exposes VOS windows', async ({ start }) => {
   vi.stubGlobal('dshDesktop', { desktopVos: { openHosts: vi.fn(), openMiniSkydive: vi.fn() } })
   const c = await start()
-  const entry = c.ctx.slots.entries('settings.section').find(entry => entry.options.id === 'vh-hosts')
-  expect(entry).toBeDefined()
-  expect(resolveSlotLabel(entry!.options.label)).toBe('VOS')
+  const hosts = c.ctx.slots.entries('settings.section').find(entry => entry.options.id === 'vh-hosts')
+  const mini = c.ctx.slots.entries('settings.section').find(entry => entry.options.id === 'vh-miniskydive')
+  expect(hosts).toBeDefined()
+  expect(mini).toBeDefined()
+  expect(resolveSlotLabel(hosts!.options.label)).toBe('VOS hosts')
+  expect(resolveSlotLabel(mini!.options.label)).toBe('MiniSkydive')
+  expect(c.ctx.slots.entries('settings.section.icon').some(entry => entry.options.id === 'vh-hosts')).toBe(true)
+  expect(c.ctx.slots.entries('settings.section.icon').some(entry => entry.options.id === 'vh-miniskydive')).toBe(true)
   await c.unload(SELF)
-  expect(c.ctx.slots.entries('settings.section').some(entry => entry.options.id === 'vh-hosts')).toBe(false)
+  for (const id of ['vh-hosts', 'vh-miniskydive']) {
+    expect(c.ctx.slots.entries('settings.section').some(entry => entry.options.id === id)).toBe(false)
+    expect(c.ctx.slots.entries('settings.section.icon').some(entry => entry.options.id === id)).toBe(false)
+  }
 }, 60_000)
 
 it('omits gateway-only VOS settings sections when the deployment turns them off', async ({ start }) => {

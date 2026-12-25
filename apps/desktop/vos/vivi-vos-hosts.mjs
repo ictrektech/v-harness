@@ -606,6 +606,28 @@ ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
     refreshSkills();
     return publicHosts(remaining);
   }
+  if (command === 'reconnect') {
+    if (!host.password) throw new Error('VOS_LOGIN_REQUIRED');
+    await verifyHost(host);
+    contexts.delete(host.id);
+    const partition = hostSession(host);
+    await partition.closeAllConnections();
+    await partition.clearStorageData();
+    await partition.clearCache().catch((error) => {
+      appendVosLog('vos.log', 'WARN', 'vos', `reconnect clearCache failed for host=${host.id}`, error);
+    });
+    const fresh = await platformCredentials(host);
+    contexts.set(host.id, fresh);
+    asrBridge?.invalidateModels();
+    refreshSkills();
+    for (const [key, win] of instances) {
+      if (key.startsWith(host.id + ':') && !win.isDestroyed()) reconnectWindow.get(win)?.(host);
+    }
+    for (const pane of sidebarViews.values()) {
+      if (pane.id === host.id) pane.open(host);
+    }
+    return publicHosts(await loadHosts());
+  }
   if (command === 'probe') {
     if (data.refreshModels === true) asrBridge?.invalidateModels();
     await client(host, '/ping', { expectJson: false });
@@ -677,8 +699,12 @@ export function showVosHosts() {
     manager = new BrowserWindow({
       title: 'ViviHarness · VOS',
       width: 930, height: 765, minWidth: 650, minHeight: 520, autoHideMenuBar: true,
+      ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 16, y: 16 } } : {}),
       webPreferences: {
-        additionalArguments: [app.getLocale().startsWith('zh') ? '--vivi-language=zh' : '--vivi-language=en'],
+        additionalArguments: [
+          app.getLocale().startsWith('zh') ? '--vivi-language=zh' : '--vivi-language=en',
+          '--vivi-standalone',
+        ],
         preload: path.join(projectDir(), 'vivi-vos-hosts-preload.cjs'),
         contextIsolation: true, sandbox: true, nodeIntegration: false,
       },

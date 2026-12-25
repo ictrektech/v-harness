@@ -28,7 +28,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用此包
 
-当 preload 暴露 `dshDesktop.desktopVos` 时，Desktop 还会注册 VOS 设置分区；它通过该桥打开桌面端 VOS 主机管理窗口与 MiniSkydive 设置窗口。
+当 preload 暴露 `dshDesktop.desktopVos` 时，Desktop 还会注册 VOS 主机与 MiniSkydive 两个设置分区；它们通过该桥打开桌面端 VOS 主机管理窗口与 MiniSkydive 设置窗口。
 
 设置、意见反馈和登录操作使用共享的 14px Regular 图标，描边为 1px。包内的退出登录图标采用相同的尺寸和固定描边粗细，无需单独定位内层 SVG。 登录弹窗的关闭按钮与底部操作按钮按外框右边缘对齐，共用 24px 内缩。
 
