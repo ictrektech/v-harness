@@ -166,7 +166,9 @@ python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py fill --app 
 
 未说发邮件时不要询问收件人/账号，不要调用任何邮件写接口，不要索要密码/授权码。
 
-**默认发送规则（所有环境统一，不要按环境去弹 Mail 窗）**：只要 preview 返回 `mail_available: true`（Mail 桥接可用且已登录邮箱），**统一走「文字确认 + `send-mail` 直发」，绝不默认调用 `draft:send` 弹窗**——文字确认就是用户的确认，确认后后台直接发出，用户在电脑/手机上都不用再点一次 Mail 窗口。只有用户明确说「打开 Mail 窗口让我审核」时，才用 `--payload` 弹窗分支。
+**适用范围（先看这条）**：本节只负责发送**已出单的报销单邮件**（必须先 `fill` 生成 xlsx，由 `mail`/`send-mail` 自动把报销单和发票打成 ZIP）。**不要用它代发普通邮件或测试邮件**；验证免弹窗发信请直接用一笔已出单的报销单测试。
+
+**默认发送规则（桌面 App 窗口、IM 微信/QQ/飞书等会话通用）**：只要 preview 返回 `mail_available: true`（Mail 桥接可用且已登录邮箱），**统一走「文字确认 + `send-mail` 直发」，绝不默认调用 `draft:send` 弹窗**——文字确认就是用户的确认，确认后后台直接发出，用户在电脑/手机上都不用再点一次 Mail 窗口。只有用户明确说「打开 Mail 窗口让我审核」时，才用 `--payload` 弹窗分支。
 
 先跑两步准备（已跑过 `config` 且无变化可跳过第 1 步）：
 
@@ -189,7 +191,7 @@ python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py fill --app 
    返回 `mail_available`/`mail_bridge_available`/`sender_ready`/`to`/`cc`/`account`/`subject`/`body`/`total`/`version`/`archive.files`/`manual_package`。`mail_available: true` 表示桥接存在且发件邮箱已就绪（preview 用 `accounts:prepareSend` 探测，不弹批准窗口）。
    若 `fill` 返回 `resend_required: true` 或本命令报 `recipient-required`，说明旧版本已通过邮件发过：必须问用户「新版重新发给谁」，不能沿用默认收件人。
 
-### 路径 1：默认文字确认直发（`mail_available: true` 时走这里，不弹窗）
+### 路径 1：默认文字确认直发（桌面 App 窗口与 IM 会话通用；`mail_available: true` 时走这里，不弹电脑窗口）
 
 1. 发一条纯文字给用户确认：发件邮箱（`account`，未指定写「Mail 默认邮箱」）、收件人、抄送、主题、金额合计、版本号、附件清单名；末尾写「回复『发送』确认发出，回复『取消』放弃」。**用户回复前绝不发送。**
 2. 用户回「取消」→ 告诉用户「已取消，邮件未发送」，不调用任何发送或 `delivery` 接口。
@@ -206,9 +208,10 @@ python3 /opt/v-harness/skills/reimbursement/scripts/reimbursement.py fill --app 
    - `code: "recipient-required"`：旧版本已发过，必须问清新收件人并用 `--to` 指定后再发。
    - `code: "send_unconfirmed"` / `"send-unconfirmed"` / `"failed"`：结果未确认或失败，提示用户到邮箱「已发送」核实，**绝不自动重试**，绝不声称已发送。
    - `code: "openmail-unsupported"` 或 `"unsupported"`：当前运行的桌面 Mail 桥接版本过旧，不支持免弹窗发送（不要回退弹窗发送冒充修好），提示用户更新/重启桌面 App 后再试。
+   - `code: "not-filled"` / `"invalid_archive"`：还没有生成报销单或附件不是报销归档 ZIP。先完成报销出单，不要用普通文件或普通邮件去调用它。
    - `code: "openmail-unavailable"` / `"configuration_required"`：桌面 App 未运行或 Mail 未登录邮箱，提示用户打开电脑上的桌面 App 并在 Mail 登录/检查邮箱后重试；用户不愿等待时走路径 3 手动 ZIP。
 
-### 路径 2：仅当用户明确要求「在 Mail 窗口里审核/手动点发送」时（可选弹窗）
+### 路径 2：报销单需要用户在桌面 Mail 窗口里人工审核时（仅用户明确要求弹窗才走）
 
 1. 确保 preview `mail_available: true` 且用户已在对话里同意走 Mail 窗口审核。
 2. 执行 `--payload` 管道生成草稿，再调 `draft:send` 打开桌面 Mail 审核窗口：
