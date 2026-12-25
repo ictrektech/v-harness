@@ -234,15 +234,15 @@ test('accounts:prepareSend reports configuration_required without mailboxes and 
   assert.deepEqual(ready, { status: 'choose_sender', count: 1, accounts: ['me@example.com'] })
 })
 
-test('reimbursement skill localizes delivery steps with valid bash blocks', async () => {
+test('reimbursement skill resolves its scripts through VH_SKILLS_DIR and localizes delivery steps', async () => {
   const { localizeReimbursementSkill } = await import('../apps/desktop/vos/vivi-vos-skills.mjs')
   const source = await readFile(new URL('../skills/reimbursement/SKILL.md', import.meta.url), 'utf8')
-  const localized = localizeReimbursementSkill(source, {
-    scriptPath: '/tmp/agent/skills/reimbursement/scripts/reimbursement.py',
-    skillsDir: '/tmp/agent/skills/',
-  })
+  const localized = localizeReimbursementSkill(source)
   assert.ok(!localized.includes('/opt/v-harness/skills/'))
-  assert.ok(localized.includes('/tmp/agent/skills/reimbursement/scripts/reimbursement.py'))
+  assert.ok(!localized.includes('Application Support'))
+  assert.ok(localized.includes('"${VH_SKILLS_DIR:-/opt/v-harness/skills}/reimbursement/scripts/reimbursement.py"'))
+  assert.ok(localized.includes('"${VH_SKILLS_DIR:-/opt/v-harness/skills}/reimbursement/scripts/finance.py"'))
+  assert.ok(source.includes('"${VH_SKILLS_DIR:-/opt/v-harness/skills}/voffice/scripts/voffice.mjs"'))
   assert.ok(localized.includes('未拿到 `url` 时，不要编造链接'))
   assert.ok(!localized.includes('（桌面端由已生成的 V-Office 技能处理上传；没有 V-Office 时直接交付本地 `path`。）'))
   const bashBlocks = localized.match(/```bash[\s\S]*?```/g) || []
@@ -250,5 +250,5 @@ test('reimbursement skill localizes delivery steps with valid bash blocks', asyn
   for (const block of bashBlocks) {
     assert.doesNotMatch(block, /桌面端由已生成|没有 V-Office 时直接交付/)
   }
-  assert.throws(() => localizeReimbursementSkill('# broken', { scriptPath: '/x', skillsDir: '/tmp/' }), /layout changed/)
+  assert.throws(() => localizeReimbursementSkill('# broken'), /layout changed/)
 })

@@ -2,7 +2,7 @@ import { sshOperation } from './vivi-vos-ports.mjs';
 import { createServer } from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
 import { cp, mkdir, readFile, readdir, rename, rm, writeFile, unlink } from 'node:fs/promises';
-import { join, sep as pathSeparator } from 'node:path';
+import { join } from 'node:path';
 import { vosAppStatus, vosLifecycleRequest } from './vivi-vos-apps.mjs';
 import { appendVosLog } from './vivi-vos-log.mjs';
 
@@ -58,19 +58,16 @@ const DESKTOP_DELIVERY_STEPS = [
 
 /**
  * Rewrite the shipped reimbursement guide for the Desktop skill catalog.
+ * The guide resolves its scripts through `VH_SKILLS_DIR`, so no machine-specific
+ * directory is written into the installed file.
  * @param {string} skill - source SKILL.md text.
- * @param {{ scriptPath: string, skillsDir: string }} paths - deployed script path and catalog root.
- * @returns {string} localized SKILL.md text with runnable bash blocks.
+ * @returns {string} localized SKILL.md text with desktop delivery steps.
  */
-export function localizeReimbursementSkill(skill, { scriptPath, skillsDir }) {
-  const text = skill
-    .replaceAll('/usr/local/lib/zcode/vos-skills/reimbursement/scripts/reimbursement.py', scriptPath)
-    .replaceAll('/opt/v-harness/skills/reimbursement/scripts/reimbursement.py', scriptPath)
-    .replaceAll('/opt/v-harness/skills/', skillsDir);
-  const step3 = text.indexOf('3. V-Office 技能可用时执行');
-  const step5 = text.indexOf('5. 交付完成后记录一次交付');
+export function localizeReimbursementSkill(skill) {
+  const step3 = skill.indexOf('3. V-Office 技能可用时执行');
+  const step5 = skill.indexOf('5. 交付完成后记录一次交付');
   if (step3 < 0 || step5 <= step3) throw new Error('reimbursement delivery section layout changed');
-  return text.slice(0, step3) + DESKTOP_DELIVERY_STEPS + text.slice(step5);
+  return skill.slice(0, step3) + DESKTOP_DELIVERY_STEPS + skill.slice(step5);
 }
 
 async function mergeShippedSkills(dir, staticDir, reimbursement) {
@@ -107,12 +104,7 @@ async function mergeShippedSkills(dir, staticDir, reimbursement) {
   const local = join(dir, 'reimbursement');
   try {
     const skill = await readFile(join(sourceRoot, 'SKILL.md'), 'utf8');
-    const script = join(dir, 'reimbursement', 'scripts', 'reimbursement.py');
-    const scriptPath = script.split(pathSeparator).join('/');
-    const localGuide = localizeReimbursementSkill(skill, {
-      scriptPath,
-      skillsDir: dir.replaceAll('\\', '/') + '/',
-    });
+    const localGuide = localizeReimbursementSkill(skill);
     await mkdir(local, {recursive:true, mode:0o700});
     await writeFile(join(local, 'SKILL.md'), localGuide);
   } catch (error) {
