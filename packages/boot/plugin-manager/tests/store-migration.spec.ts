@@ -39,4 +39,4 @@ it('repairs a store recorded by an earlier layout and repeats a refused add', as
   expect(repaired.output).not.toContain('ERR_PNPM_UNEXPECTED_STORE')
   expect(readFileSync(modules, 'utf8')).toContain(store!)
   expect(readFileSync(join(dir, 'node_modules', 'second-local', 'package.json'), 'utf8')).toContain('"second-local"')
-})
+}, 30_000)

@@ -308,7 +308,7 @@ export async function runProfilePnpm(
 ): Promise<PackageResult> {
   const attempt = await runProfilePnpmOnce(context, args, options)
   if (attempt.exitCode === 0 || !attempt.output.includes(UNEXPECTED_STORE_CODE)) return attempt
-  await runProfilePnpmOnce(context, ['install'], { ...options, activateNewBundles: false })
+  await runProfilePnpmOnce(context, ['install', '--config.confirmModulesPurge=false'], { ...options, activateNewBundles: false })
   return runProfilePnpmOnce(context, args, options)
 }
 
