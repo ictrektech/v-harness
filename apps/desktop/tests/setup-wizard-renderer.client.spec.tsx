@@ -114,8 +114,8 @@ describe('SetupWizardPage', () => {
     expect(screen.getByText('6 / 6')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '完成并开始' }))
     await waitFor(() =>{  expect(api.complete).toHaveBeenCalledTimes(1) })
-    const submitted = vi.mocked(api.complete).mock.calls[0]![0]
-    expect((submitted as SetupWizardSelection).networkExposure).toBe('loopback')
+    const submitted = vi.mocked(api.complete).mock.calls[0]![0] as SetupWizardSelection
+    expect(submitted.networkExposure).toBe('loopback')
     expect(submitted.payloadPlugins).toEqual({ dshmarket: true, 'dsh-im': true, 'dsh-context': false })
   })
 

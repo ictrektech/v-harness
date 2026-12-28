@@ -27,7 +27,7 @@ afterEach(async () => {
   root = undefined
 })
 
-function httpsRequest(port: number, hostHeader: string, ca: string, path = '/hello'): Promise<{ status: number; body: string; cookie?: string }> {
+function httpsRequest(port: number, hostHeader: string, ca: string, path = '/hello'): Promise<{ status: number; body: string; cookie: string | undefined }> {
   return new Promise((resolve, reject) => {
     const request = get({
       hostname: '127.0.0.1',

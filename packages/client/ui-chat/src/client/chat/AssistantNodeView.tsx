@@ -21,8 +21,7 @@ type AssistantNodeViewProps = ChatNodeViewProps<'assistant-step'> & InjectFace<A
 /** Streaming, settled, and interrupted Assistant states share one keyed renderer instance. */
 export const AssistantNodeView = memo(function AssistantNodeView({
   node, groupPart, useDisclosure, useGroupAction, useTurnData, turnProcess, openFile, loadImage, fileMentions,
-  inlineMarks, usePresentation, renderSlot, t, sessionId, useContextMenu, resolveFilePath,
-  usePresentation, renderSlot, t, sessionId, useContextMenu, resolveFilePath, resolveFileHost,
+  inlineMarks, usePresentation, renderSlot, t, sessionId, useContextMenu, resolveFilePath, resolveFileHost,
 }: AssistantNodeViewProps) {
   const { getTriggerProps } = useContextMenu()
   const getFileTriggerProps = useCallback((path: string) => getTriggerProps(() => {

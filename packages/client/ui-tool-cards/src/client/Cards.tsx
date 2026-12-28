@@ -16,7 +16,7 @@ import css from './Cards.module.css'
 interface WorkspaceFileReader {
   readBytes(
     sessionId: unknown,
-    path: string,
+    location: { readonly path: string },
     params: Record<string, never>,
     signal?: AbortSignal,
   ): Promise<{ ok: true; value: { data: Uint8Array } } | { ok: false; error: unknown }>
@@ -49,7 +49,7 @@ function WorkspaceImage(props: {
     const path = props.path
     const cwd = props.cwd
     const relative = cwd !== undefined && path.startsWith(`${cwd}/`) ? path.slice(cwd.length + 1) : path
-    props.workspaceFiles.readBytes(props.sessionId, relative, {}, controller.signal).then((file) => {
+    props.workspaceFiles.readBytes(props.sessionId, { path: relative }, {}, controller.signal).then((file) => {
       // The Remote answers in a result envelope; the bytes live in `value.data`.
       if (!file.ok) throw new Error('workspace file read failed')
       // Copy into an ArrayBuffer-backed view: the wire type allows any buffer.
