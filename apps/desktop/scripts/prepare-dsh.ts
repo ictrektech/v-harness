@@ -39,6 +39,7 @@ import { verifyAppCastHelper } from './verify-app-cast-helper.ts'
 import { buildCuaAnimator } from './build-cua-animator.ts'
 import { verifyWindowsCuaHelper } from './verify-windows-cua-helper.ts'
 import { readCuaApplication } from '../../../scripts/cua-helper/payload.ts'
+import { verifyMacCuaHelper } from './verify-mac-cua-helper.ts'
 import { downloadRuntimeNpmPackage } from '../../../scripts/primary-runtime/prepare.ts'
 import { selectOfficeEngine } from '../../../scripts/libreoffice-packages.mjs'
 
@@ -187,6 +188,7 @@ async function main(): Promise<void> {
       verifyAppCastHelper(DSH_OUTPUT_ROOT, target.arch,
         manifestVersion(join(DSH_OUTPUT_ROOT, 'node_modules/@deepseek-ai/libreoffice-kit/package.json'), 'LibreOffice Kit'))
     }
+    if (target.platform === 'darwin') verifyMacCuaHelper(DSH_OUTPUT_ROOT, target.arch)
     if (target.platform === 'darwin' || target.platform === 'win32') {
       await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:cua-animator',
         async () => { buildCuaAnimator(DSH_OUTPUT_ROOT, target) })

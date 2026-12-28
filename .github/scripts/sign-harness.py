@@ -56,8 +56,16 @@ def sign_bundle(app, identity, keychain):
     entitlements = Path("apps/desktop/scripts/macos-entitlements.plist")
     magics = {bytes.fromhex(value) for value in
               ("cffaedfe", "feedfacf", "cefaedfe", "feedface", "cafebabe", "cafebabf")}
+    # Computer Use helpers are already Developer ID signed, notarized and stapled.
+    # Re-signing them would change entitlements and invalidate their stapled ticket.
+    cua_bundles = [
+        folder for folder in app.rglob("DSH Computer Use.app")
+        if "dsh-cua-macos" in folder.parts and "native" in folder.parts and "bin" in folder.parts
+    ]
     for parent, dirs, files in os.walk(app, topdown=False):
         folder = Path(parent)
+        if any(folder == bundle or bundle in folder.parents for bundle in cua_bundles):
+            continue
         # codesign treats the main executable as its enclosing bundle. Sign it
         # with the bundle once every nested helper has its final signature.
         principal = None
