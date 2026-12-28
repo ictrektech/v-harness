@@ -64,8 +64,8 @@ import type {
   SessionRenameValue,
   SessionResumeQueueRequest,
   SessionResumeQueueValue,
-  SessionSearchRequest,
-  SessionSearchValue,
+  SessionSearchFrame,
+  SessionSearchStreamRequest,
   SessionSelectModelRequest,
   SessionSelectModelValue,
   SessionProjectionsRequest,
@@ -77,7 +77,7 @@ import type {
 /** Direct test face for the generated `ctx.remote.session` unary methods these tests exercise. */
 export interface TestSessionRemote {
   list(request: SessionListRequest, signal?: AbortSignal): Promise<RemoteResult<SessionListValue>>
-  search(request: SessionSearchRequest, signal?: AbortSignal): Promise<RemoteResult<SessionSearchValue>>
+  searchStream(request: SessionSearchStreamRequest, signal?: AbortSignal): AsyncIterable<SessionSearchFrame>
   create(request: SessionCreateRequest): Promise<RemoteResult<SessionCreateValue>>
   modelCatalog(signal?: AbortSignal): Promise<RemoteResult<ModelCatalog>>
   selectModel(request: SessionSelectModelRequest): Promise<RemoteResult<SessionSelectModelValue>>
@@ -450,10 +450,6 @@ export async function createSessionTestRemote(
       () => direct.list(request, signal),
       signal,
     ),
-    search: (request, signal = new AbortController().signal) => remoteResult(
-      () => direct.search(request, signal),
-      signal,
-    ),
     create: request => remoteResult(() => direct.create(request)),
     modelCatalog: (signal = new AbortController().signal) => remoteResult(() => direct.modelCatalog(), signal),
     selectModel: request => remoteResult(() => direct.selectModel(request)),
@@ -476,6 +472,7 @@ export async function createSessionTestRemote(
       signal,
     ),
     follow: (request, signal = new AbortController().signal) => direct.follow(request, signal),
+    searchStream: (request, signal = new AbortController().signal) => direct.searchStream(request, signal),
     observeProjections: (request, signal = new AbortController().signal) => direct.observeProjections(request, signal),
     control: (signal = new AbortController().signal) => direct.control(signal),
   }

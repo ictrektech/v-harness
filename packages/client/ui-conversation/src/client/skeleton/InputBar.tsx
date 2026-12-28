@@ -461,6 +461,7 @@ export const InputBar = memo(function InputBar({
         tabIndex={-1}
         className={clsx(css.card, workspaceTrigger && css.cardWorkspaceTrigger)}
         data-composer-card
+        data-composer-session={sessionId}
         onClick={workspaceTrigger ? onRequestWorkspace : undefined}
         onPointerDown={workspaceTrigger ? (e) => { e.stopPropagation() } : undefined}
         onMouseDown={onCardMouseDown}
@@ -469,34 +470,36 @@ export const InputBar = memo(function InputBar({
           <div className={css.overlayAnchor} data-composer-overlay>{renderSlot('conversation.input.overlay', {})}</div>
         )}
         {accessory !== undefined && <div className={css.accessory}>{accessory}</div>}
-        {renderSlot('conversation.input.attachments', {
-          attachments,
-          canAcceptDrop,
-          onAddFiles: intakeFiles,
-          onRemoveAttachment: (id) => { removeAttachment?.(id) },
-          uploads,
-          onRetryFile: (id) => { retryFileUpload?.(id) },
-          uploadFailureText: reason => attachmentErrorText(t, reason, imageLimits),
-          dropLimits: imageLimits === undefined ? undefined : {
-            count: imageLimits.maxImagesPerMessage,
-            size: imageSizeText(imageLimits.maxImageBytes),
-          },
-          // A measured region rides in the draft as one tag, so it is logged
-          // with the turn and needs no extra message part type.
-          ...inputActions === undefined ? {} : {
-            // Replacing the draft sidesteps the caret: the picker's button is
-            // outside the editor, so a captured span is stale by the time it is
-            // used and the insertion would be refused silently.
-            onInsertRegion: (token: string) => {
-              // The token rides in a reference chip, never as plain text: a chip
-              // is inserted once and keeps the fractions in its own projection,
-              // while a text transform rebuilding itself on every keystroke is
-              // what locked the composer up. The surface re-sends the whole set
-              // while a box is adjusted, so the chip batch replaces the old one.
-              return inputActions.insertRegionTokens(token)
+        <div className={css.attachments}>
+          {renderSlot('conversation.input.attachments', {
+            attachments,
+            canAcceptDrop,
+            onAddFiles: intakeFiles,
+            onRemoveAttachment: (id) => { removeAttachment?.(id) },
+            uploads,
+            onRetryFile: (id) => { retryFileUpload?.(id) },
+            uploadFailureText: reason => attachmentErrorText(t, reason, imageLimits),
+            dropLimits: imageLimits === undefined ? undefined : {
+              count: imageLimits.maxImagesPerMessage,
+              size: imageSizeText(imageLimits.maxImageBytes),
             },
-          },
-        })}
+            // A measured region rides in the draft as one tag, so it is logged
+            // with the turn and needs no extra message part type.
+            ...inputActions === undefined ? {} : {
+              // Replacing the draft sidesteps the caret: the picker's button is
+              // outside the editor, so a captured span is stale by the time it is
+              // used and the insertion would be refused silently.
+              onInsertRegion: (token: string) => {
+                // The token rides in a reference chip, never as plain text: a chip
+                // is inserted once and keeps the fractions in its own projection,
+                // while a text transform rebuilding itself on every keystroke is
+                // what locked the composer up. The surface re-sends the whole set
+                // while a box is adjusted, so the chip batch replaces the old one.
+                return inputActions.insertRegionTokens(token)
+              },
+            },
+          })}
+        </div>
         {/* One scrollport, one text surface: the contenteditable grows with
             its content and .scroll — capped at 14 lines in CSS — is the only
             thing that scrolls. Chips are decorator portals inside the same
@@ -511,6 +514,7 @@ export const InputBar = memo(function InputBar({
           phase={input?.phase ?? 'inert'}
           placeholderText={placeholderText}
           placeholderSessionId={editable && !canSteerQueue ? sessionId : undefined}
+          renderSlot={renderSlot}
           renderSlotChain={renderSlotChain}
           ariaLabel={workspaceTrigger ? t('hero.chooseWorkspace') : placeholderText}
           workspaceTrigger={workspaceTrigger}
@@ -557,7 +561,9 @@ export const InputBar = memo(function InputBar({
               {input === undefined || sessionId === undefined
                 ? null
                 : renderSlot('conversation.input.right', {})}
-              {sessionId === undefined ? null : renderSlot('conversation.input.model', { locked: modelSeatLocked })}
+              {sessionId !== undefined && (
+                <div className={css.model}>{renderSlot('conversation.input.model', { locked: modelSeatLocked })}</div>
+              )}
             </div>
             {input === undefined || sessionId === undefined ? null : <div className={activity ? css.activityExpanded : css.activity}>
               {renderSlot('conversation.input.activity', { locked, onActiveChange: setActivity })}
