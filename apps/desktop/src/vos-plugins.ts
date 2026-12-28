@@ -108,7 +108,8 @@ function treeStamp(root: string): string {
   walk(root)
   let version = ''
   try {
-    version = String((JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { version?: unknown }).version ?? '')
+    const parsed: unknown = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+    if (typeof parsed === 'object' && parsed !== null && 'version' in parsed && typeof parsed.version === 'string') version = parsed.version
   } catch (_error) {
     // A package without a readable manifest has no version part in its stamp.
   }
@@ -184,6 +185,47 @@ function nonOptionalRegistry(payload: string): string[] {
 export function vosPayloadBundles(payload: string | undefined): readonly string[] {
   if (payload === undefined || !existsSync(join(payload, 'manifest.json'))) return []
   return [...VOS_BUNDLES_BEFORE_REGISTRY, ...nonOptionalRegistry(payload)]
+}
+
+const PAYLOAD_DEFAULTS_FILENAME = '.vh-payload-defaults.json'
+
+function payloadDefaultsPath(profile: string): string {
+  return join(profile, PAYLOAD_DEFAULTS_FILENAME)
+}
+
+function readPayloadDefaults(profile: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(payloadDefaultsPath(profile), 'utf8'))
+    return Array.isArray(parsed) ? parsed.filter((name): name is string => typeof name === 'string') : []
+  } catch (_error) {
+    // An absent or unreadable marker means defaults have not been offered yet.
+    return []
+  }
+}
+
+/**
+ * Consume default-enable candidates once per bundle name. A payload bundle is offered by default only on
+ * the first launch that knows about it; afterwards the profile's `dsh.profile.bundles` (the plugin manager's
+ * own selection list) stays authoritative, so disabling a preinstalled plugin in setup or in Plugins is not
+ * undone on the next launch. Packages remain installed in the profile either way.
+ * @param profile - desktop profile directory.
+ * @param candidateBundles - payload bundles that would be enabled by default on a fresh profile.
+ * @returns subset of candidates not previously offered.
+ */
+export function consumePayloadDefaultBundles(
+  profile: string,
+  candidateBundles: readonly string[],
+): string[] {
+  const recorded = new Set(readPayloadDefaults(profile))
+  const fresh = [...new Set(candidateBundles.filter(name => !recorded.has(name)))]
+  if (fresh.length === 0) return []
+  const next = [...new Set([...recorded, ...fresh])]
+  mkdirSync(profile, { recursive: true })
+  const target = payloadDefaultsPath(profile)
+  const temporary = `${target}.${process.pid}.tmp`
+  writeFileSync(temporary, `${JSON.stringify(next, undefined, 2)}\n`, { mode: 0o600 })
+  renameSync(temporary, target)
+  return fresh
 }
 
 /**
@@ -271,6 +313,16 @@ export function stageVosPlugins(profile: string, payload: string, copy: Director
   return changed
 }
 
+/**
+ * Selectable registry plugin package names in payload order (payload-only carriers excluded).
+ * @param payload - staged payload directory.
+ * @returns package names users may toggle in setup or Plugins.
+ */
+export function payloadSelectablePluginNames(payload: string): string[] {
+  return Object.keys(readStringMap(join(payload, 'registry-plugins.json')))
+    .filter(name => !PAYLOAD_ONLY_PLUGINS.has(name))
+}
+
 /** Merge the payload into an existing profile manifest; false when absent or unchanged. */
 function applyProfileManifest(
   profile: string,
@@ -279,18 +331,19 @@ function applyProfileManifest(
   payload: string,
 ): boolean {
   const current = readProfileManifest('dsh', profile)
-  const next = mergeProfileManifest(current, manifest, declaredNames, payload)
+  const freshDefaults = consumePayloadDefaultBundles(profile, vosPayloadBundles(payload))
+  const next = mergeProfileManifest(current, manifest, declaredNames, freshDefaults)
   if (next === undefined) return false
   writeProfileManifest(profile, next)
   return true
 }
 
-/** Merge declared dependency versions and payload bundles into a profile manifest; undefined when unchanged. */
+/** Merge declared dependency versions and newly offered payload bundles into a profile manifest; undefined when unchanged. */
 function mergeProfileManifest(
   manifest: ReturnType<typeof readProfileManifest>,
   payload: VosPayloadManifest,
   declaredNames: ReadonlySet<string>,
-  payloadDir: string,
+  freshBundles: readonly string[],
 ): ReturnType<typeof readProfileManifest> | undefined {
   const dependencies = { ...(manifest.dependencies ?? {}) }
   let dependenciesDirty = false
@@ -305,10 +358,9 @@ function mergeProfileManifest(
     Reflect.deleteProperty(dependencies, name)
     dependenciesDirty = true
   }
-  const required = vosPayloadBundles(payloadDir)
   const currentBundles = manifest.dsh?.profile?.bundles ?? []
   const nextBundles = [...currentBundles]
-  for (const name of required) {
+  for (const name of freshBundles) {
     if (!nextBundles.includes(name)) nextBundles.push(name)
   }
   const bundlesDirty = nextBundles.length !== currentBundles.length

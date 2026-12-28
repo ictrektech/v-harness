@@ -1,6 +1,6 @@
 /** Desktop system tray: the always-present way back to a hidden window and the explicit quit entry. */
 
-import { Menu, nativeImage, Tray } from 'electron'
+import { Menu, nativeImage, Tray, type MenuItemConstructorOptions } from 'electron'
 import type { DesktopLocale } from './locale.ts'
 
 /** Main-process actions the tray triggers; both run the same paths as the window and application menu. */
@@ -12,6 +12,8 @@ export interface DesktopTrayOptions {
   readonly open: () => void
   /** Request quit through the same confirmation as every other quit entry. */
   readonly quit: () => void
+  /** Optional Desktop-owned entries placed after Open and before the separator. */
+  readonly extraItems?: () => readonly MenuItemConstructorOptions[]
 }
 
 /** Tray icon present for the whole run, not only while the window is hidden. */
@@ -31,12 +33,22 @@ export class DesktopTray {
     const tray = this.tray
     if (tray === undefined) return
     const { messages } = this.options.locale()
+    const extras = this.options.extraItems?.() ?? []
     tray.setToolTip(messages.aboutProduct)
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: messages.openApplication, click: () => { this.options.open() } },
+      ...extras,
       { type: 'separator' },
       { label: messages.quitApplication, click: () => { this.options.quit() } },
     ]))
+  }
+
+  /** Update the tray bitmap after an application icon switch. @param path - image or ICO path. */
+  setIconPath(path: string): void {
+    const tray = this.tray
+    if (tray === undefined || tray.isDestroyed()) return
+    const image = nativeImage.createFromPath(path)
+    if (!image.isEmpty()) tray.setImage(image)
   }
 
   /** Remove the icon; called once the quit is confirmed so no dead icon outlives the process. */

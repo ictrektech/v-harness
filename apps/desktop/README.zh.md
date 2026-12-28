@@ -223,6 +223,18 @@ Web 侧的对应命令是 `pnpm run dev:web` 与 `pnpm run start:web`，见[开�
 
 安装工作区依赖不会自动运行锁定版本 Electron 提供的独立二进制安装程序。直接运行 [Windows 控制台信号测试](tests/windows-cli-signals.spec.ts)前，在仓库根目录执行 `pnpm --filter @deepseek-ai/dsh-desktop exec install-electron`，准备锁定版本的 Electron 二进制。通过代理下载时，为该安装进程启用 `ELECTRON_GET_USE_PROXY=1`。Windows 覆盖率检查要求安装成功后，才启动带覆盖率插桩的单元测试集。
 
+<a id="desktop-setup-wizard"></a>
+
+### 桌面设置向导
+
+六步桌面设置向导在独立的 1040 × 720 窗口中运行，使用隔离的沙箱 preload（开启 `contextIsolation` 与 `sandbox`，关闭 `nodeIntegration`）和严格的 Content Security Policy。页面只加载 `renderer/setup.html` 与本地 React bundle，通过类型化的 `window.dshSetup` 桥接调用 Main，IPC 处理器只接受来自该向导窗口主 frame 的调用。
+
+六个步骤分别配置应用图标（默认或经典图标，立即生效，即使跳过向导也会保留）、插件市场与预装插件、远程连接（`remote-connection` 的 token 登录链接）、Computer Use 与系统权限（屏幕、辅助功能、麦克风的查询、请求授权与系统设置跳转；Linux 下禁用 Computer Use）、浏览器访问范围和恢复操作。VOS 预装包无论开关如何都继续随安装包离线附带：关闭某个预装插件只会停用对应 bundle 行，不会删除包；已记录在 `desktop/setup.json` 中的选择也不会被后续 payload 预置或插件 profile 创建流程强制改回。
+
+首次启动若 `<userData>/desktop/setup.json` 没有有效完成结果，向导会在 profile bundle 预置（`applyRelease`）之后、Desktop Host 启动之前运行；完成后先把 `package.json` bundles、`cordis.patch.yml` 覆盖项（保留 `!!js` 表达式与已有 config）、局域网暴露对应的 `trustedHosts` 和图标选择写入 profile，再启动 Host。在完成或跳过之前直接关闭向导会退出应用。设置 `DSH_DESKTOP_SKIP_SETUP=1` 可跳过首次启动向导；应用菜单提供“桌面设置向导…”（第 1 步）与“恢复助手…”（第 6 步）供之后重新打开。Host 运行期间重新完成向导会提示立即重启或留待下次启动生效；局域网模式生效时，菜单与托盘（启用托盘的桌面环境）会提供“复制局域网登录链接”和“导出局域网 CA 证书…”入口。
+
+局域网模式在 Host 的 loopback 服务前提供本地 HTTPS/WSS 反向代理，校验 Host 白名单并拒绝跨站请求，cookie 自动附加 `Secure`。CA 由 `node-forge` 生成，私钥通过 Electron `safeStorage` 加密保存，签发的叶子证书包含检测到的规范 IPv4 局域网地址 SAN；若系统密钥加密不可用，局域网 HTTPS 初始化会失败并记录错误码，不会明文落盘私钥。局域网客户端需先安装并信任导出的 CA 证书，再打开菜单复制的带 token 登录链接（“复制局域网登录链接”），因为局域网请求仍需通过 Host token 认证。代理监听操作系统分配的端口（所有网卡），“在浏览器中打开”仍使用本机 loopback 地址。
+
 ### 启动引导
 
 API Key 输入框初始为空，并通过 `autocomplete="new-password"` 请求 Chromium 不要自动填入已保存的登录密码。

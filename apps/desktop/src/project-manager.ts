@@ -34,7 +34,7 @@ import {
   writeProfileBundles,
 } from '@deepseek-ai/dsh-app-boot'
 import { PROFILE_TEMPLATES, type ProfileTemplate } from '@deepseek-ai/dsh-official-bundles'
-import { orderVosBundles, stageVosPlugins, vosPayloadBundles } from './vos-plugins.ts'
+import { consumePayloadDefaultBundles, orderVosBundles, stageVosPlugins, vosPayloadBundles } from './vos-plugins.ts'
 
 const PROJECT_NAME = '@deepseek-ai/dsh-desktop-runtime'
 const DSH_PACKAGE = '@deepseek-ai/dsh'
@@ -264,10 +264,11 @@ export function createPluginProfile(
   initProfile(projectDir, [...WEB_PROFILE.bundles, DESKTOP_HOST_PACKAGE])
   const manifest = readProfileManifest('dsh', projectDir)
   const bundles = manifest.dsh?.profile?.bundles ?? []
-  const next = orderVosBundles(bundles, [
-    ...(vosFlavor ? payloadBundles : []),
-    ...(vosFlavor ? ['@deepseek-ai/dsh-experimental-voice-input-bundle'] : []),
-  ], WEB_PROFILE.bundles)
+  const defaultCandidates = vosFlavor
+    ? [...new Set([...payloadBundles, '@deepseek-ai/dsh-experimental-voice-input-bundle'])]
+    : []
+  const freshBundles = consumePayloadDefaultBundles(projectDir, defaultCandidates)
+  const next = orderVosBundles(bundles, freshBundles, WEB_PROFILE.bundles)
   if (!next.includes(DESKTOP_HOST_PACKAGE)) {
     const hostIndex = next.findLastIndex(name => WEB_PROFILE.bundles.includes(name))
     next.splice(hostIndex + 1, 0, DESKTOP_HOST_PACKAGE)

@@ -12,6 +12,12 @@
     "enabled": false
   },
   {
+    "label": "桌面设置向导…"
+  },
+  {
+    "label": "恢复助手…"
+  },
+  {
     "type": "separator"
   },
   {

@@ -28,6 +28,12 @@ vi.mock('../src/shared-texture/main.ts', () => ({
   createDesktopSharedTextures: () => ({ channel: { attach: () => () => false }, reset: sharedTextures.reset, dispose: async () => {} }),
 }))
 
+const setupControl = vi.hoisted(() => ({
+  required: false,
+  openWizard: vi.fn<(options: { onComplete: (selection: unknown) => Promise<void> }) => { window: unknown; result: Promise<unknown> }>(),
+}))
+vi.mock('../src/setup-settings.ts', async importOriginal => ({ ...await importOriginal<typeof import('../src/setup-settings.ts')>(), desktopSetupRequired: () => setupControl.required, desktopSetupStateExists: () => !setupControl.required }))
+vi.mock('../src/setup-wizard-window.ts', () => ({ openSetupWizardWindow: (options: unknown) => setupControl.openWizard(options as never) }))
 vi.mock('../src/web-document.ts', () => ({
   serveWebDocument: vi.fn(), forwardWebRequest: vi.fn(),
   removeLegacyHostCookies: harness.removeLegacyHostCookies,
@@ -343,6 +349,8 @@ vi.mock('electron', () => ({
   dialog: harness.dialog,
   shell: { openExternal: harness.openExternal, showItemInFolder: harness.showItemInFolder },
   nativeTheme: harness.nativeTheme,
+  systemPreferences: { getMediaAccessStatus: () => 'granted', isTrustedAccessibilityClient: () => false, askForMediaAccess: async () => true },
+  desktopCapturer: { getSources: async () => [] },
   ipcMain: {
     on: harness.ipcOn,
     removeListener: vi.fn(),
@@ -512,6 +520,8 @@ function applicationMenuItems(): MenuItemConstructorOptions[] {
 }
 
 beforeEach(() => {
+  setupControl.required = false
+  setupControl.openWizard.mockReset()
   vi.resetModules()
   vi.clearAllMocks()
   harness.dialog.showMessageBox.mockReset()
@@ -942,7 +952,10 @@ describe('desktop main startup', () => {
     const menu = applicationMenuItems()
     const visible = menu.filter(item => item.visible !== false)
     expect(visible.map(item => item.role === 'quit' ? 'quit' : item.label ?? item.type)).toEqual([
-      messages.aboutMenu, 'separator', messages.settingsMenu, 'separator', messages.checkUpdatesMenu,
+      messages.aboutMenu, 'separator', messages.settingsMenu,
+      locale === 'en' ? 'Desktop setup wizard…' : '桌面设置向导…',
+      locale === 'en' ? 'Recovery assistant…' : '恢复助手…',
+      'separator', messages.checkUpdatesMenu,
       ...platform === 'linux' ? [] : [messages.cliCommandMenu],
       'separator', ...packaged ? [] : [messages.reloadPageMenu, messages.restartAppHostMenu],
       messages.toggleDevToolsMenu, 'separator',
@@ -1523,7 +1536,7 @@ describe('desktop main startup', () => {
     expect(() => handler(event, 'application', NaN, 34)).toThrow('invalid popup request')
     const application = handler(event, 'application', 48, 34)
     expect(harness.menu.buildFromTemplate.mock.lastCall![0].map(item => item.label ?? item.type)).toEqual([
-      '关于 DeepSeek Harness', 'separator', '设置…', 'separator', '检查更新…', ...platform === 'win32' ? ['管理 dsh 命令…'] : [],
+      '关于 DeepSeek Harness', 'separator', '设置…', '桌面设置向导…', '恢复助手…', 'separator', '检查更新…', ...platform === 'win32' ? ['管理 dsh 命令…'] : [],
       'separator', zh.toggleDevToolsMenu, 'separator', platform === 'win32' ? '退出' : '退出 DeepSeek Harness',
     ])
     expect(harness.popup.mock.lastCall![0]).toMatchObject({ window, x: 48, y: 34 })
@@ -1587,8 +1600,39 @@ describe('desktop main startup', () => {
       [en.substitutionsMenu, [['showSubstitutions'], ['separator'], ['toggleSmartQuotes'], ['toggleSmartDashes'], ['toggleTextReplacement']]],
       [en.speechMenu, [['startSpeaking'], ['stopSpeaking']]]])
     const application = template[0]!.submenu as MenuItemConstructorOptions[]
-    expect(application.filter(item => item.visible !== false).map(describeItem)).toEqual(['about', 'separator', en.settingsMenu, 'separator', en.checkUpdatesMenu, en.cliCommandMenu, 'separator', 'toggleDevTools', 'separator', 'hide', 'hideOthers', 'unhide', 'separator', 'quit'])
+    expect(application.filter(item => item.visible !== false).map(describeItem)).toEqual(['about', 'separator', en.settingsMenu, 'Desktop setup wizard…', 'Recovery assistant…', 'separator', en.checkUpdatesMenu, en.cliCommandMenu, 'separator', 'toggleDevTools', 'separator', 'hide', 'hideOthers', 'unhide', 'separator', 'quit'])
     expect(harness.menu.setApplicationMenu).toHaveBeenCalledOnce()
+  })
+
+  it('runs first-run setup before starting Host and proceeds after completion', async () => {
+    setupControl.required = true
+    const applySetup = vi.spyOn(await import('../src/setup-profile.ts'), 'applySetupToProfile').mockResolvedValue()
+    const selection = {
+      appIcon: 'default', marketEnabled: false, market: 'official', customIndexEnabled: false,
+      customIndexUrl: 'https://example.com/index.json', payloadPlugins: {}, remoteControl: false,
+      computerUse: false, browserAccess: false, networkExposure: 'loopback',
+    }
+    let finishWizard!: () => void
+    const wizardResult = new Promise<void>((resolve) => { finishWizard = resolve })
+    setupControl.openWizard.mockImplementation((options) => {
+      const typed = options
+      return {
+        window: { hide: vi.fn(), isDestroyed: () => false },
+        result: wizardResult.then(async () => {
+          await typed.onComplete(selection)
+          return { action: 'completed' }
+        }),
+      }
+    })
+    await import('../src/main.ts')
+    await harness.preparing.promise
+    harness.prepared.resolve()
+    await vi.waitFor(() =>{  expect(setupControl.openWizard).toHaveBeenCalledTimes(1) })
+    expect(harness.hosts).toHaveLength(0)
+    finishWizard()
+    await harness.hostStarted.promise
+    expect(applySetup).toHaveBeenCalledWith('desktop-test-profile', selection, expect.anything())
+    expect(harness.hosts.length).toBeGreaterThan(0)
   })
 
   it.each(['en-US', 'zh-CN'])('localizes macOS application commands without changing the application name (%s)', async (locale) => {

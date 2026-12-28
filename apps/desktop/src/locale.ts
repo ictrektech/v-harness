@@ -221,6 +221,14 @@ export const en = {
   mandatoryCopyFailed: 'Could not copy the link. Select and copy it below.',
   mandatoryAddress: 'Download link',
   mandatoryNotification: 'Return to the application to confirm installation and restart.',
+  setupWizardMenu: 'Desktop setup wizard…',
+  recoveryAssistantMenu: 'Recovery assistant…',
+  openInBrowserMenu: 'Open in browser',
+  copyLanLinkMenu: 'Copy LAN login link',
+  exportLanCaMenu: 'Export LAN CA certificate…',
+  exportLanCaDialogTitle: 'Export LAN CA certificate',
+  setupRestartTitle: 'Restart desktop to apply settings?',
+  setupRestartMessage: 'Updated plugin and access settings take effect after restart.',
 } as const
 
 /** Every Desktop locale supplies the complete English key set. */
@@ -447,6 +455,14 @@ export const zh = {
   mandatoryCopyFailed: '复制失败，请手动选择并复制下方链接。',
   mandatoryAddress: '下载链接',
   mandatoryNotification: '返回应用确认安装并重启。',
+  setupWizardMenu: '桌面设置向导…',
+  recoveryAssistantMenu: '恢复助手…',
+  openInBrowserMenu: '在浏览器中打开',
+  copyLanLinkMenu: '复制局域网登录链接',
+  exportLanCaMenu: '导出局域网 CA 证书…',
+  exportLanCaDialogTitle: '导出局域网 CA 证书',
+  setupRestartTitle: '重启桌面环境以应用设置？',
+  setupRestartMessage: '新的插件与访问设置将在重启后生效。',
 } as const satisfies DesktopMessages
 
 /** Japanese copy, checked against the English keys. */
@@ -671,6 +687,14 @@ export const ja = {
   mandatoryCopyFailed: 'リンクをコピーできませんでした。以下から選択してコピーしてください。',
   mandatoryAddress: 'ダウンロードリンク',
   mandatoryNotification: 'アプリに戻り、インストールと再起動を確認してください。',
+  setupWizardMenu: 'デスクトップ初期設定…',
+  recoveryAssistantMenu: 'リカバリーヘルプ…',
+  openInBrowserMenu: 'ブラウザで開く',
+  copyLanLinkMenu: 'LAN ログインリンクをコピー',
+  exportLanCaMenu: 'LAN CA 証明書を書き出し…',
+  exportLanCaDialogTitle: 'LAN CA 証明書を書き出し',
+  setupRestartTitle: '設定を適用するためにデスクトップを再起動しますか？',
+  setupRestartMessage: '更新されたプラグインとアクセス設定は再起動後に反映されます。',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -895,6 +919,14 @@ export const es = {
   mandatoryCopyFailed: 'No se pudo copiar el enlace. Selecciónelo y cópielo a continuación.',
   mandatoryAddress: 'Enlace de descarga',
   mandatoryNotification: 'Regrese a la aplicación para confirmar la instalación y reiniciar.',
+  setupWizardMenu: 'Asistente de configuración…',
+  recoveryAssistantMenu: 'Asistente de recuperación…',
+  openInBrowserMenu: 'Abrir en el navegador',
+  copyLanLinkMenu: 'Copiar enlace de acceso LAN',
+  exportLanCaMenu: 'Exportar certificado CA de LAN…',
+  exportLanCaDialogTitle: 'Exportar certificado CA de LAN',
+  setupRestartTitle: '¿Reiniciar el escritorio para aplicar los cambios?',
+  setupRestartMessage: 'Los cambios de plugins y acceso se aplican tras reiniciar.',
 } satisfies DesktopMessages
 
 /** French dictionary, checked against the English keys. */
@@ -1119,6 +1151,14 @@ export const fr = {
   mandatoryCopyFailed: 'Impossible de copier le lien. Sélectionnez-le et copiez-le ci-dessous.',
   mandatoryAddress: 'Lien de téléchargement',
   mandatoryNotification: "Revenez à l'application pour confirmer l'installation et redémarrer.",
+  setupWizardMenu: 'Assistant de configuration…',
+  recoveryAssistantMenu: 'Assistant de récupération…',
+  openInBrowserMenu: 'Ouvrir dans le navigateur',
+  copyLanLinkMenu: 'Copier le lien de connexion LAN',
+  exportLanCaMenu: 'Exporter le certificat CA LAN…',
+  exportLanCaDialogTitle: 'Exporter le certificat CA LAN',
+  setupRestartTitle: 'Redémarrer le bureau pour appliquer les réglages ?',
+  setupRestartMessage: 'Les modifications des plugins et de l’accès prennent effet après redémarrage.',
 } satisfies DesktopMessages
 
 /** German dictionary, checked against the English keys. */
@@ -1343,6 +1383,14 @@ export const de = {
   mandatoryCopyFailed: 'Der Link konnte nicht kopiert werden. Wählen Sie es aus und kopieren Sie es unten.',
   mandatoryAddress: 'Download-Link',
   mandatoryNotification: 'Kehren Sie zur Anwendung zurück, um die Installation zu bestätigen und neu zu starten.',
+  setupWizardMenu: 'Einrichtungsassistent…',
+  recoveryAssistantMenu: 'Wiederherstellungshilfe…',
+  openInBrowserMenu: 'Im Browser öffnen',
+  copyLanLinkMenu: 'LAN-Anmeldelink kopieren',
+  exportLanCaMenu: 'LAN-CA-Zertifikat exportieren…',
+  exportLanCaDialogTitle: 'LAN-CA-Zertifikat exportieren',
+  setupRestartTitle: 'Desktop zum Übernehmen der Einstellungen neu starten?',
+  setupRestartMessage: 'Plugin- und Zugriffseinstellungen werden nach dem Neustart wirksam.',
 } satisfies DesktopMessages
 
 /** Russian dictionary, checked against the English keys. */
@@ -1567,6 +1615,14 @@ export const ru = {
   mandatoryCopyFailed: 'Не удалось скопировать ссылку. Выделите и скопируйте ее ниже.',
   mandatoryAddress: 'Ссылка для скачивания',
   mandatoryNotification: 'Вернитесь в приложение, чтобы подтвердить установку и перезапуск.',
+  setupWizardMenu: 'Мастер настройки…',
+  recoveryAssistantMenu: 'Помощник восстановления…',
+  openInBrowserMenu: 'Открыть в браузере',
+  copyLanLinkMenu: 'Копировать ссылку входа в LAN',
+  exportLanCaMenu: 'Экспорт сертификата CA LAN…',
+  exportLanCaDialogTitle: 'Экспорт сертификата CA LAN',
+  setupRestartTitle: 'Перезапустить среду рабочего стола для применения настроек?',
+  setupRestartMessage: 'Изменения плагинов и доступа вступят в силу после перезапуска.',
 } satisfies DesktopMessages
 
 /** Portuguese dictionary, checked against the English keys. */
@@ -1791,6 +1847,14 @@ export const pt = {
   mandatoryCopyFailed: 'Não foi possível copiar o link. Selecione e copie abaixo.',
   mandatoryAddress: 'Link de download',
   mandatoryNotification: 'Retorne ao aplicativo para confirmar a instalação e reinicie.',
+  setupWizardMenu: 'Assistente de configuração…',
+  recoveryAssistantMenu: 'Assistente de recuperação…',
+  openInBrowserMenu: 'Abrir no navegador',
+  copyLanLinkMenu: 'Copiar link de login da LAN',
+  exportLanCaMenu: 'Exportar certificado CA da LAN…',
+  exportLanCaDialogTitle: 'Exportar certificado CA da LAN',
+  setupRestartTitle: 'Reiniciar a área de trabalho para aplicar as configurações?',
+  setupRestartMessage: 'As alterações de plugins e acesso entram em vigor após reiniciar.',
 } satisfies DesktopMessages
 
 /** Replace the upstream product name with the selected Desktop brand. */

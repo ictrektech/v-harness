@@ -87,6 +87,23 @@ export default defineConfig([
           },
         },
       })
+      await build({
+        configFile: false,
+        root: fileURLToPath(new URL('.', import.meta.url)),
+        esbuild: { jsx: 'automatic' },
+        define: { 'process.env.NODE_ENV': JSON.stringify('production') },
+        build: {
+          outDir: 'lib/setup',
+          emptyOutDir: true,
+          lib: {
+            entry: 'src/client/setup.tsx',
+            formats: ['iife'],
+            name: 'DesktopSetup',
+            fileName: () => 'setup.js',
+            cssFileName: 'setup',
+          },
+        },
+      })
     },
     outDir: 'lib',
     format: ['esm'],
@@ -97,7 +114,7 @@ export default defineConfig([
     clean: false,
     deps: { neverBundle: ['electron'] },
   },
-  ...(['preload-app', 'preload-welcome', 'preload-platform-account', 'preload-mandatory', 'preload-update-dialog'] as const).map(name => ({
+  ...(['preload-app', 'preload-welcome', 'preload-setup', 'preload-platform-account', 'preload-mandatory', 'preload-update-dialog'] as const).map(name => ({
     // Sandboxed Electron preloads run as CommonJS even though the application package is ESM.
     entry: { [name]: `lib/types/${name}.js` },
     plugins: [packagedImportsPlugin(preloadImports)],

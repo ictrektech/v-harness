@@ -21,6 +21,7 @@ import {
   Menu,
   powerMonitor,
   nativeImage,
+  safeStorage,
   nativeTheme,
   protocol,
   session,
@@ -54,6 +55,26 @@ import { pruneCrashReports, RendererConsoleTail, writeCrashReport, type CrashRep
 import { OperationJournal } from './operation-journal.ts'
 import { runOperationReportJob, type OperationReportJobResult } from './operation-report-job.ts'
 import { openWelcomeWindow } from './welcome-window.ts'
+import { readProfileManifest } from '@deepseek-ai/dsh-app-boot'
+import { appTrayIconPath, applyAppIcon } from './app-icon.ts'
+import { DesktopLanAccess } from './lan-access.ts'
+import { desktopLanAddresses } from './lan-addresses.ts'
+import {
+  desktopSetupRequired,
+  desktopSetupStateExists,
+  readDesktopSetupState,
+  readSavedAppIcon,
+  writeDesktopSetupState,
+  writeSavedAppIcon,
+} from './setup-settings.ts'
+import { applySetupToProfile, readProfileSetupSnapshot } from './setup-profile.ts'
+import { openSetupWizardWindow } from './setup-wizard-window.ts'
+import {
+  DEFAULT_SETUP_MARKET_INDEX_URL,
+  type DesktopAppIcon,
+  type SetupWizardSelection,
+  type SetupWizardState,
+} from './setup-wizard-api.ts'
 import { WELCOME_IPC, needsWelcome, type WelcomeNotice } from './welcome-api.ts'
 import { connectDesktopWelcome, type DesktopWelcomeBackend } from './welcome-backend.ts'
 import { DesktopUpdateJournal } from './update-journal.ts'
@@ -652,6 +673,18 @@ async function main(): Promise<void> {
   let hostCookie: string | undefined
   const browserGuests = new DesktopBrowserGuests(() => hostUrl)
   let injections: readonly unknown[] = []
+  let hostLoginUrl: string | undefined
+  let setupWindow: BrowserWindow | undefined
+  let setupActive = false
+  const initialSetupState = readDesktopSetupState(app.getPath('userData'))
+  let desktopAppIcon: DesktopAppIcon = readSavedAppIcon(app.getPath('userData'))
+  let browserAccessEnabled = initialSetupState?.browserAccess ?? false
+  let networkExposure: 'loopback' | 'lan' = initialSetupState?.networkExposure ?? 'loopback'
+  const lanAccess = new DesktopLanAccess(app.getPath('userData'), {
+    available: () => safeStorage.isEncryptionAvailable(),
+    seal: plaintext => safeStorage.encryptString(Buffer.from(plaintext).toString('utf8')),
+    open: sealed => Buffer.from(safeStorage.decryptString(Buffer.from(sealed))),
+  }, `${desktopProductName} Desktop Local CA`)
   let welcomeBackend: DesktopWelcomeBackend | undefined
   let reportedLaunch = false
   let analyticsEnabled = false
@@ -762,11 +795,13 @@ async function main(): Promise<void> {
         const cookie = ready.authenticationCookie
         hostCookie = cookie
         hostUrl = ready.url
+        hostLoginUrl = ready.loginUrl
         void removeLegacyHostCookies(session.defaultSession.cookies, ready.url)
           .catch((error: unknown) => { console.error('desktop: legacy Host cookie cleanup failed', error) })
         if (ready.injections === undefined) throw new Error('Desktop Host did not provide boot injections')
         injections = ready.injections
         welcomeBackend = connectDesktopWelcome(ready.url, cookie)
+        await syncLanAccess()
         analyticsEnabled = await welcomeBackend.analyticsEnabled().catch(() => false)
         if (!reportedLaunch) { reportedLaunch = true; void track('desktop_app_launch', {}) }
         stopAccount?.()
@@ -816,6 +851,8 @@ async function main(): Promise<void> {
       },
       stop: async () => {
         analyticsEnabled = false
+        hostLoginUrl = undefined
+        await lanAccess.dispose()
         stopAccount?.()
         try { await host.stop(requireCleanStop) }
         catch (error) {
@@ -1511,6 +1548,188 @@ async function main(): Promise<void> {
       default: return { role: 'quit' }
     }
   }
+  async function syncLanAccess(): Promise<void> {
+    const snapshot = await lanAccess.sync({
+      enabled: browserAccessEnabled,
+      networkExposure,
+      hostUrl,
+      tokenLoginUrl: hostLoginUrl,
+      addresses: desktopLanAddresses(),
+    })
+    if (snapshot.state === 'failed') console.warn('desktop LAN HTTPS edge unavailable:', snapshot.errorCode)
+    refreshApplicationMenu()
+  }
+
+  function iconLocations(icon: DesktopAppIcon) {
+    return { platform: process.platform, packaged: app.isPackaged, appPath: app.getAppPath(), resourcesPath: process.resourcesPath, icon }
+  }
+
+  function applyIconChoice(icon: DesktopAppIcon): void {
+    applyAppIcon(iconLocations(icon), {
+      app,
+      shell,
+      createEmptyImage: () => nativeImage.createEmpty(),
+      createImageFromPath: path => nativeImage.createFromPath(path),
+      windows: () => BrowserWindow.getAllWindows(),
+      tray: () => undefined,
+      shortcutName: desktopProductName,
+      desktopId: manifest !== null && typeof manifest === 'object' && 'desktopName' in manifest && typeof manifest.desktopName === 'string'
+        ? manifest.desktopName : 'deepseek-harness.desktop',
+    })
+    tray?.setIconPath(appTrayIconPath(iconLocations(icon)))
+  }
+
+  function buildWizardInitialState(required: boolean, initialStep: number): SetupWizardState {
+    const snap = readProfileSetupSnapshot(paths.profile, pluginsDir, DEFAULT_SETUP_MARKET_INDEX_URL)
+    const manifest = existsSync(join(paths.profile, 'package.json'))
+      ? readProfileManifest('dsh', paths.profile)
+      : {}
+    const dshMarketAvailable = snap.payloadPluginNames.includes('dshmarket')
+      || existsSync(join(paths.profile, 'node_modules', 'dshmarket', 'package.json'))
+    const initialMarket = snap.market === 'dsh-market' && dshMarketAvailable ? 'dsh-market' : 'official'
+    return {
+      profile: 'desktop',
+      platform: process.platform,
+      required,
+      initialStep,
+      appIcon: desktopAppIcon,
+      marketEnabled: snap.marketEnabled,
+      market: initialMarket,
+      customIndexEnabled: snap.customIndexEnabled,
+      customIndexUrl: snap.customIndexUrl,
+      payloadPlugins: snap.payloadPluginNames.map(name => ({
+        name,
+        version: manifest.dependencies?.[name] ?? '',
+        enabled: snap.payloadPlugins[name] !== false,
+      })),
+      remoteControl: snap.remoteControl,
+      computerUse: snap.computerUse,
+      browserAccess: browserAccessEnabled,
+      networkExposure,
+      dshMarketAvailable,
+      defaultIndexUrl: DEFAULT_SETUP_MARKET_INDEX_URL,
+      lanAddresses: [...desktopLanAddresses()],
+    }
+  }
+
+  async function exportLanCa(): Promise<void> {
+    const options = {
+      title: currentDesktopLocale().messages.exportLanCaDialogTitle,
+      defaultPath: join(app.getPath('downloads'), `${desktopProductName}-Local-CA.pem`),
+      filters: [{ name: 'PEM certificate', extensions: ['pem', 'crt'] }],
+    }
+    const parent = setupWindow ?? currentDialogWindow()
+    const result = parent === undefined ? await dialog.showSaveDialog(options) : await dialog.showSaveDialog(parent, options)
+    if (result.canceled || result.filePath === '') return
+    await lanAccess.exportCertificate(result.filePath, desktopLanAddresses())
+  }
+
+  function wizardOperations(required: boolean, initialStep: number) {
+    return {
+      initialState: buildWizardInitialState(required, initialStep),
+      locale,
+      onIcon: async (icon: DesktopAppIcon) => {
+        desktopAppIcon = icon
+        applyIconChoice(icon)
+        await writeSavedAppIcon(app.getPath('userData'), icon)
+      },
+      onComplete: async (selection: SetupWizardSelection) => {
+        await applySetupToProfile(paths.profile, selection, {
+          payloadDir: pluginsDir,
+          defaultIndexUrl: DEFAULT_SETUP_MARKET_INDEX_URL,
+          lanAddresses: desktopLanAddresses(),
+        })
+        desktopAppIcon = selection.appIcon
+        browserAccessEnabled = selection.browserAccess
+        networkExposure = selection.networkExposure
+        await writeDesktopSetupState(app.getPath('userData'), {
+          version: 1,
+          outcome: 'completed',
+          appIcon: selection.appIcon,
+          browserAccess: selection.browserAccess,
+          networkExposure: selection.networkExposure,
+        })
+      },
+      onSkip: async () => {
+        await writeDesktopSetupState(app.getPath('userData'), {
+          version: 1,
+          outcome: 'skipped',
+          appIcon: desktopAppIcon,
+          browserAccess: browserAccessEnabled,
+          networkExposure,
+        })
+      },
+      onDisablePlugins: async () => { await manager.disableAllPlugins() },
+      onExportLanCa: exportLanCa,
+    }
+  }
+
+  async function restartBackendForSetup(): Promise<void> {
+    if (backend.state.phase === 'starting' || backend.host !== undefined) await backend.stop()
+    welcomeBackend = undefined
+    hostUrl = undefined
+    hostCookie = undefined
+    hostLoginUrl = undefined
+    injections = []
+    await backend.start(async () => { await Promise.all([manager.applyRelease(), prepareHostEnvironment()]) })
+    navigation = undefined
+    await navigateMain(applicationUrl)
+    if (enteredWorkspace) await enterWorkspace({ activate: true })
+    else await openInitialWindow()
+  }
+
+  async function openReopenedWizard(initialStep: number): Promise<void> {
+    if (quitting || recovery.active || isMandatory()) return
+    if (setupWindow !== undefined && !setupWindow.isDestroyed()) {
+      setupWindow.show()
+      setupWindow.focus()
+      return
+    }
+    const hostWasRunning = backend.state.phase === 'ready' && backend.host !== undefined
+    setupActive = true
+    try {
+      const wizard = openSetupWizardWindow(wizardOperations(false, initialStep))
+      setupWindow = wizard.window
+      const outcome = await wizard.result
+      setupWindow = undefined
+      if (isQuitting() || outcome.action !== 'completed' || !hostWasRunning) return
+      const messages = currentDesktopLocale().messages
+      const zh = locale.id.startsWith('zh')
+      const answer = await dialog.showMessageBox({
+        type: 'question',
+        title: messages.setupRestartTitle,
+        message: messages.setupRestartMessage,
+        detail: zh ? '正在运行的任务会中断。选择“稍后重启”则保留到下次启动时生效。' : 'Running tasks will be interrupted. Choose Later to apply on the next launch.',
+        buttons: zh ? ['稍后重启', '立即重启'] : ['Later', 'Restart now'],
+        defaultId: 1,
+        cancelId: 0,
+      })
+      if (answer.response === 1 && !isQuitting()) {
+        await restartBackendForSetup().catch((error: unknown) => { reportFatal(error, 'main') })
+      }
+    } finally {
+      setupActive = false
+    }
+  }
+
+  function desktopFeatureMenuItems(): MenuItemConstructorOptions[] {
+    const messages = currentDesktopLocale().messages
+    const lanSnapshot = lanAccess.snapshot()
+    const browserOpenUrl = hostLoginUrl ?? hostUrl
+    const lanUrl = lanSnapshot.state === 'ready' ? lanSnapshot.urls[0] : undefined
+    return [
+      { label: messages.setupWizardMenu, click: () => { void openReopenedWizard(0) } },
+      { label: messages.recoveryAssistantMenu, click: () => { void openReopenedWizard(5) } },
+      ...(browserAccessEnabled && browserOpenUrl !== undefined
+        ? [{ label: messages.openInBrowserMenu, click: () => { void shell.openExternal(browserOpenUrl) } }] : []),
+      ...(lanUrl !== undefined
+        ? [
+          { label: messages.copyLanLinkMenu, click: () => { void clipboard.writeText(lanUrl) } },
+          { label: messages.exportLanCaMenu, click: () => { void exportLanCa().catch((error: unknown) => { console.error(error) }) } },
+        ] : []),
+    ]
+  }
+
   const applicationItems = (): MenuItemConstructorOptions[] => [
     process.platform === 'win32' || process.platform === 'linux'
       ? { label: currentDesktopLocale().messages.aboutMenu,
@@ -1519,6 +1738,7 @@ async function main(): Promise<void> {
     { type: 'separator' },
     shortcuts.settingsMenuItem(currentDesktopLocale().messages.settingsMenu,
       enteredWorkspace && !isMandatory(), () => { focusPrimaryWindow() }),
+    ...desktopFeatureMenuItems(),
     { type: 'separator' },
     { label: currentDesktopLocale().messages.checkUpdatesMenu, click: () => { void openUpdatePrompt(true) } },
     ...process.platform === 'darwin' || process.platform === 'win32'
@@ -1561,8 +1781,8 @@ async function main(): Promise<void> {
   const createDesktopTray = (): void => {
     // The tray is the way back to a hidden window; without it, relaunching the application still focuses it.
     try {
-      tray = new DesktopTray({ iconPath: process.platform === 'linux' ? applicationIconPath : trayIconPath, locale: currentDesktopLocale,
-        open: () => { focusPrimaryWindow() }, quit: () => { app.quit() } })
+      tray = new DesktopTray({ iconPath: desktopAppIcon === 'default' ? (process.platform === 'linux' ? applicationIconPath : trayIconPath) : appTrayIconPath(iconLocations(desktopAppIcon)), locale: currentDesktopLocale,
+        open: () => { focusPrimaryWindow() }, quit: () => { app.quit() }, extraItems: desktopFeatureMenuItems })
     } catch (error) { console.warn('desktop tray: unavailable', error) }
   }
   if (process.platform === 'win32' || (process.platform === 'linux' && desktopSettings.linuxTrayEnabled && await hasLinuxTrayHost())) createDesktopTray()
@@ -1879,6 +2099,12 @@ async function main(): Promise<void> {
 
   focusPrimaryWindow = (secondLaunch = false) => {
     if (quitting) return
+    if (setupWindow !== undefined && !setupWindow.isDestroyed()) {
+      if (setupWindow.isMinimized()) setupWindow.restore()
+      setupWindow.show()
+      setupWindow.focus()
+      return
+    }
     if (isMandatory()) {
       if (mainWindow) pendingLinuxCloses.delete(mainWindow)
       mandatoryUI?.focus()
@@ -1929,6 +2155,7 @@ async function main(): Promise<void> {
     tray?.dispose()
     stopAccount?.()
     if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) welcomeWindow.hide()
+    if (setupWindow !== undefined && !setupWindow.isDestroyed()) setupWindow.hide()
     if (mainWindow !== undefined && !mainWindow.isDestroyed()) mainWindow.hide()
     updateSchedule.dispose()
     updateDialog.dispose()
@@ -1941,6 +2168,7 @@ async function main(): Promise<void> {
       platformView.dispose(),
       disposeFileDrag(),
       Promise.resolve(vosRuntime?.closeVosRuntime()),
+      lanAccess.dispose(),
     ].map(cleanup => cleanup.catch((error: unknown) => { console.error(error) })))
       .then(() => { app.quit() })
   }
@@ -1966,7 +2194,7 @@ async function main(): Promise<void> {
       if (approved) { finishQuit(); return }
       // Keep a live Linux welcome window hidden or minimized when a tray quit is cancelled.
       if (process.platform === 'linux' && welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) return
-      if (!enteredWorkspace && !recovery.active) void showWelcome().catch((error: unknown) => { reportFatal(error, 'main') })
+      if (!enteredWorkspace && !recovery.active && !setupActive) void showWelcome().catch((error: unknown) => { reportFatal(error, 'main') })
     }).catch((error: unknown) => { console.error(error); if (!quitting && !shellInstallerOwnsQuit) finishQuit() })
   })
 
@@ -2019,6 +2247,29 @@ async function main(): Promise<void> {
     }).catch((error: unknown) => { console.error(error) })
   }
   automaticCheck()
+  if (desktopAppIcon !== 'default') {
+    try { applyIconChoice(desktopAppIcon) } catch (error) { console.warn('desktop icon restore failed', error) }
+  }
+  if (desktopSetupRequired({
+    markerExists: desktopSetupStateExists(app.getPath('userData')),
+    skipSetup: process.env.DSH_DESKTOP_SKIP_SETUP === '1',
+  })) {
+    setupActive = true
+    try {
+      await manager.applyRelease()
+      const wizard = openSetupWizardWindow(wizardOperations(true, 0))
+      setupWindow = wizard.window
+      const outcome = await wizard.result
+      setupWindow = undefined
+      if (isQuitting()) return
+      if (outcome.action === 'closed') {
+        quitWithoutConfirmation()
+        return
+      }
+    } finally {
+      setupActive = false
+    }
+  }
   await reconcileBackend().catch(() => undefined)
   // Window lifecycle callbacks run while backend startup is pending.
   if (isQuitting()) return

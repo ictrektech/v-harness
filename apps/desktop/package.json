@@ -63,7 +63,9 @@
     "ws": "^8.21.3",
     "@deepseek-ai/dsh-api-gateway": "workspace:*",
     "@deepseek-ai/dsh-error": "workspace:*",
-    "@deepseek-ai/cordis": "workspace:~"
+    "@deepseek-ai/cordis": "workspace:~",
+    "node-forge": "1.4.0",
+    "yaml": "^2.8.1"
   },
   "devDependencies": {
     "@deepseek-ai/dsh-shared-texture": "workspace:*",

@@ -12,6 +12,12 @@
     "enabled": false
   },
   {
+    "label": "Desktop setup wizard…"
+  },
+  {
+    "label": "Recovery assistant…"
+  },
+  {
     "type": "separator"
   },
   {

@@ -223,6 +223,18 @@ The [native/renderer keyboard tests](tests/keyboard.spec.ts) compile as part of 
 
 Dependency installation does not run the locked Electron package's separate binary installer. Before running the [Windows console-signal tests](tests/windows-cli-signals.spec.ts) directly, prepare the locked Electron binary with `pnpm --filter @deepseek-ai/dsh-desktop exec install-electron` from the repository root. For downloads through a proxy, enable `ELECTRON_GET_USE_PROXY=1` for that installer process. Windows coverage aggregates require successful provisioning before the instrumented unit inventory starts.
 
+<a id="desktop-setup-wizard"></a>
+
+### Desktop setup wizard
+
+The six-step setup wizard runs in its own 1040 × 720 window with an isolated sandboxed preload (`contextIsolation` and `sandbox` enabled, `nodeIntegration` disabled) and strict Content Security Policy. It loads `renderer/setup.html` and local React bundles only, and exposes a typed `window.dshSetup` bridge whose IPC handlers accept calls only from the wizard window's main frame.
+
+Steps cover the application icon (Default or Classic, applied immediately and remembered even when skipped), plugin market and preinstalled plugins, remote connection (`remote-connection` token links), Computer Use and OS permissions (screen, accessibility, microphone query, request, and system settings links; Computer Use is disabled on Linux), browser access scope, and recovery actions. VOS payload packages stay bundled offline either way: turning a payload plugin off disables its bundle row instead of removing the package, and choices recorded in `desktop/setup.json` are not overwritten by later payload staging or plugin profile creation.
+
+On a first launch without a valid `<userData>/desktop/setup.json` outcome, the wizard runs after profile bundle staging (`applyRelease`) and before the Desktop Host starts, and completing it applies `package.json` bundles, `cordis.patch.yml` overrides (preserving `!!js` expressions and existing configs), `trustedHosts` for LAN exposure, and the icon choice before Host startup. Closing the wizard before completing or skipping quits the application. Set `DSH_DESKTOP_SKIP_SETUP=1` to bypass the first-run wizard; the application menu offers “Desktop setup wizard…” (step 1) and “Recovery assistant…” (step 6) for reopening it later. Completing a reopened wizard while the Host is running offers an immediate restart or applies the changes on the next launch, and the menu and tray (where enabled) expose LAN login-link copy and CA certificate export when LAN mode is active.
+
+LAN exposure serves a local HTTPS/WSS reverse proxy to the loopback Host, guarded by a Host allowlist and cross-site checks with `Secure` cookies. The CA is generated with `node-forge`, its private key is sealed with Electron `safeStorage`, and leaf certificates carry SANs for the detected canonical IPv4 LAN addresses; if OS key encryption is unavailable, LAN HTTPS setup fails and logs its error code instead of storing an unprotected key. LAN clients must install and trust the exported CA certificate and open the token-bearing login link from the menu (“Copy LAN login link”), because LAN requests still authenticate with the Host token. The proxy listens on an OS-assigned port on all interfaces, and “Open in browser” continues to use the local loopback URL.
+
 ### Startup onboarding
 
 The API-key input starts empty and uses `autocomplete="new-password"` to ask Chromium not to autofill saved login passwords.

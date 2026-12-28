@@ -197,3 +197,26 @@ describe('stageVosPlugins', () => {
     expect(existsSync(join(profile, 'package.json'))).toBe(false)
   })
 })
+
+describe('payload bundle default enablement is non-forcing', () => {
+  it('offers payload bundles once and does not re-add a plugin disabled later', () => {
+    writePayload()
+    writeProfileManifest({}, ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@deepseek-ai/dsh-desktop-host'])
+    expect(stageVosPlugins(profile, payload)).toBe(true)
+    let bundles = (JSON.parse(readFileSync(join(profile, 'package.json'), 'utf8')) as { dsh: { profile: { bundles: string[] } } }).dsh.profile.bundles
+    expect(bundles).toContain('dshmarket')
+    expect(bundles).toContain('@xmanrui/dsh-im')
+
+    bundles = bundles.filter(name => name !== 'dshmarket')
+    writeFileSync(join(profile, 'package.json'), JSON.stringify({
+      name: 'dsh-profile-desktop', private: true,
+      dependencies: { dshmarket: '1.88.2', '@xmanrui/dsh-im': '5.14.1' },
+      dsh: { profile: { bundles } },
+    }, undefined, 2))
+    stageVosPlugins(profile, payload)
+    const after = (JSON.parse(readFileSync(join(profile, 'package.json'), 'utf8')) as { dsh: { profile: { bundles: string[] } }; dependencies: Record<string, string> })
+    expect(after.dsh.profile.bundles).not.toContain('dshmarket')
+    expect(after.dsh.profile.bundles).toContain('@xmanrui/dsh-im')
+    expect(after.dependencies.dshmarket).toBe('1.88.2')
+  })
+})

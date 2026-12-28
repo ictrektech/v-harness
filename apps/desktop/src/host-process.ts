@@ -34,6 +34,7 @@ interface ReadyEvent {
   readonly type: 'ready'
   readonly url: string
   readonly injections?: readonly unknown[] | undefined
+  readonly loginUrl?: string | undefined
 }
 
 interface FatalEvent {
@@ -108,6 +109,7 @@ function isDesktopHostEvent(message: unknown): message is DesktopHostEvent {
       return true
     case 'ready':
       return isOwnedHostUrl(candidate.url)
+        && (candidate.loginUrl === undefined || (typeof candidate.loginUrl === 'string' && candidate.loginUrl.startsWith('http://127.0.0.1:') && candidate.loginUrl.includes('token=')))
     case 'platform-session': {
       const session = candidate.session
       if (session === null) return true
@@ -166,6 +168,8 @@ export interface DesktopHostReady {
   readonly injections?: readonly unknown[] | undefined
   /** Cookie header for the owned Host; synthesized locally and never received from the renderer. */
   readonly authenticationCookie: string
+  /** Authenticated token login URL for an ordinary local browser; retained in main memory only. */
+  readonly loginUrl?: string | undefined
 }
 
 /** The child has exited, but task teardown did not finish successfully. */
@@ -311,7 +315,12 @@ export class DesktopHostProcess {
       else if (message.type === 'ready') {
         void this.#authentication.readyCookie().then((authenticationCookie) => {
           if (this.failureReported || this.stopping) return
-          this.readyResolve({ url: message.url, injections: message.injections, authenticationCookie })
+          this.readyResolve({
+            url: message.url,
+            injections: message.injections,
+            authenticationCookie,
+            ...(message.loginUrl === undefined ? {} : { loginUrl: message.loginUrl }),
+          })
         }, (error: unknown) => {
           this.fail(error instanceof Error ? error : new Error(String(error)))
           child.kill('SIGTERM')
