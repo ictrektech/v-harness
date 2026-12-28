@@ -3680,6 +3680,11 @@ export interface StreamableHttpConfig {
   url: string
   /** Additional headers attached to MCP requests. */
   headers: Record<string, string>
+  /**
+   * Optional header name carrying the calling Session id on each Agent tool
+   * call's HTTP requests. Omit to send no Session header.
+   */
+  sessionIdHeader?: string
   /** Timeout per tool call or resource request in milliseconds. */
   toolCallTimeoutMs: number
   /** Optional budget for one connection attempt plus its initial tool sync, in milliseconds. */

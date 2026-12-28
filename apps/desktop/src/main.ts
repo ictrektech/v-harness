@@ -1283,6 +1283,23 @@ async function main(): Promise<void> {
     }
     try {
       if (action === 'sidebar') return await vosRuntime.vosSidebar?.(owner, input, locale.id)
+      if (action === 'list-hosts') {
+        if (vosRuntime.listVosHostOptions === undefined) throw new Error('VOS host list is unavailable.')
+        return await vosRuntime.listVosHostOptions()
+      }
+      if (action === 'get-session-host') {
+        if (vosRuntime.getVosSessionHost === undefined) throw new Error('VOS session host selection is unavailable.')
+        if (typeof input !== 'string') throw new Error('Invalid session id.')
+        return await vosRuntime.getVosSessionHost(input)
+      }
+      if (action === 'set-session-host') {
+        if (vosRuntime.setVosSessionHost === undefined) throw new Error('VOS session host selection is unavailable.')
+        if (typeof input !== 'object' || input === null || Array.isArray(input)) throw new Error('Invalid VOS host selection.')
+        const { sessionId, hostId } = input as { sessionId?: unknown; hostId?: unknown }
+        if (typeof sessionId !== 'string') throw new Error('Invalid session id.')
+        if (hostId !== null && hostId !== undefined && typeof hostId !== 'string') throw new Error('Invalid VOS host id.')
+        return await vosRuntime.setVosSessionHost(sessionId, hostId ?? null)
+      }
       if (action === 'open-mail') { await vosRuntime.showMail(locale.id); return { ok: true } }
       if (action === 'open-hosts') { vosRuntime.showVosHosts(); return { ok: true } }
       if (action === 'open-miniskydive') {

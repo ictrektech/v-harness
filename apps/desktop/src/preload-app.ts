@@ -29,6 +29,14 @@ async function vosInvoke(action: 'open-hosts' | 'open-mail' | 'open-miniskydive'
   if (result !== undefined && result.ok === false) throw new Error(result.error ?? 'VOS operation failed')
 }
 
+async function vosCall<T>(action: string, input?: unknown): Promise<T> {
+  const result = await ipcRenderer.invoke(DESKTOP_IPC.desktopVos, action, input) as { ok?: boolean; error?: string } | T | undefined
+  if (result !== undefined && result !== null && typeof result === 'object' && (result as { ok?: unknown }).ok === false) {
+    throw new Error(typeof (result as { error?: unknown }).error === 'string' ? (result as { error: string }).error : 'VOS operation failed')
+  }
+  return result as T
+}
+
 function createProductApi(): DshDesktopProductApi {
   return {
     protocolVersion: 1,
@@ -55,6 +63,9 @@ function createProductApi(): DshDesktopProductApi {
       desktopVos: {
         openHosts: () => vosInvoke('open-hosts'),
         sidebar: input => ipcRenderer.invoke(DESKTOP_IPC.desktopVos, 'sidebar', input),
+        listHosts: () => vosCall('list-hosts'),
+        sessionHost: sessionId => vosCall('get-session-host', sessionId),
+        setSessionHost: (sessionId, hostId) => vosCall('set-session-host', { sessionId, hostId }),
         openMail: () => vosInvoke('open-mail'),
         openMiniSkydive: () => vosInvoke('open-miniskydive'),
       },

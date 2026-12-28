@@ -23,7 +23,7 @@ MCPHub 服务页面作为顶层 Web 应用挂载在 `/#/app/com.ictrek.mcphub/mc
 <a id="use-this-package"></a>
 ## 使用本包
 
-Web 外壳的插槽映射在 MCPHub 应用 id 的主插槽下挂载 `McphubPage`；使用方传入运行时、语言以及注入的 `McphubFace` 调用（`load`、`loadTools`、`loadSelection`、`saveSelection`、`act`）。没有其它包导入本包。
+Web 外壳的插槽映射在 MCPHub 应用 id 的主插槽下挂载 `McphubPage`；使用方传入运行时、语言以及注入的 `McphubFace` 调用（`load`、`loadTools`、`loadSelection`、`saveSelection`、`act`）。没有其它包导入本包。页面把当前主视图会话 id 作为 `x-dsh-session-id` 传给每个网关请求，桌面端据此定位该会话所选 VOS 主机上的 MCPHub。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现

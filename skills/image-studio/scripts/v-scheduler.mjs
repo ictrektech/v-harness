@@ -4,7 +4,7 @@ import { request as httpRequest } from 'node:http';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { assertSkillEnabled } from '../../.skill-guard.mjs';
-import { capabilitySocket } from '../../.capability-socket.mjs';
+import { capabilitySocket, capabilitySessionHeaders } from '../../.capability-socket.mjs';
 await assertSkillEnabled('image-studio');
 
 class CliError extends Error {}
@@ -35,9 +35,12 @@ async function request(connection, path, { method, body }) {
   return new Promise((resolve, reject) => {
     const req = httpRequest({
       socketPath: connection.socketPath, path, method,
-      headers: payload === undefined ? {} : {
-        'content-type': 'application/json',
-        'content-length': Buffer.byteLength(payload),
+      headers: {
+        ...capabilitySessionHeaders(),
+        ...(payload === undefined ? {} : {
+          'content-type': 'application/json',
+          'content-length': Buffer.byteLength(payload),
+        }),
       },
     }, res => {
       const chunks = [];

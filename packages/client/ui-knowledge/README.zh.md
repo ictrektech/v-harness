@@ -24,7 +24,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-Web 外壳在对话组合处挂载本插件，没有任何配置字段。面板通过网关注入的知识库 API 读取租户的知识库。
+Web 外壳在对话组合处挂载本插件，没有任何配置字段。面板通过网关注入的知识库 API 读取租户的知识库。每次请求在 `x-dsh-session-id` 中携带调用会话 id；知识库缓存按会话区分并在收到 `dsh-vos-host-changed` 时清空，因此切换 VOS 主机的会话会看到该主机的知识库。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现

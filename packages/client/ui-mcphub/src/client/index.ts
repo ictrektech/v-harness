@@ -56,11 +56,11 @@ export function apply(ctx: ClientContext): void {
   const t = ctx.locale.bind(NS)
   ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-mcphub: dictionaries')
   const face: McphubFace = {
-    load: signal => fetchMcphubServices(signal),
-    loadTools: signal => fetchMcphubTools(signal),
-    loadSelection: signal => fetchMcphubSelection(signal),
-    saveSelection: names => saveMcphubSelection(names),
-    act: (name, action, enabled) => actOnMcphubServer(name, action, enabled),
+    load: (signal, sessionId) => fetchMcphubServices(signal, sessionId),
+    loadTools: (signal, sessionId) => fetchMcphubTools(signal, sessionId),
+    loadSelection: (signal, sessionId) => fetchMcphubSelection(signal, sessionId),
+    saveSelection: (names, sessionId) => saveMcphubSelection(names, sessionId),
+    act: (name, action, enabled, sessionId) => actOnMcphubServer(name, action, enabled, sessionId),
   }
   ctx.effect(() => ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main',

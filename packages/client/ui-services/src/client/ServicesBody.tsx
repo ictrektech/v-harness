@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import { fetchServices, serviceAction, serviceUrlFor } from './face.ts'
 import type {} from './locales.ts'
 import type { createServicesStore } from './store.ts'
@@ -44,8 +45,9 @@ interface Pending {
  * @param props - the tab runtime, the store, and the copy.
  * @returns the list, or the loading / failure / empty lines around it.
  */
-export function ServicesBody({ useTabInfo, useStore, actions, t }: ServicesBodyProps): ReactNode {
+export function ServicesBody({ useTabInfo, useStore, actions, t, useSessions }: ServicesBodyProps): ReactNode {
   const { tab } = useTabInfo()
+  const sessionId = useSessions(state => Object.values(state.byId).find(row => (row.retainedBy.mainView ?? 0) > 0)?.id)
   const state = useStore(store => store)
   /** The gesture in flight; one at a time keeps two rows from racing. */
   const [pending, setPending] = useState<Pending | undefined>(undefined)
@@ -62,14 +64,14 @@ export function ServicesBody({ useTabInfo, useStore, actions, t }: ServicesBodyP
 
   const read = useCallback(async (): Promise<void> => {
     try {
-      const services = await fetchServices()
+      const services = await fetchServices(sessionId)
       if (!mounted.current || tab.signal.aborted) return
       actions.set(services)
     } catch (error) {
       if (!mounted.current || tab.signal.aborted) return
       actions.failed(t('error.unavailable', { message: error instanceof Error ? error.message : String(error) }))
     }
-  }, [tab, actions, t])
+  }, [tab, actions, sessionId, t])
 
   useEffect(() => {
     void read()
@@ -90,7 +92,7 @@ export function ServicesBody({ useTabInfo, useStore, actions, t }: ServicesBodyP
     })
     void (async () => {
       try {
-        await serviceAction(port, action)
+        await serviceAction(port, action, sessionId)
         await read()
         setTimeout(() => {
           if (mounted.current) void read()
@@ -128,7 +130,7 @@ export function ServicesBody({ useTabInfo, useStore, actions, t }: ServicesBodyP
                   <span className={css.port}>:{String(service.port)}</span>
                   <span className={css.state}>{service.running ? t('running') : t('stopped')}</span>
                   {service.running && (
-                    <a className={css.tool} href={serviceUrlFor(service.port, service.basePath)} target="_blank" rel="noreferrer">
+                    <a className={css.tool} href={serviceUrlFor(service.port, service.basePath, sessionId)} target="_blank" rel="noreferrer">
                       {t('open')}
                     </a>
                   )}

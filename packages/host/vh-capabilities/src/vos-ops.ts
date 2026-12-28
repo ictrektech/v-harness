@@ -61,7 +61,7 @@ export function registerVosOps(ctx: Context, gateway: string, key: string): void
   const hostRequest = (sessionId: string, path: string, signal: AbortSignal, body?: object) =>
     fetch(new URL('/__vh/vos-ops/agent/' + path, gateway), {
       redirect: 'error',
-      headers: { 'x-vh-capability-key': key, 'x-vh-ops-session': sessionId,
+      headers: { 'x-vh-capability-key': key, 'x-vh-ops-session': sessionId, 'x-dsh-session-id': sessionId,
         ...(body ? { 'content-type': 'application/json' } : {}) },
       ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}),
       signal,
@@ -156,7 +156,7 @@ export function registerVosOps(ctx: Context, gateway: string, key: string): void
         }
         const listing = await fetch(url, {
           redirect: 'error',
-          headers: { 'x-vh-capability-key': key, 'x-vh-ops-session': agent.id },
+          headers: { 'x-vh-capability-key': key, 'x-vh-ops-session': agent.id, 'x-dsh-session-id': agent.id },
           signal: AbortSignal.any([execution.signal, AbortSignal.timeout(35000)]),
         })
         if (!listing.ok) {
@@ -213,7 +213,7 @@ export function registerVosOps(ctx: Context, gateway: string, key: string): void
       }
       const res = await fetch(url, {
         redirect: 'error',
-        headers: { 'x-vh-capability-key': key, 'x-vh-ops-session': agent.id, ...(proposing ? { 'content-type': 'application/json' } : {}) },
+        headers: { 'x-vh-capability-key': key, 'x-vh-ops-session': agent.id, 'x-dsh-session-id': agent.id, ...(proposing ? { 'content-type': 'application/json' } : {}) },
         ...(proposing ? { method: 'POST', body: JSON.stringify({ action: args.action, ...(args.ids ? { ids: args.ids } : { id: args.id }) }) } : {}),
         signal: AbortSignal.any([execution.signal, AbortSignal.timeout(35000)]),
       })

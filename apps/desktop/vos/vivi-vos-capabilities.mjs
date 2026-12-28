@@ -19,6 +19,7 @@ import { createServer } from 'node:http'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
+import { sessionIdOf, VosSessionHostUnavailableError } from './vivi-vos-session-hosts.mjs'
 
 /** Contract schema the Host plugin validates. */
 export const CAPABILITY_CONTRACT_VERSION = 1
@@ -164,14 +165,16 @@ function pipeResponse(res, response) {
  * @param {(host: object) => Promise<{ token: string }>} options.credentials - platform credentials with refresh.
  * @param {(host: object, route: string, init?: object) => Promise<Response>} options.transport - pinned-session VOS transport.
  * @param {{ forward(request: Request): Promise<Response> | undefined }} options.gateway - desktop gateway session proxy.
+ * @param {(sessionId: string | undefined) => Promise<object | undefined>} [options.hostForSession] - per-session host resolver.
  * @param {string} [options.home] - shared Harness home; defaults to `capabilityHome()`.
  * @param {{ warn(...args: unknown[]): void }} [options.logger] - warning sink.
  * @returns {Promise<VosCapabilityGateway>} the running gateway.
  */
-export async function startVosCapabilityGateway({ loadHosts, credentials, transport, gateway, home = capabilityHome(), logger = console }) {
+export async function startVosCapabilityGateway({ loadHosts, credentials, transport, gateway, hostForSession, home = capabilityHome(), logger = console }) {
   const contract = ensureCapabilityContract(home, DESKTOP_CAPABILITIES)
 
-  async function activeHost() {
+  async function activeHost(sessionId) {
+    if (hostForSession !== undefined) return await hostForSession(sessionId)
     const hosts = await loadHosts()
     return hosts.findLast(host => typeof host.password === 'string' && host.password !== '')
   }
@@ -189,12 +192,22 @@ export async function startVosCapabilityGateway({ loadHosts, credentials, transp
       json(res, 404, { error: 'capability-unknown' })
       return
     }
+    const sessionId = sessionIdOf(firstHeader(req.headers['x-dsh-session-id']))
+      ?? sessionIdOf(url.searchParams.get('sessionId'))
+    let host
+    try {
+      host = await activeHost(sessionId)
+    } catch (error) {
+      if (error instanceof VosSessionHostUnavailableError) {
+        json(res, 409, { error: 'vos-host-unavailable', message: error.message })
+        return
+      }
+      throw error
+    }
     if (capability === 'voffice' && path === '/__vh/origin') {
-      const host = await activeHost()
       json(res, 200, { origin: host?.origin ?? '' })
       return
     }
-    const host = await activeHost()
     if (host === undefined) {
       json(res, 401, { error: 'vos-login-required', message: 'Connect a VOS host to use this capability.' })
       return
@@ -252,6 +265,7 @@ export async function startVosCapabilityGateway({ loadHosts, credentials, transp
       if (value !== undefined) headers[name] = value
     }
     headers.origin = 'dsh-app://app'
+    headers['x-dsh-session-id'] = sessionId
     const params = new URLSearchParams(url.search)
     params.set('sessionId', sessionId)
     const search = params.toString()

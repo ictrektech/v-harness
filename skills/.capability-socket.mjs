@@ -31,3 +31,16 @@ export function capabilitySocket(name) {
   const digest = createHash('sha256').update(home).digest('hex').slice(0, 16)
   return `\\\\.\\pipe\\v-harness-${name}-${digest}`
 }
+
+/**
+ * Headers that identify the calling Session to the capability transport.
+ *
+ * The Host's shell tools export `DSH_SESSION_ID` for every model shell call;
+ * the desktop VOS bridge routes the request to the VOS host that Session
+ * selected. Absent outside a Session (local debugging stays on the fallback host).
+ * @returns {{ 'x-dsh-session-id'?: string }} header fragment to merge into a capability request.
+ */
+export function capabilitySessionHeaders() {
+  const session = process.env.DSH_SESSION_ID
+  return typeof session === 'string' && session !== '' ? { 'x-dsh-session-id': session } : {}
+}

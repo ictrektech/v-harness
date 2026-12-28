@@ -15,6 +15,7 @@ import { createVosHttpTransport } from './vivi-vos-http.mjs';
 import { startVosCapabilityGateway } from './vivi-vos-capabilities.mjs';
 import { capabilitySocket } from './skills/.capability-socket.mjs';
 import { appendVosLog } from './vivi-vos-log.mjs';
+import { createSessionHostStore, hostOptionsOf, selectVosHost } from './vivi-vos-session-hosts.mjs';
 
 function warnVos(message, error) {
   appendVosLog('vos.log', 'WARN', 'vos', message, error);
@@ -33,6 +34,8 @@ const projectDir = () => moduleDir;
 
 const managerPath = () => path.join(projectDir(), 'vivi-vos-hosts.html');
 const file = () => path.join(app.getPath('userData'), 'vivi-vos-hosts.json');
+let sessionHosts;
+const sessionHostStore = () => sessionHosts ??= createSessionHostStore(path.join(app.getPath('userData'), 'vivi-vos-session-hosts.json'));
 const instances = new Map();
 const contexts = new Map();
 let manager;
@@ -150,7 +153,7 @@ async function setupSkills() {
     : path.resolve(moduleDir, '../../../skills');
   const reimbursement = path.join(staticSkillsDir, 'reimbursement');
   agentSkills = await startAgentSkills({
-    root, reimbursement, staticSkillsDir, mail: mail?.mailBridge(), hosts: loadHosts, ssh, approveSsh,
+    root, reimbursement, staticSkillsDir, mail: mail?.mailBridge(), hosts: loadHosts, hostForSession, ssh, approveSsh,
     call: skillCall,
     approve: approveSkill,
     approveRepair: approveSkill,
@@ -274,6 +277,29 @@ async function platformCredentials(host) {
   const fresh = await login(host, hostSession(host));
   contexts.set(host.id, fresh);
   return fresh;
+}
+
+async function refreshCredentials(host) {
+  contexts.delete(host.id);
+  return await platformCredentials(host);
+}
+
+async function hostForSession(sessionId) {
+  const hosts = await loadHosts();
+  const selection = await sessionHostStore().load();
+  return selectVosHost(hosts, selection, sessionId);
+}
+
+export async function listVosHostOptions() {
+  return hostOptionsOf(await loadHosts());
+}
+
+export async function getVosSessionHost(sessionId) {
+  return await sessionHostStore().get(sessionId);
+}
+
+export async function setVosSessionHost(sessionId, hostId) {
+  return await sessionHostStore().set(sessionId, hostId, await loadHosts());
 }
 
 async function platformToken(host) {
@@ -654,7 +680,7 @@ ipcMain.handle('vivi:vos-hosts', async (event, command, data = {}) => {
   const call = async (route, options) => client(host, route, { ...options, token: await platformToken(host) });
   if (command === 'diagnostic-prompt') {
     const id = vosAppId(data.appId);
-    const skill = appSkillName(host, id);
+    const skill = appSkillName(id);
     const prompt = app.getLocale().startsWith('zh')
       ? `请用技能 ${skill} 排查 ${host.origin} 的应用 ${id}。读取应用状态、工作流阶段和最近错误，列出依据和修复建议。不要直接执行变更。`
       : `Use skill ${skill} to diagnose ${id} on ${host.origin}. Inspect app state, workflow stage and last error. Report evidence and propose a repair without applying changes.`;
@@ -742,6 +768,8 @@ export async function configureVosAsr() {
     loadHosts,
     credentials: platformCredentials,
     transport: gatewayTransport,
+    hostForSession,
+    refreshCredentials,
   });
   // The Host's capability plugin reads this contract at boot; write it before
   // the Host starts so the first launch already serves the capability sockets.
@@ -750,6 +778,7 @@ export async function configureVosAsr() {
     credentials: platformCredentials,
     transport: gatewayTransport,
     gateway: vosGateway,
+    hostForSession,
   }).then((started) => {
     // The Host reads this before its capability plugin loads; setting it on the
     // main process environment keeps older shells (which build the Host env
@@ -769,6 +798,7 @@ export async function configureVosAsr() {
   appendVosLog('vos.log', 'INFO', 'vos', `configureVosAsr setupSkills done skillsDir=${skillsDirectory ?? ''}`);
   asrBridge = await startVosAsrBridge({
     hosts: loadHosts,
+    hostForSession,
     async request(host, route, { method = 'GET', body, headers, signal, timeoutMs } = {}) {
       const token = await platformToken(host);
       const timeout = timeoutMs === 0 ? undefined : AbortSignal.timeout(timeoutMs ?? (method === 'GET' ? 15_000 : 120_000));

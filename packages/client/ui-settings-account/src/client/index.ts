@@ -31,6 +31,7 @@ import { SpecsDocumentChip } from './SpecsDocumentChip.tsx'
 import { specDocumentRule } from './specs-markers.ts'
 import { specsSource } from './specs-source.ts'
 import { DesktopMiniSkydiveSection, DesktopVosHostsSection, MiniSkydiveSectionIcon, VosHostsSectionIcon } from './VosHostsSection.tsx'
+import { VosSessionHostControl } from './VosSessionHostControl.tsx'
 import { vosHostsEn, vosHostsZh, vosHostsJa, vosHostsEs, vosHostsFr, vosHostsDe, vosHostsRu, vosHostsPt, type VosHostsKey } from './locales/vos-hosts.ts'
 import { specsEn, specsZh, specsJa, specsEs, specsFr, specsDe, specsRu, specsPt, type SpecsKey } from './locales/specs.ts'
 import { skillTogglesEn, skillTogglesZh, skillTogglesJa, skillTogglesEs, skillTogglesFr, skillTogglesDe, skillTogglesRu, skillTogglesPt, type SkillTogglesKey } from './locales/skill-toggles.ts'
@@ -99,6 +100,9 @@ export function apply(ctx: Context): void {
     ctx.slots.inject('settings.section.icon', () => ctx.slots.register({
       name: 'settings.section.icon', id: 'vh-miniskydive', label: () => vosHosts('miniTitle'),
     }, MiniSkydiveSectionIcon))
+    ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
+      name: 'conversation.input.left', id: 'vos.session-host', order: 50, locale: 'settings.vh-hosts',
+    }, VosSessionHostControl))
   }
   if (config.hideSignIn && config.vosGatewaySections) {
     ctx.effect(() => ctx.locale.register('settings.vh-api', { en: apiDocsEn, zh: apiDocsZh, ja: apiDocsJa, es: apiDocsEs, fr: apiDocsFr, de: apiDocsDe, ru: apiDocsRu, pt: apiDocsPt }), 'VOS API documentation')

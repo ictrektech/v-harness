@@ -49,18 +49,19 @@ function reasonOf(body: unknown, status: number): string {
 }
 
 /**
- * List the current user's documents.
+ * List the current user's documents on the VOS host selected for the Session.
  * @param signal - aborted when the user keeps typing or closes the menu.
+ * @param sessionId - calling Session whose selected VOS host receives the request.
  * @returns the documents, or undefined when the call failed.
  */
-export async function listDocuments(signal: AbortSignal): Promise<readonly VofficeFile[] | undefined> {
+export async function listDocuments(signal: AbortSignal, sessionId?: string): Promise<readonly VofficeFile[] | undefined> {
   failure = undefined
   let response: Response
   try {
     response = await fetch(LIST_ENDPOINT, {
       signal,
       credentials: 'same-origin',
-      headers: { accept: 'application/json' },
+      headers: { accept: 'application/json', ...(sessionId === undefined ? {} : { 'x-dsh-session-id': sessionId }) },
     })
   } catch (error) {
     // A superseded request is not a failure worth showing: the user is typing.
@@ -86,7 +87,10 @@ export async function listDocuments(signal: AbortSignal): Promise<readonly Voffi
 /**
  * Open one document's online-editor session in a new tab.
  * @param name - the document's cloud name, exactly as the listing returned it.
+ * @param sessionId - calling Session whose selected VOS host receives the request.
  */
-export function openDocument(name: string): void {
-  window.open(`${OPEN_ENDPOINT}?name=${encodeURIComponent(name)}`, '_blank', 'noopener')
+export function openDocument(name: string, sessionId?: string): void {
+  const query = new URLSearchParams({ name })
+  if (sessionId !== undefined && sessionId !== '') query.set('sessionId', sessionId)
+  window.open(`${OPEN_ENDPOINT}?${query.toString()}`, '_blank', 'noopener')
 }

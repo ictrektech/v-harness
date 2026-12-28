@@ -24,7 +24,7 @@ V-Office 插件把租户的 V-Office 文档加入输入法的 `@` 引用面板�
 <a id="use-this-package"></a>
 ## 使用本包
 
-Web 外壳在对话组合处挂载本插件，没有任何配置字段。文档列表来自网关注入的 V-Office 读取接口。
+Web 外壳在对话组合处挂载本插件，没有任何配置字段。文档列表来自网关注入的 V-Office 读取接口。每次列表请求在 `x-dsh-session-id` 中携带调用会话 id，每个打开的编辑链接以 `sessionId` 携带它，因此 v-harness Desktop 桥会定位到该会话所选 VOS 主机。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现

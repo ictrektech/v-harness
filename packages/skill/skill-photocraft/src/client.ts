@@ -16,6 +16,7 @@
  */
 
 import { request as httpRequest } from 'node:http'
+import { currentPhotocraftSession } from './session-scope.ts'
 
 /** Where one capability endpoint lives. */
 export interface Endpoint {
@@ -80,6 +81,8 @@ export async function send(
     ? undefined
     : typeof options.body === 'string' ? Buffer.from(options.body, 'utf8') : options.body
   const headers: Record<string, string | number> = { ...options.headers }
+  const sessionId = currentPhotocraftSession()
+  if (sessionId !== undefined && sessionId !== '') headers['x-dsh-session-id'] = sessionId
   if (body !== undefined) headers['content-length'] = body.byteLength
   // Node reads an empty port as "the protocol default", so the URL's own value
   // needs no normalising here.

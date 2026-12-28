@@ -22,6 +22,7 @@ const REQUEST_HEADERS = new Set([
   'mcp-session-id',
   'mcp-protocol-version',
   'last-event-id',
+  'x-dsh-session-id',
 ])
 
 /** Response headers worth replaying; hop-by-hop headers stay with the upstream. */

@@ -15,7 +15,8 @@ import { homedir } from 'node:os'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import { AttachmentId, type ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { Context } from '@deepseek-ai/cordis'
-import { defineTool, type ToolExecution } from '@deepseek-ai/dsh-tools'
+import { defineTool, type ToolDefinition, type ToolExecution } from '@deepseek-ai/dsh-tools'
+import { withPhotocraftSession } from './session-scope.ts'
 import { CommandIndex } from './capability.ts'
 import {
   cropPng, cropWindowOf, fitPng, guidesPng, pngHasAlpha, pngSize,
@@ -884,12 +885,16 @@ const SESSION_TOOLS = new Set([
 
 export function registerPhotocraftTools(ctx: Context, runtime: PhotocraftToolsRuntime): void {
   const { mcp, bridge, previewSide } = runtime
+  const register = (definition: ToolDefinition) => ctx.tools.register({
+    ...definition,
+    execute: (args, exec) => withPhotocraftSession(exec.agent?.id, () => definition.execute(args, exec)),
+  })
   // The engine's 918 commands, indexed once and searched locally.
   const index = new CommandIndex(mcp)
 
   // The capability as the engine publishes it: 918 commands, searched rather
   // than pre-selected. A recipe is a shortcut through this, never a fence.
-  ctx.tools.register(defineTool({
+  register(defineTool({
     name: 'photocraft_search',
     description: 'Search all 918 engine commands by what the user wants done, in Chinese or English. Returns each match with its full parameter list and menu path. Use it for anything beyond a plain grade or cutout — local edits, colour ranges, masks, paths, type, actions, batch — instead of assuming the engine cannot do it.',
     parameters: {
@@ -940,7 +945,7 @@ export function registerPhotocraftTools(ctx: Context, runtime: PhotocraftToolsRu
     },
   }))
 
-  ctx.tools.register(defineTool({
+  register(defineTool({
     name: 'photocraft_describe',
     description: 'Show one command\'s parameters, menu path, and whether it can run right now — with the reason when it cannot. Call it when a command failed, when a parameter is unclear, or before a multi-step edit.',
     parameters: {
@@ -972,7 +977,7 @@ export function registerPhotocraftTools(ctx: Context, runtime: PhotocraftToolsRu
     },
   }))
 
-  ctx.tools.register(defineTool({
+  register(defineTool({
     name: 'photocraft_run',
     description: 'Run engine commands on the open document. Pass `steps` to run a whole workflow in one call — doc_open, then the drawing commands, then doc_export — or `id` + `params` for a single command. Session tools (doc_open, doc_save, doc_export, doc_inspect, doc_new, doc_close) are not drawing commands: `doc_open` takes `{ path }` — a workspace file name or a `sha256:<hex>` attachment id, never an arbitrary local path — and the engine only opens documents it manages. A document session expires on idle and on restart, and a reopened document loses its edit history, so run one workflow per call instead of chaining edits across calls. Parameters are checked against the engine\'s own declaration first, so a misspelt field is refused instead of silently ignored.',
     parameters: {
@@ -1128,7 +1133,7 @@ export function registerPhotocraftTools(ctx: Context, runtime: PhotocraftToolsRu
     },
   }))
 
-  ctx.tools.register(defineTool({
+  register(defineTool({
     name: 'photocraft_look',
     description: 'Look before editing: a whole-frame thumbnail plus an enlarged, ruled crop of one region, with that region reported in pixels. Call it when the target is named in words ("bigger eyes", "this mole") and no box was drawn — guessing coordinates is what turns one edit into four rounds. Nothing in the workspace is modified; a non-PNG source is decoded by the engine first, which opens a temporary document.',
     parameters: {
@@ -1249,7 +1254,7 @@ export function registerPhotocraftTools(ctx: Context, runtime: PhotocraftToolsRu
     },
   }))
 
-  ctx.tools.register(defineTool({
+  register(defineTool({
     name: 'photocraft_inspect',
     description: 'Read the open document: size, depth, the layer tree with kinds and visibility, the current selection, the active layer and history. Call it before a command whose effect depends on what is selected, and after one to confirm it changed something.',
     parameters: {},
@@ -1269,7 +1274,7 @@ export function registerPhotocraftTools(ctx: Context, runtime: PhotocraftToolsRu
     },
   }))
 
-  ctx.tools.register(defineTool({
+  register(defineTool({
     name: 'photocraft_edit',
     description: 'Change a photo and get the result back as an image. Decide what pixel result the user wants and say it in `intent`, pass the instruction in the user\'s words, any adjustment the user named (strength, shift, margin, previewSide…), each box the user drew as fractions of the image, and any material picture as `assets`. With a box, a material replaces what the box covers; without one it goes behind the subject. Handles grading, cutouts, watermark/object removal, quality repair, and poster titles in one call.',
     parameters: {
@@ -1536,7 +1541,7 @@ export function registerPhotocraftTools(ctx: Context, runtime: PhotocraftToolsRu
     },
   }))
 
-  ctx.tools.register(defineTool({
+  register(defineTool({
     name: 'photocraft_export',
     description: 'Write the picture out again, optionally keeping layers as PSD for further editing in a real editor. Use it only when the user asks for a file other than the PNG that photocraft_edit already saved.',
     parameters: {

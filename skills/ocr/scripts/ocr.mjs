@@ -18,7 +18,7 @@ import { request as httpRequest } from 'node:http'
 import { homedir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { assertSkillEnabled } from '../../.skill-guard.mjs'
-import { capabilitySocket } from '../../.capability-socket.mjs'
+import { capabilitySocket, capabilitySessionHeaders } from '../../.capability-socket.mjs'
 
 await assertSkillEnabled('ocr')
 
@@ -82,7 +82,7 @@ async function readLocalSettings() {
  */
 function send(method, path, headers, body) {
   return new Promise((resolveResponse, reject) => {
-    const request = httpRequest({ socketPath: socketPath(), path, method, headers }, (response) => {
+    const request = httpRequest({ socketPath: socketPath(), path, method, headers: { ...headers, ...capabilitySessionHeaders() } }, (response) => {
       const chunks = []
       let size = 0
       response.on('data', (chunk) => {

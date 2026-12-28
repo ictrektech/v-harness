@@ -97,12 +97,30 @@ export interface DesktopUpdatePresentation {
   readonly configurationError?: DesktopChannelState['error']
 }
 
+/** Saved VOS host offered to the per-session host selector. */
+export interface DesktopVosHostOption {
+  /** Saved host id. */
+  readonly id: string
+  /** Display name shown by the selector. */
+  readonly name: string
+  /** Saved HTTPS origin. */
+  readonly origin: string
+  /** VOS account name, when saved. */
+  readonly username?: string
+}
+
 /** Desktop VOS windows and tools opened by the settings renderer. */
 export interface DesktopVosBridge {
   /** Open or focus the desktop-owned VOS host manager window. */
   openHosts(): Promise<void>
   /** List saved hosts and lay out the isolated VOS view. */
   sidebar(input: unknown): Promise<unknown>
+  /** Saved VOS hosts offered by the per-session host selector. */
+  listHosts(): Promise<{ readonly activeId: string | null; readonly hosts: readonly DesktopVosHostOption[] }>
+  /** Read the VOS host id selected for one Session, or null for the fallback host. */
+  sessionHost(sessionId: string): Promise<string | null>
+  /** Record or clear the VOS host selected for one Session. */
+  setSessionHost(sessionId: string, hostId: string | null): Promise<string | null>
   /** Open or focus the MiniSkydive settings window. */
   openMiniSkydive(): Promise<void>
   /** Open the embedded mailbox in the workspace. */

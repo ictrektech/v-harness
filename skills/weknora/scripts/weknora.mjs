@@ -26,7 +26,7 @@ import { request as httpsRequest } from 'node:https'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { assertSkillEnabled } from '../../.skill-guard.mjs'
-import { capabilitySocket } from '../../.capability-socket.mjs'
+import { capabilitySocket, capabilitySessionHeaders } from '../../.capability-socket.mjs'
 
 await assertSkillEnabled('weknora')
 
@@ -61,7 +61,7 @@ function resolveTransport() {
     }
     return {
       describe: `socket ${socketPath}`,
-      request: (path, options) => httpRequest({ socketPath, path, ...options }),
+      request: (path, options) => httpRequest({ socketPath, path, ...options, headers: { ...(options.headers ?? {}), ...capabilitySessionHeaders() } }),
     }
   }
 

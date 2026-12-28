@@ -69,6 +69,7 @@ async function runJson(
   args: readonly string[],
   timeoutMs: number,
   signal?: AbortSignal,
+  sessionId?: string,
 ): Promise<unknown> {
   const command = [
     runtime.node, runtime.cli,
@@ -76,7 +77,11 @@ async function runJson(
     '--auth-file', runtime.authFile,
     ...args,
   ].map(quote).join(' ')
-  const spec = ctx.shell.resolve({ command, timeoutMs, ...(signal === undefined ? {} : { signal }) })
+  const spec = ctx.shell.resolve({
+    command, timeoutMs,
+    ...(sessionId === undefined || sessionId === '' ? {} : { env: { DSH_SESSION_ID: sessionId } }),
+    ...(signal === undefined ? {} : { signal }),
+  })
   const execution = await ctx.shell.execute(spec)
   const result = await execution.result()
   if (result.timedOut) throw new Error(`image-studio did not finish within ${String(timeoutMs)} ms`)
@@ -252,12 +257,12 @@ export function registerImageStudioTool(ctx: Context, runtime: ImageStudioToolRu
     },
     async execute(args, exec) {
       if (exec.agent === undefined) throw new Error('image_studio_generate needs an agent to confirm parameters with')
-      const catalog = await runJson(ctx, runtime, ['models', '--ready'], CATALOG_TIMEOUT_MS, exec.signal) as { models?: CatalogEntry[] }
+      const catalog = await runJson(ctx, runtime, ['models', '--ready'], CATALOG_TIMEOUT_MS, exec.signal, exec.agent.id) as { models?: CatalogEntry[] }
       const models = (catalog.models ?? []).filter(model => (model.capabilities ?? []).includes('txt2img'))
       if (models.length === 0) {
         throw new Error('no ready text-to-image model: run `models --ready`, then `pull <key>` for a text-to-image one')
       }
-      const placementCatalog = await runJson(ctx, runtime, ['placements'], CATALOG_TIMEOUT_MS, exec.signal) as { placements?: ComputePlacement[] }
+      const placementCatalog = await runJson(ctx, runtime, ['placements'], CATALOG_TIMEOUT_MS, exec.signal, exec.agent.id) as { placements?: ComputePlacement[] }
       const placements = (placementCatalog.placements ?? []).filter(row => !row.has_reference
         && models.some(model => model.key === row.model_id.split('@')[0]))
       const fields = buildFormFields(args, models, placements)
@@ -282,10 +287,10 @@ export function registerImageStudioTool(ctx: Context, runtime: ImageStudioToolRu
       const fallback = ['--width', '256', '--height', '256', '--steps', '1']
       let job: unknown
       try {
-        job = await runJson(ctx, runtime, flags, GENERATE_TIMEOUT_MS, exec.signal)
+        job = await runJson(ctx, runtime, flags, GENERATE_TIMEOUT_MS, exec.signal, exec.agent.id)
       } catch (error) {
         if (!/calibrated model limit|校准上限/u.test(String(error))) throw error
-        job = await runJson(ctx, runtime, [...flags, ...fallback], GENERATE_TIMEOUT_MS, exec.signal)
+        job = await runJson(ctx, runtime, [...flags, ...fallback], GENERATE_TIMEOUT_MS, exec.signal, exec.agent.id)
       }
       const jobValue = job as {
         job_id?: string

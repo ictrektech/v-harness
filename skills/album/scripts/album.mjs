@@ -36,7 +36,7 @@ import { request as httpsRequest } from 'node:https'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { assertSkillEnabled } from '../../.skill-guard.mjs'
-import { capabilitySocket } from '../../.capability-socket.mjs'
+import { capabilitySocket, capabilitySessionHeaders } from '../../.capability-socket.mjs'
 
 await assertSkillEnabled('album')
 import { pipeline } from 'node:stream/promises'
@@ -75,7 +75,7 @@ function resolveTransport() {
     }
     return {
       describe: `socket ${socketPath}`,
-      request: (path, options) => httpRequest({ socketPath, path, ...options }),
+      request: (path, options) => httpRequest({ socketPath, path, ...options, headers: { ...(options.headers ?? {}), ...capabilitySessionHeaders() } }),
     }
   }
 
@@ -327,7 +327,7 @@ function portalOrigin() {
   if (!existsSync(socketPath) && process.platform !== 'win32') return Promise.resolve('')
   return new Promise((resolve) => {
     const request = httpRequest(
-      { socketPath, path: '/__vh/origin', headers: { accept: 'application/json' } },
+      { socketPath, path: '/__vh/origin', headers: { accept: 'application/json', ...capabilitySessionHeaders() } },
       (response) => {
         let body = ''
         response.setEncoding('utf8')

@@ -3,7 +3,7 @@ import { expect, it } from 'vitest'
 
 interface BridgeRequest {
   readonly method?: string
-  readonly body?: string
+  readonly body?: string | Uint8Array
   readonly headers?: Record<string, string>
   readonly signal?: AbortSignal
 }
@@ -11,6 +11,7 @@ interface BridgeRequest {
 interface BridgeOptions {
   hosts(): Promise<Record<string, unknown>[]>
   request(host: Record<string, unknown>, route: string, init?: BridgeRequest): Promise<Response>
+  hostForSession?(sessionId: string | undefined): Promise<Record<string, unknown> | undefined>
 }
 interface Bridge {
   origin: string
@@ -24,6 +25,12 @@ async function loadBridge(): Promise<(options: BridgeOptions) => Promise<Bridge>
   const module = await import(moduleUrl.href) as { startVosAsrBridge(options: BridgeOptions): Promise<Bridge> }
   return options => module.startVosAsrBridge(options)
 }
+
+interface SessionHostModule {
+  readonly VosSessionHostUnavailableError: new (message: string) => Error
+}
+
+const { VosSessionHostUnavailableError } = await import(new URL('../vos/vivi-vos-session-hosts.mjs', import.meta.url).href) as SessionHostModule
 
 const hostA = {
   id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', name: 'Office', username: 'alice',
@@ -148,6 +155,102 @@ it('serves DSH scheduler and V-Voice routes from the desktop loopback bridge', a
     form.set('file', new Blob(['audio'], { type: 'audio/wav' }), 'clip.wav')
     const transcript = await fetch(bridge.origin + '/v1/audio/transcriptions', { method: 'POST', headers, body: form })
     expect(await transcript.json()).toEqual({ text: 'voice' })
+  } finally {
+    bridge.close()
+  }
+})
+
+it('routes MCPHub agent requests to the Session host and refuses an unusable selection', async () => {
+  const hostB = {
+    id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', name: 'Lab', username: 'bob',
+    origin: 'https://lab.example.test:1180', password: 'cipher',
+  }
+  const seen: string[] = []
+  const start = await loadBridge()
+  const bridge = await start({
+    hosts: async () => [hostA, hostB],
+    hostForSession: async sessionId => sessionId === 'session-b' ? hostB : hostA,
+    request: async (host) => {
+      seen.push(String(host.id))
+      return new Response('event: message\ndata: {}\n\n', {
+        headers: { 'content-type': 'text/event-stream', 'mcp-session-id': 'srv' },
+      })
+    },
+  })
+  try {
+    const headers = { authorization: 'Bearer ' + bridge.key, 'content-type': 'application/json' }
+    const routed = await fetch(bridge.origin + '/__vh/mcphub/agent/mcp', {
+      method: 'POST', headers: { ...headers, 'x-dsh-session-id': 'session-b' }, body: '{}',
+    })
+    expect(routed.status).toBe(200)
+    const fallback = await fetch(bridge.origin + '/__vh/mcphub/agent/mcp', { method: 'POST', headers, body: '{}' })
+    expect(fallback.status).toBe(200)
+    expect(seen).toEqual([hostB.id, hostA.id])
+    const removed = await start({
+      hosts: async () => [hostA],
+      hostForSession: async () => { throw new VosSessionHostUnavailableError('selected host removed') },
+      request: async () => new Response('unexpected'),
+    })
+    try {
+      const refused = await fetch(removed.origin + '/__vh/mcphub/agent/mcp', {
+        method: 'POST', headers: { ...headers, authorization: 'Bearer ' + removed.key, 'x-dsh-session-id': 'session-1' }, body: '{}',
+      })
+      expect(refused.status).toBe(409)
+      expect(await refused.json()).toMatchObject({ error: 'vos-host-unavailable' })
+    } finally {
+      removed.close()
+    }
+  } finally {
+    bridge.close()
+  }
+})
+
+it('lazily opens a per-host upstream MCPHub session for a Session bound elsewhere', async () => {
+  const hostB = {
+    id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', name: 'Lab', username: 'bob',
+    origin: 'https://lab.example.test:1180', password: 'cipher',
+  }
+  const seen: { host: string; method: string | undefined; session: string | undefined; body: string | undefined }[] = []
+  const start = await loadBridge()
+  const bridge = await start({
+    hosts: async () => [hostA, hostB],
+    hostForSession: async sessionId => sessionId === 'session-b' ? hostB : hostA,
+    request: async (host, _route, init) => {
+      const body = typeof init?.body === 'string'
+        ? init.body
+        : init?.body instanceof Uint8Array ? Buffer.from(init.body).toString('utf8') : undefined
+      let method: string | undefined
+      try { method = (JSON.parse(body ?? '{}') as { method?: string }).method } catch { method = undefined }
+      const session = init?.headers?.['mcp-session-id']
+      seen.push({ host: String(host.id), method, session, body })
+      if (method === 'initialize') {
+        return new Response('event: message\ndata: {}\n\n', {
+          headers: { 'content-type': 'text/event-stream', 'mcp-session-id': `srv-${String(host.id).slice(0, 1)}` },
+        })
+      }
+      return Response.json({ result: { ok: true } })
+    },
+  })
+  try {
+    const headers = { authorization: 'Bearer ' + bridge.key, 'content-type': 'application/json' }
+    const initialized = await fetch(bridge.origin + '/__vh/mcphub/agent/mcp', {
+      method: 'POST', headers,
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }),
+    })
+    expect(initialized.headers.get('mcp-session-id')).toBe('srv-a')
+    const called = await fetch(bridge.origin + '/__vh/mcphub/agent/mcp', {
+      method: 'POST',
+      headers: { ...headers, 'x-dsh-session-id': 'session-b', 'mcp-session-id': 'srv-a' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'echo' } }),
+    })
+    expect(called.status).toBe(200)
+    expect(called.headers.get('mcp-session-id')).toBe('srv-a')
+    expect(seen.map(item => `${item.host}:${item.method ?? ''}:${item.session ?? ''}`)).toEqual([
+      `${hostA.id}:initialize:`,
+      `${hostB.id}:initialize:`,
+      `${hostB.id}:notifications/initialized:srv-b`,
+      `${hostB.id}:tools/call:srv-b`,
+    ])
   } finally {
     bridge.close()
   }

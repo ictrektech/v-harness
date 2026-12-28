@@ -24,7 +24,7 @@ The knowledge plugin adds a knowledge-base source to the composer's `@` referenc
 <a id="use-this-package"></a>
 ## Use this package
 
-The Web shell mounts this plugin on the conversation composition; no configuration fields exist. The panel reads the tenant's libraries through the gateway-injected knowledge API.
+The Web shell mounts this plugin on the conversation composition; no configuration fields exist. The panel reads the tenant's libraries through the gateway-injected knowledge API. Each request carries the calling Session id in `x-dsh-session-id`; the library cache is keyed by Session and cleared on `dsh-vos-host-changed`, so a Session switching VOS hosts sees that host's libraries.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation

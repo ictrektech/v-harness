@@ -25,10 +25,15 @@ function isServiceArray(value: unknown): value is readonly ServiceEntry[] {
 
 /**
  * List the tenant's registered services, throwing when the session has expired or the gateway fails.
+ * @param sessionId - main-view Session whose selected VOS host receives the request.
  * @returns the tenant's own services, newest heartbeat order kept by the gateway.
  */
-export async function fetchServices(): Promise<ServiceEntry[]> {
-  const response = await fetch('/__vh/services', { credentials: 'same-origin', cache: 'no-store' })
+export async function fetchServices(sessionId?: string): Promise<ServiceEntry[]> {
+  const response = await fetch('/__vh/services', {
+    credentials: 'same-origin',
+    cache: 'no-store',
+    headers: sessionId === undefined || sessionId === '' ? {} : { 'x-dsh-session-id': sessionId },
+  })
   if (response.status === 401) throw new Error(SESSION_EXPIRED)
   if (!response.ok) throw new Error(`HTTP ${String(response.status)}`)
   const body = await response.json() as { services?: unknown }
@@ -39,11 +44,13 @@ export async function fetchServices(): Promise<ServiceEntry[]> {
  * Restart or stop one service.
  * @param port - the service's registered loopback port.
  * @param action - which state change to ask for.
+ * @param sessionId - main-view Session whose selected VOS host receives the request.
  */
-export async function serviceAction(port: number, action: 'restart' | 'stop'): Promise<void> {
+export async function serviceAction(port: number, action: 'restart' | 'stop', sessionId?: string): Promise<void> {
   const response = await fetch(`/__vh/services/${String(port)}/${action}`, {
     method: 'POST',
     credentials: 'same-origin',
+    headers: sessionId === undefined || sessionId === '' ? {} : { 'x-dsh-session-id': sessionId },
   })
   if (!response.ok) {
     const body = await response.json().catch(() => undefined) as { message?: string } | undefined
@@ -57,8 +64,10 @@ export async function serviceAction(port: number, action: 'restart' | 'stop'): P
  * `/__vh/svc/<port>/<rest>` to `127.0.0.1:<port>` for the owning session.
  * @param port - the service's registered loopback port.
  * @param basePath - path prefix the app expects, when it declared one.
+ * @param sessionId - main-view Session whose selected VOS host receives the request.
  * @returns the browser-facing URL that opens the service through the gateway.
  */
-export function serviceUrlFor(port: number, basePath: string | undefined): string {
-  return `/__vh/svc/${String(port)}${basePath ?? '/'}`
+export function serviceUrlFor(port: number, basePath: string | undefined, sessionId?: string): string {
+  const target = `/__vh/svc/${String(port)}${basePath ?? '/'}`
+  return sessionId === undefined || sessionId === '' ? target : `${target}${target.includes('?') ? '&' : '?'}sessionId=${encodeURIComponent(sessionId)}`
 }

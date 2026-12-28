@@ -10,7 +10,7 @@ import { homedir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { assertSkillEnabled } from '../../.skill-guard.mjs'
-import { capabilitySocket } from '../../.capability-socket.mjs'
+import { capabilitySocket, capabilitySessionHeaders } from '../../.capability-socket.mjs'
 
 await assertSkillEnabled('image-studio')
 
@@ -219,7 +219,7 @@ function buildQuery(query) {
 function openRequest(connection, path, method, headers, query) {
   if (connection.socketPath) {
     return httpRequest({
-      socketPath: connection.socketPath, path: `${path}${buildQuery(query)}`, method, headers,
+      socketPath: connection.socketPath, path: `${path}${buildQuery(query)}`, method, headers: { ...headers, ...capabilitySessionHeaders() },
     })
   }
   const url = new URL(`${connection.baseUrl}${path}`)

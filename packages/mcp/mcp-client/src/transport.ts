@@ -11,6 +11,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { scrubbedParentEnv } from '@deepseek-ai/dsh-subprocess'
 import type { Config } from './index.ts'
+import { currentMcpSession } from './session-scope.ts'
 
 /**
  * The subprocess seam's scrubbed parent env (credential-shaped and stale
@@ -39,12 +40,24 @@ export function createTransport(config: Config, fetch?: FetchLike, authProvider?
         env: buildChildEnv(config.env),
         cwd: config.cwd,
       })
-    case 'streamable-http':
+    case 'streamable-http': {
+      const sessionHeader = config.sessionIdHeader
+      const baseFetch: FetchLike = fetch ?? ((input, init) => globalThis.fetch(input, init))
+      const scopedFetch: FetchLike = sessionHeader === undefined
+        ? baseFetch
+        : (input, init) => {
+          const sessionId = currentMcpSession()
+          if (sessionId === undefined || sessionId === '') return baseFetch(input, init)
+          const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
+          headers.set(sessionHeader, sessionId)
+          return baseFetch(input, { ...init, headers })
+        }
       return new StreamableHTTPClientTransport(
         new URL(config.url),
-        { requestInit: { headers: config.headers }, ...fetch === undefined ? {} : { fetch },
+        { requestInit: { headers: config.headers }, fetch: scopedFetch,
           ...authProvider === undefined ? {} : { authProvider, onInsufficientScope: 'throw' },
         },
       )
+    }
   }
 }

@@ -24,7 +24,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-Web 外壳在服务标签页下挂载 `ServicesBody`；使用方传入运行时、语言以及注入的读取和操作调用。必须先选中会话——面板读取当前会话所在环境的服务。
+Web 外壳在服务标签页下挂载 `ServicesBody`；使用方传入运行时、语言以及注入的读取和操作调用。必须先选中会话——面板读取当前会话所在环境的服务。读取与操作请求在 `x-dsh-session-id` 中携带当前主视图会话 id，打开链接以 `sessionId` 路由参数携带它，因此 v-harness Desktop 桥会定位到该会话所选 VOS 主机。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现

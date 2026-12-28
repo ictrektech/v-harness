@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { schedulerModels } from './vivi-vos-chat.mjs';
+import { sessionIdOf } from './vivi-vos-session-hosts.mjs';
 
 const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
 const MAX_CHAT_BYTES = 16 * 1024 * 1024;
@@ -73,7 +74,7 @@ function splitHostModel(model) {
   return { hostId: model.slice(0, separator), model: model.slice(separator + 1) };
 }
 
-export async function startVosAsrBridge({ reservedPorts, hosts, request }) {
+export async function startVosAsrBridge({ reservedPorts, hosts, request, hostForSession }) {
   const key = randomBytes(32).toString('hex');
   const catalogs = new Map();
   const placements = new Map();
@@ -181,6 +182,54 @@ export async function startVosAsrBridge({ reservedPorts, hosts, request }) {
     res.end();
   }
 
+  const mcpInitBodies = new Map();
+  const mcpUpstreams = new Map();
+  const mcpKey = (hostId, sessionId) => hostId + ':' + sessionId;
+  function rememberMcpSession(sessionId, body) {
+    if (mcpInitBodies.size >= 256 && !mcpInitBodies.has(sessionId)) mcpInitBodies.delete(mcpInitBodies.keys().next().value);
+    mcpInitBodies.set(sessionId, body);
+  }
+  function mcpInitBody(sessionId) { return mcpInitBodies.get(sessionId); }
+  function rememberMcpUpstream(hostId, clientSessionId, upstreamSessionId) {
+    if (mcpUpstreams.size >= 256 && !mcpUpstreams.has(mcpKey(hostId, clientSessionId))) mcpUpstreams.delete(mcpUpstreams.keys().next().value);
+    mcpUpstreams.set(mcpKey(hostId, clientSessionId), upstreamSessionId);
+  }
+  function mcpUpstream(hostId, clientSessionId) { return mcpUpstreams.get(mcpKey(hostId, clientSessionId)); }
+  function forgetMcpUpstream(hostId, clientSessionId) { mcpUpstreams.delete(mcpKey(hostId, clientSessionId)); }
+  async function openMcpUpstream(host, route, clientSessionId, initText, signal) {
+    const init = await request(host, route, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: Buffer.from(initText), signal, timeoutMs: 15000,
+    });
+    const upstreamSession = init.headers.get('mcp-session-id');
+    await init.body?.cancel().catch(() => {});
+    if (!upstreamSession) return undefined;
+    const initialized = await request(host, route, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json', accept: 'application/json, text/event-stream',
+        'mcp-session-id': upstreamSession,
+      },
+      body: Buffer.from(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized', params: {} })),
+      signal, timeoutMs: 15000,
+    });
+    await initialized.body?.cancel().catch(() => {});
+    rememberMcpUpstream(host.id, clientSessionId, upstreamSession);
+    return upstreamSession;
+  }
+  async function sendMcpUpstream(res, upstream, clientSessionId) {
+    const outgoing = { 'cache-control': 'no-store' };
+    const contentType = upstream.headers.get('content-type');
+    if (contentType) outgoing['content-type'] = contentType;
+    const protocol = upstream.headers.get('mcp-protocol-version');
+    if (protocol) outgoing['mcp-protocol-version'] = protocol;
+    const session = clientSessionId ?? upstream.headers.get('mcp-session-id');
+    if (session) outgoing['mcp-session-id'] = session;
+    res.writeHead(upstream.status, outgoing);
+    if (upstream.body) await pipeline(Readable.fromWeb(upstream.body), res);
+    else res.end();
+  }
   const server = createServer(async (req, res) => {
     function reply(status, body) {
       res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
@@ -198,7 +247,15 @@ export async function startVosAsrBridge({ reservedPorts, hosts, request }) {
         if (!/^\/mcp(?:\/[\w.$~%-]+)*$/u.test(rest)) return reply(403, { error: 'route-not-allowed' });
         if (!['GET', 'HEAD', 'POST', 'DELETE'].includes(req.method)) return reply(405, { error: 'method-not-allowed' });
         const hostsList = await available();
-        const host = hostsList.at(-1);
+        let host;
+        try {
+          host = hostForSession === undefined
+            ? hostsList.at(-1)
+            : await hostForSession(sessionIdOf(req.headers['x-dsh-session-id']));
+        } catch (error) {
+          if (error?.code === 'VOS_SESSION_HOST_UNAVAILABLE') return reply(409, { error: 'vos-host-unavailable', message: error.message });
+          throw error;
+        }
         if (!host) return reply(401, { error: 'vos-login-required', message: 'Connect a VOS host to use this feature.' });
         const chunks = [];
         let size = 0;
@@ -215,21 +272,55 @@ export async function startVosAsrBridge({ reservedPorts, hosts, request }) {
         const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
         const controller = new AbortController();
         res.once('close', () => controller.abort());
-        const body = chunks.length === 0 ? undefined : new Uint8Array(Buffer.concat(chunks));
-        const upstream = await request(host, '/app/com.ictrek.mcphub' + rest + query, {
-          method: req.method, headers, ...(body === undefined ? {} : { body }), signal: controller.signal, timeoutMs: 0,
-        });
-        const outgoing = { 'cache-control': 'no-store' };
-        const contentType = upstream.headers.get('content-type');
-        if (contentType) outgoing['content-type'] = contentType;
-        for (const name of ['mcp-session-id', 'mcp-protocol-version']) {
-          const value = upstream.headers.get(name);
-          if (value) outgoing[name] = value;
+        const bodyText = chunks.length === 0 ? undefined : Buffer.concat(chunks).toString('utf8');
+        const body = bodyText === undefined ? undefined : new Uint8Array(Buffer.from(bodyText));
+        const route = '/app/com.ictrek.mcphub' + rest + query;
+        let input;
+        if (bodyText !== undefined) {
+          try { input = JSON.parse(bodyText); } catch (_error) { input = undefined; }
         }
-        res.writeHead(upstream.status, outgoing);
-        if (upstream.body) await pipeline(Readable.fromWeb(upstream.body), res);
-        else res.end();
-        return;
+        const clientSessionId = typeof headers['mcp-session-id'] === 'string' && headers['mcp-session-id'] !== ''
+          ? headers['mcp-session-id'] : undefined;
+        const method = typeof input?.method === 'string' ? input.method : '';
+        if (method === 'initialize' && bodyText !== undefined) {
+          const initial = await request(host, route, {
+            method: req.method, headers, body, signal: controller.signal, timeoutMs: 0,
+          });
+          const issued = initial.headers.get('mcp-session-id');
+          if (issued) {
+            rememberMcpSession(issued, bodyText);
+            rememberMcpUpstream(host.id, issued, issued);
+          }
+          return await sendMcpUpstream(res, initial, issued ?? clientSessionId);
+        }
+        let upstreamSession = clientSessionId === undefined ? undefined : mcpUpstream(host.id, clientSessionId);
+        if (clientSessionId !== undefined && upstreamSession === undefined) {
+          const initText = mcpInitBody(clientSessionId);
+          if (initText !== undefined) {
+            upstreamSession = await openMcpUpstream(host, route, clientSessionId, initText, controller.signal);
+          }
+        }
+        const forward = async () => {
+          const forwardHeaders = { ...headers };
+          if (upstreamSession !== undefined) forwardHeaders['mcp-session-id'] = upstreamSession;
+          else if (clientSessionId === undefined) delete forwardHeaders['mcp-session-id'];
+          return await request(host, route, {
+            method: req.method, headers: forwardHeaders, ...(body === undefined ? {} : { body }),
+            signal: controller.signal, timeoutMs: 0,
+          });
+        };
+        let upstream = await forward();
+        if (upstream.status === 404 && clientSessionId !== undefined && upstreamSession !== undefined) {
+          await upstream.body?.cancel().catch(() => {});
+          forgetMcpUpstream(host.id, clientSessionId);
+          const initText = mcpInitBody(clientSessionId);
+          if (initText !== undefined) {
+            upstreamSession = await openMcpUpstream(host, route, clientSessionId, initText, controller.signal);
+            upstream = await forward();
+          }
+        }
+        if (req.method === 'DELETE' && clientSessionId !== undefined) forgetMcpUpstream(host.id, clientSessionId);
+        return await sendMcpUpstream(res, upstream, clientSessionId);
       }
 
       if (req.method === 'GET' && path === '/v1/chat/providers') {

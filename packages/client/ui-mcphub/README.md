@@ -23,7 +23,7 @@ The MCPHub service page mounts as a top-level Web app at `/#/app/com.ictrek.mcph
 <a id="use-this-package"></a>
 ## Use this package
 
-The Web shell slot-map mounts `McphubPage` under the main slot for the MCPHub app id; consumers pass the runtime, locale, and injected `McphubFace` calls (`load`, `loadTools`, `loadSelection`, `saveSelection`, `act`). No other package imports this one.
+The Web shell slot-map mounts `McphubPage` under the main slot for the MCPHub app id; consumers pass the runtime, locale, and injected `McphubFace` calls (`load`, `loadTools`, `loadSelection`, `saveSelection`, `act`). No other package imports this one. The page sends the current main-view Session id as `x-dsh-session-id` on every gateway request, so the Desktop bridge reaches MCPHub on that Session's selected VOS host.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation

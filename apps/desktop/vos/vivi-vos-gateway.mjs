@@ -9,6 +9,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import { sessionIdOf, VosSessionHostUnavailableError } from './vivi-vos-session-hosts.mjs'
 
 const GATEWAY_BASE = '/app/com.ictrek.v-harness'
 const SESSION_REFRESH_MS = 30 * 60 * 1000
@@ -75,21 +76,32 @@ function opsSessionKey(host, desktopSessionId) {
  *   loadHosts(): Promise<object[]>,
  *   credentials(host: object): Promise<{ token: string, refreshToken?: string, expiresIn?: number }>,
  *   transport(host: object, route: string, init: object): Promise<Response>,
+ *   hostForSession?(sessionId: string | undefined): Promise<object | undefined>,
+ *   refreshCredentials?(host: object): Promise<{ token: string, refreshToken?: string, expiresIn?: number }>,
  *   logger?: { warn(...args: unknown[]): void },
  * }} options - VOS host storage and pinned-session transport.
  * @returns {{ forward(request: Request): Promise<Response> | undefined }} request forwarder.
  */
-export function createVosGateway({ loadHosts, credentials, transport, logger = console }) {
+export function createVosGateway({ loadHosts, credentials, transport, hostForSession, refreshCredentials, logger = console }) {
   /** @type {Map<string, { stamp: string, until: number, pending?: Promise<void> }>} */
   const gatewaySessions = new Map()
-  /** @type {Map<string, { stamp: string, sessionId: string }>} */
+  /** @type {Map<string, { stamp: string, sessionId: string, hostId: string }>} */
   const opsSessions = new Map()
   /** @type {Map<string, Promise<string>>} */
   const opsPending = new Map()
 
-  async function activeHost() {
+  async function hostFor(sessionId) {
+    if (hostForSession !== undefined) return await hostForSession(sessionId)
     const hosts = await loadHosts()
     return hosts.findLast(host => typeof host.password === 'string' && host.password !== '')
+  }
+
+  function invalidateOpsSessions(host, desktopSessionId) {
+    for (const [key, entry] of opsSessions) {
+      if (entry.hostId !== host.id) continue
+      if (desktopSessionId !== undefined && !key.includes(JSON.stringify(desktopSessionId))) continue
+      opsSessions.delete(key)
+    }
   }
 
   async function ensureGatewaySession(host) {
@@ -163,6 +175,8 @@ export function createVosGateway({ loadHosts, credentials, transport, logger = c
     if (response.status === 401 && retry && signal?.aborted !== true) {
       await response.body?.cancel().catch(() => {})
       invalidateGatewaySession(host)
+      invalidateOpsSessions(host)
+      if (refreshCredentials !== undefined) await refreshCredentials(host).catch(() => {})
       await ensureGatewaySession(host)
       response = await transport(host, `${GATEWAY_BASE}${pathAndQuery}`, init)
     }
@@ -203,7 +217,7 @@ export function createVosGateway({ loadHosts, credentials, transport, logger = c
       }
       const answer = await selected.json().catch(() => undefined)
       if (answer?.result?.ok !== true) throw new Error('VOS operations permission setup was rejected')
-      opsSessions.set(key, { stamp: hostStamp(host), sessionId })
+      opsSessions.set(key, { stamp: hostStamp(host), sessionId, hostId: host.id })
       return sessionId
     })()
     opsPending.set(key, task)
@@ -226,6 +240,12 @@ export function createVosGateway({ loadHosts, credentials, transport, logger = c
    */
   async function rewriteOpsSession(host, pathname, search) {
     const params = new URLSearchParams(search)
+    if (!pathname.startsWith(VOS_OPS_PREFIX)) {
+      // Session routing rides on the desktop request only; never forward it upstream.
+      params.delete('sessionId')
+      const next = params.toString()
+      return next === '' ? '' : `?${next}`
+    }
     const desktopSessionId = params.get('sessionId')
     if (desktopSessionId === null || !/^[a-zA-Z0-9_-]{1,128}$/u.test(desktopSessionId)) return search
     const gatewaySessionId = await ensureOpsSession(host, desktopSessionId)
@@ -254,7 +274,20 @@ export function createVosGateway({ loadHosts, credentials, transport, logger = c
     const origin = request.headers.get('origin')
     if (origin !== null && origin !== 'dsh-app://app') return new Response(null, { status: 403 })
     const method = request.method.toUpperCase()
-    const host = await activeHost()
+    const params = new URLSearchParams(source.search)
+    const sessionId = sessionIdOf(request.headers.get('x-dsh-session-id'))
+      ?? sessionIdOf(request.headers.get('x-vh-ops-session'))
+      ?? sessionIdOf(params.get('sessionId'))
+    const desktopSessionId = sessionIdOf(params.get('sessionId'))
+    let host
+    try {
+      host = await hostFor(sessionId)
+    } catch (error) {
+      if (error instanceof VosSessionHostUnavailableError) {
+        return jsonResponse(409, { error: 'vos-host-unavailable', message: error.message })
+      }
+      throw error
+    }
     if (host === undefined) return noHostResponse(source.pathname, method)
     let body
     if (method !== 'GET' && method !== 'HEAD') {
@@ -267,10 +300,19 @@ export function createVosGateway({ loadHosts, credentials, transport, logger = c
       const value = request.headers.get(name)
       if (value !== null) headers[name] = value
     }
-    let search = source.search
     try {
-      search = await rewriteOpsSession(host, source.pathname, search)
-      const response = await fetchGateway(host, method, `${source.pathname}${search}`, headers, body, request.signal)
+      let response
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const search = await rewriteOpsSession(host, source.pathname, source.search)
+        response = await fetchGateway(host, method, `${source.pathname}${search}`, headers, body, request.signal)
+        if (attempt === 0 && desktopSessionId !== undefined && source.pathname.startsWith(VOS_OPS_PREFIX)
+          && (response.status === 401 || response.status === 403 || response.status === 404)) {
+          await response.body?.cancel().catch(() => {})
+          invalidateOpsSessions(host, desktopSessionId)
+          continue
+        }
+        break
+      }
       const outgoing = new Headers()
       for (const [name, value] of response.headers) {
         if (!DROPPED_RESPONSE_HEADERS.has(name.toLowerCase())) outgoing.set(name, value)

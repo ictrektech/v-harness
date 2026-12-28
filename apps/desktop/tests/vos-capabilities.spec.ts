@@ -32,6 +32,7 @@ interface CapabilityModule {
     credentials(host: Host): Promise<{ token: string }>
     transport(host: Host, route: string, init?: TransportInit): Promise<Response>
     gateway: Gateway
+    hostForSession?: (sessionId: string | undefined) => Promise<Host | undefined>
     home?: string
     logger?: { warn(...args: unknown[]): void }
   }) => Promise<{ port: number; key: string; close(): void }>
@@ -42,6 +43,12 @@ interface StartedGateway {
   readonly home: string
   readonly gateway: { port: number; key: string; close(): void }
 }
+
+interface SessionHostModule {
+  readonly VosSessionHostUnavailableError: new (message: string) => Error
+}
+
+const { VosSessionHostUnavailableError } = await import(new URL('../vos/vivi-vos-session-hosts.mjs', import.meta.url).href) as SessionHostModule
 
 const homes: string[] = []
 const gateways: { close(): void }[] = []
@@ -145,5 +152,38 @@ describe('desktop capability gateway', () => {
     expect(forwarded[0]?.headers.origin).toBe('dsh-app://app')
     expect(forwarded[0]?.headers.session).toBeNull()
     expect((await call(gateway.port, '/__vh/vos-ops/agent/host-mode', { key: gateway.key })).status).toBe(403)
+  })
+
+
+  it('routes per-session egress requests to the selected host and reports a removed selection', async () => {
+    const hostB: Host = { id: 'host-2', origin: 'https://two.example', username: 'bob', password: 'cipher' }
+    const seen: { host: string; route: string }[] = []
+    const { gateway } = await start({
+      loadHosts: async () => [host, hostB],
+      hostForSession: async sessionId => sessionId === 'session-b' ? hostB : host,
+      transport: async (selected, route) => {
+        seen.push({ host: selected.id, route })
+        return Response.json({ host: selected.id })
+      },
+    })
+    const routed = await call(gateway.port, '/__vh/egress/voffice/api/v1/me', {
+      key: gateway.key, headers: { 'x-dsh-session-id': 'session-b' },
+    })
+    expect(await routed.json()).toEqual({ host: 'host-2' })
+    const origin = await call(gateway.port, '/__vh/egress/voffice/__vh/origin', {
+      key: gateway.key, headers: { 'x-dsh-session-id': 'session-b' },
+    })
+    expect(await origin.json()).toEqual({ origin: 'https://two.example' })
+    expect(seen[0]).toEqual({ host: 'host-2', route: '/api/com.ictrek.v-office/api/v1/me' })
+
+    const removed = await start({
+      loadHosts: async () => [host],
+      hostForSession: async () => { throw new VosSessionHostUnavailableError('selected host removed') },
+    })
+    const refused = await call(removed.gateway.port, '/__vh/egress/voffice/api/v1/me', {
+      key: removed.gateway.key, headers: { 'x-dsh-session-id': 'session-1' },
+    })
+    expect(refused.status).toBe(409)
+    expect(await refused.json()).toEqual({ error: 'vos-host-unavailable', message: 'selected host removed' })
   })
 })

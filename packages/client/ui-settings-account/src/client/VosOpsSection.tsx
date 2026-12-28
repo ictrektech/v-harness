@@ -674,10 +674,25 @@ async function errorCode(response: Response): Promise<string | undefined> {
   return typeof error === 'string' ? error : undefined
 }
 
+function currentSessionId(): string | undefined {
+  try {
+    const raw = localStorage.getItem('dsh.sessions.current')
+    if (raw === null) return undefined
+    const parsed: unknown = JSON.parse(raw)
+    if (typeof parsed !== 'object' || parsed === null) return undefined
+    const sessionId = (parsed as { sessionId?: unknown }).sessionId
+    return typeof sessionId === 'string' && sessionId !== '' ? sessionId : undefined
+  } catch {
+    return undefined
+  }
+}
+
 async function request<T>(path: string, grant?: string, body?: object): Promise<T> {
+  const sessionId = currentSessionId()
   const response = await fetch('/__vh/vos-ops/' + path, {
     method: body ? 'POST' : 'GET', cache: 'no-store', credentials: 'same-origin',
     headers: { 'x-vh-ops': '1', ...(grant ? { 'x-vh-ops-grant': grant } : {}),
+      ...(sessionId === undefined ? {} : { 'x-dsh-session-id': sessionId }),
       ...(body ? { 'content-type': 'application/json' } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {}),
   })

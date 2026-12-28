@@ -24,7 +24,7 @@ The V-Office plugin adds the tenant's V-Office documents to the composer's `@` r
 <a id="use-this-package"></a>
 ## Use this package
 
-The Web shell mounts this plugin on the conversation composition; no configuration fields exist. The document list comes from the gateway-injected V-Office read.
+The Web shell mounts this plugin on the conversation composition; no configuration fields exist. The document list comes from the gateway-injected V-Office read. Each listing carries the calling Session id in `x-dsh-session-id` and each opened editor link carries it as `sessionId`, so the v-harness Desktop bridge targets the Session's selected VOS host.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation

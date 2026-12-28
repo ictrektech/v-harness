@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type { McphubFace, McphubServer, McphubServerAction, McphubSnapshot, McphubTool } from './face.ts'
 import type { McphubKey } from './locales.ts'
 import css from './McphubPage.module.css'
@@ -92,7 +93,8 @@ interface View {
  * @param props - the injected faces and the page's localized copy.
  * @returns the page element.
  */
-export function McphubPage({ load, loadTools, loadSelection, saveSelection, act: actOnServer, t }: McphubPageProps) {
+export function McphubPage({ load, loadTools, loadSelection, saveSelection, act: actOnServer, t, useSessions }: McphubPageProps) {
+  const sessionId = useSessions(state => Object.values(state.byId).find(row => (row.retainedBy.mainView ?? 0) > 0)?.id)
   const [snapshot, setSnapshot] = useState<McphubSnapshot | undefined>(undefined)
   const [failure, setFailure] = useState<string | undefined>(undefined)
   const [pending, setPending] = useState(true)
@@ -118,7 +120,7 @@ export function McphubPage({ load, loadTools, loadSelection, saveSelection, act:
     const stale = (): boolean => controller.signal.aborted
     return (async () => {
       try {
-        const next = await load(controller.signal)
+        const next = await (sessionId === undefined ? load(controller.signal) : load(controller.signal, sessionId))
         if (stale()) return
         setSnapshot(next)
         setFailure(undefined)
@@ -127,7 +129,7 @@ export function McphubPage({ load, loadTools, loadSelection, saveSelection, act:
         setFailure(error instanceof Error ? error.message : String(error))
       }
     })()
-  }, [load])
+  }, [load, sessionId])
 
   const refresh = useCallback(() => {
     live.current?.abort()
@@ -140,13 +142,16 @@ export function McphubPage({ load, loadTools, loadSelection, saveSelection, act:
       if (!stale()) setPending(false)
       // The choice is a second read, and a failed one leaves the Agent on
       // "every service" — which is what an absent record already means.
-      const chosen = await loadSelection(controller.signal).catch(() => null)
+      const choosing = sessionId === undefined
+        ? loadSelection(controller.signal)
+        : loadSelection(controller.signal, sessionId)
+      const chosen = await choosing.catch(() => null)
       if (stale()) return
       setSaved(chosen)
       setMode(chosen === null ? 'all' : 'some')
       setPicked(chosen ?? [])
     })()
-  }, [readList, loadSelection])
+  }, [readList, loadSelection, sessionId])
 
   useEffect(() => {
     refresh()
@@ -170,7 +175,7 @@ export function McphubPage({ load, loadTools, loadSelection, saveSelection, act:
     if (tools !== undefined || toolsPending) return
     setToolsPending(true)
     setToolsFailure(undefined)
-    void loadTools()
+    void (sessionId === undefined ? loadTools() : loadTools(undefined, sessionId))
       .then((answer) => {
         setTools(new Map(answer.servers.map(server => [server.name, server.tools])))
         if (!answer.available) setToolsFailure(t('unavailable'))
@@ -180,7 +185,7 @@ export function McphubPage({ load, loadTools, loadSelection, saveSelection, act:
         setToolsFailure(t('tools.failed', { message: error instanceof Error ? error.message : String(error) }))
       })
       .finally(() => { setToolsPending(false) })
-  }, [tools, toolsPending, loadTools, t])
+  }, [tools, toolsPending, loadTools, sessionId, t])
 
   const pick = useCallback((name: string): void => {
     setPicked(current => (current.includes(name)
@@ -200,7 +205,7 @@ export function McphubPage({ load, loadTools, loadSelection, saveSelection, act:
     const names = mode === 'all' ? null : picked
     setSaving(true)
     setNote(undefined)
-    void saveSelection(names)
+    void (sessionId === undefined ? saveSelection(names) : saveSelection(names, sessionId))
       .then(() => {
         setSaved(names)
         setNote({ tone: 'ok', text: t('selection.saved') })
@@ -211,7 +216,7 @@ export function McphubPage({ load, loadTools, loadSelection, saveSelection, act:
         })
       })
       .finally(() => { setSaving(false) })
-  }, [saving, mode, picked, saveSelection, t])
+  }, [saving, mode, picked, saveSelection, sessionId, t])
 
   const changed = mode === 'all'
     ? saved !== null
@@ -223,7 +228,7 @@ export function McphubPage({ load, loadTools, loadSelection, saveSelection, act:
     if (acting !== undefined) return
     setActing(name)
     setActionFailure(undefined)
-    void actOnServer(name, action, enabled)
+    void (sessionId === undefined ? actOnServer(name, action, enabled) : actOnServer(name, action, enabled, sessionId))
       // Success needs no line of its own: the quiet re-read shows the new
       // status without flashing the page or resetting the mounting choice.
       .then(() => { reload() }, (error: unknown) => {
@@ -233,7 +238,7 @@ export function McphubPage({ load, loadTools, loadSelection, saveSelection, act:
         })
       })
       .finally(() => { setActing(undefined) })
-  }, [acting, actOnServer, reload, t])
+  }, [acting, actOnServer, reload, sessionId, t])
 
   const view: View = {
     snapshot, failure, pending,

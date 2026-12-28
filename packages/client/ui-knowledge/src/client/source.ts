@@ -62,8 +62,8 @@ function describeType(type: string, t: Translate): string {
  * @param t - the knowledge dictionary.
  * @returns the menu rows.
  */
-async function baseRows(query: string, signal: AbortSignal, t: Translate): Promise<readonly InputTriggerCandidate[]> {
-  const list = await libraries(signal)
+async function baseRows(query: string, signal: AbortSignal, t: Translate, sessionId: string): Promise<readonly InputTriggerCandidate[]> {
+  const list = await libraries(signal, sessionId)
   if (list === undefined) {
     return [{ name: t('source.failed'), description: failureOf() ?? '', icon: 'folder', value: 'kb-unavailable' }]
   }
@@ -100,11 +100,12 @@ async function documentRows(
   keyword: string,
   signal: AbortSignal,
   t: Translate,
+  sessionId: string,
 ): Promise<readonly InputTriggerCandidate[]> {
-  const list = await libraries(signal)
+  const list = await libraries(signal, sessionId)
   const library = list?.find(item => item.name === baseName)
   if (library === undefined) return []
-  const found = await documents(library.id, keyword.trim(), signal)
+  const found = await documents(library.id, keyword.trim(), signal, sessionId)
   if (found === undefined) {
     return [{ name: t('documents.failed'), description: failureOf() ?? '', icon: 'file', value: `kb:${baseName}` }]
   }
@@ -128,8 +129,8 @@ async function documentRows(
  *   workspace directory) belongs to another `@` source and lists nothing
  *   here. Undefined while no library list has settled yet.
  */
-function ownsPath(path: string): boolean | undefined {
-  const known = knownLibraries()
+function ownsPath(path: string, sessionId: string): boolean | undefined {
+  const known = knownLibraries(sessionId)
   if (known === undefined) return undefined
   const base = path.slice(0, path.indexOf('/'))
   return known.some(library => library.name === base)
@@ -149,16 +150,16 @@ export function knowledgeSource(t: Translate): InputTriggerSource {
     order: -5,
     showGroupTitle: false,
 
-    async candidates(_session, { query, signal }) {
+    async candidates(session, { query, signal }) {
       const path = pathOf(query)
       const slash = path.indexOf('/')
-      if (slash !== -1 && ownsPath(path) === false) return []
+      if (slash !== -1 && ownsPath(path, session.sessionId) === false) return []
       return slash === -1
-        ? baseRows(path, signal, t)
-        : documentRows(path.slice(0, slash), path.slice(slash + 1), signal, t)
+        ? baseRows(path, signal, t, session.sessionId)
+        : documentRows(path.slice(0, slash), path.slice(slash + 1), signal, t, session.sessionId)
     },
 
-    header(_session, { query }): readonly InputTriggerCrumb[] | undefined {
+    header(session, { query }): readonly InputTriggerCrumb[] | undefined {
       const path = pathOf(query)
       const slash = path.indexOf('/')
       // Only a descent owes a way back; text the user typed carries its own
@@ -167,7 +168,7 @@ export function knowledgeSource(t: Translate): InputTriggerSource {
       // A descent into something that is not a library names no trail here —
       // publishing one would stack this source's crumbs under another
       // source's menu (V-Office's folder, a workspace directory).
-      if (ownsPath(path) !== true) return undefined
+      if (ownsPath(path, session.sessionId) !== true) return undefined
       const base = path.slice(0, slash)
       return [
         { label: t('source.all'), value: ROOT },

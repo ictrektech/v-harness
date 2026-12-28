@@ -86,4 +86,5 @@
         # endpoint that carries every visible tool.
         url: !!js "process.env.VH_MCPHUB_ENDPOINT + (process.env.VH_MCPHUB_ROUTING === 'smart' ? '/$smart' : '/mcp')"
         headers: !!js "({ authorization: 'Bearer ' + process.env.VH_MCPHUB_KEY })"
+        sessionIdHeader: x-dsh-session-id
         toolCallTimeoutMs: 120000

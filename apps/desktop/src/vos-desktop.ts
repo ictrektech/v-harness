@@ -9,6 +9,18 @@ export interface VosGatewayProxy {
   forward(request: Request): Promise<Response> | undefined
 }
 
+/** Saved VOS host option shown by the per-session host selector. */
+export interface VosHostOption {
+  /** Saved host id. */
+  readonly id: string
+  /** Display name shown by the selector. */
+  readonly name: string
+  /** Saved HTTPS origin. */
+  readonly origin: string
+  /** VOS account name, when saved. */
+  readonly username?: string
+}
+
 /** Local VOS runtime returned by the Electron-owned host manager modules. */
 export interface VosDesktopRuntime {
   configureVosAsr(): Promise<{
@@ -21,6 +33,12 @@ export interface VosDesktopRuntime {
   }>
   showVosHosts(): void
   vosSidebar?(owner: unknown, input: unknown, locale: string): Promise<unknown>
+  /** Saved hosts offered to the per-session selector. */
+  listVosHostOptions?(): Promise<{ activeId: string | null; hosts: readonly VosHostOption[] }>
+  /** Read the VOS host id selected for one Session, or null for the fallback host. */
+  getVosSessionHost?(sessionId: string): Promise<string | null>
+  /** Record or clear the VOS host selected for one Session. */
+  setVosSessionHost?(sessionId: string, hostId: string | null): Promise<string | null>
   showMail(locale: string): Promise<void>
   updateMailLocale(locale: string): void
   showMiniSkydive(directory: string, locale: string): Promise<void>

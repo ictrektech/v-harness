@@ -24,7 +24,7 @@ The services panel shows every web service the tenant registered through `vh-ser
 <a id="use-this-package"></a>
 ## Use this package
 
-The Web shell mounts `ServicesBody` under the services tab; consumers pass the runtime, locale, and injected read and action calls. A session must be selected first — the panel reads the services of the current session's environment.
+The Web shell mounts `ServicesBody` under the services tab; consumers pass the runtime, locale, and injected read and action calls. A session must be selected first — the panel reads the services of the current session's environment. The read and action requests carry the current main-view Session id in `x-dsh-session-id`, and open links carry it as the `sessionId` routing parameter, so the v-harness Desktop bridge targets the Session's selected VOS host.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation

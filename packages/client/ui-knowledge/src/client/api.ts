@@ -67,25 +67,29 @@ export function failureOf(): string | undefined {
   return lastFailure
 }
 
-/** Successful library listings only; a failed attempt retries on the next call. */
-let cachedLibraries: readonly Library[] | undefined
+/** Successful library listings per Session; a failed attempt retries on the next call. */
+const cachedLibraries = new Map<string, readonly Library[]>()
 
-/**
- * Drop the cached library list so the next call retries the gateway.
- * @returns nothing.
- */
-export function forgetLibraries(): void {
-  cachedLibraries = undefined
+if (typeof window !== 'undefined') {
+  window.addEventListener('dsh-vos-host-changed', () => { cachedLibraries.clear() })
 }
 
 /**
- * The library list as of the last settled fetch, for synchronous ownership
- * checks (a menu header cannot await). `undefined` while no fetch has
- * settled yet.
+ * Drop cached library lists so the next call retries the gateway.
+ * @returns nothing.
+ */
+export function forgetLibraries(): void {
+  cachedLibraries.clear()
+}
+
+/**
+ * The library list as of the last settled fetch for one Session, for
+ * synchronous ownership checks (a menu header cannot await).
+ * @param sessionId - Session whose cached libraries are read.
  * @returns the cached libraries, or undefined before the first success.
  */
-export function knownLibraries(): readonly Library[] | undefined {
-  return cachedLibraries
+export function knownLibraries(sessionId?: string): readonly Library[] | undefined {
+  return cachedLibraries.get(sessionId ?? '')
 }
 
 /**
@@ -105,9 +109,12 @@ async function describeFailure(response: Response | undefined): Promise<string> 
  * @param signal - cancellation of this attempt.
  * @returns the parsed body, or undefined on failure.
  */
-async function get(path: string, signal: AbortSignal): Promise<{ data?: unknown } | undefined> {
-  const response = await fetch(`${ENDPOINT}${path}`, { credentials: 'same-origin', signal })
-    .catch(() => undefined)
+async function get(path: string, signal: AbortSignal, sessionId?: string): Promise<{ data?: unknown } | undefined> {
+  const response = await fetch(`${ENDPOINT}${path}`, {
+    credentials: 'same-origin',
+    signal,
+    headers: sessionId === undefined || sessionId === '' ? {} : { 'x-dsh-session-id': sessionId },
+  }).catch(() => undefined)
   if (!response?.ok) {
     lastFailure = await describeFailure(response)
     return undefined
@@ -117,13 +124,16 @@ async function get(path: string, signal: AbortSignal): Promise<{ data?: unknown 
 }
 
 /**
- * The libraries this caller can read, fetched once per page.
+ * The libraries this caller can read, fetched once per Session page.
  * @param signal - cancellation of this attempt.
+ * @param sessionId - calling Session; the desktop bridge routes it to the Session's VOS host.
  * @returns the libraries, or undefined when the gateway cannot list them.
  */
-export async function libraries(signal: AbortSignal): Promise<readonly Library[] | undefined> {
-  if (cachedLibraries !== undefined) return cachedLibraries
-  const body = await get('/knowledge-bases', signal)
+export async function libraries(signal: AbortSignal, sessionId?: string): Promise<readonly Library[] | undefined> {
+  const key = sessionId ?? ''
+  const cached = cachedLibraries.get(key)
+  if (cached !== undefined) return cached
+  const body = await get('/knowledge-bases', signal, sessionId)
   if (body === undefined) return undefined
   const rows: readonly unknown[] = Array.isArray(body.data) ? body.data : []
   const found: Library[] = []
@@ -134,7 +144,7 @@ export async function libraries(signal: AbortSignal): Promise<readonly Library[]
     if (id === undefined || name === undefined) continue
     found.push({ id, name, type: text(row.type) ?? 'document' })
   }
-  cachedLibraries = found
+  cachedLibraries.set(key, found)
   return found
 }
 
@@ -143,16 +153,18 @@ export async function libraries(signal: AbortSignal): Promise<readonly Library[]
  * @param kbId - the library to list.
  * @param keyword - optional server-side filter.
  * @param signal - cancellation of this attempt.
+ * @param sessionId - calling Session; the desktop bridge routes it to the Session's VOS host.
  * @returns the documents, or undefined when the gateway cannot list them.
  */
 export async function documents(
   kbId: string,
   keyword: string,
   signal: AbortSignal,
+  sessionId?: string,
 ): Promise<readonly Document[] | undefined> {
   const query = new URLSearchParams({ page: '1', page_size: String(DOCUMENT_PAGE_SIZE) })
   if (keyword !== '') query.set('keyword', keyword)
-  const body = await get(`/knowledge-bases/${encodeURIComponent(kbId)}/knowledge?${query.toString()}`, signal)
+  const body = await get(`/knowledge-bases/${encodeURIComponent(kbId)}/knowledge?${query.toString()}`, signal, sessionId)
   if (body === undefined) return undefined
   const rows: readonly unknown[] = Array.isArray(body.data) ? body.data : []
   const found: Document[] = []
@@ -174,17 +186,19 @@ export async function documents(
  * @param query - the keywords to look for.
  * @param scope - library ids and document ids; at least one must be present.
  * @param signal - cancellation of this attempt.
+ * @param sessionId - calling Session; the desktop bridge routes it to the Session's VOS host.
  * @returns the passages, or undefined when the gateway cannot search.
  */
 export async function search(
   query: string,
   scope: { readonly libraries: readonly string[]; readonly documents: readonly string[] },
   signal: AbortSignal,
+  sessionId?: string,
 ): Promise<readonly Citation[] | undefined> {
   const response = await fetch(`${ENDPOINT}/knowledge-search`, {
     method: 'POST',
     credentials: 'same-origin',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...(sessionId === undefined ? {} : { 'x-dsh-session-id': sessionId }) },
     body: JSON.stringify({
       query,
       knowledge_base_ids: [...scope.libraries],
@@ -212,15 +226,18 @@ export async function search(
  * Every chunk of one document, so a snippet can expand to the real text.
  * @param knowledgeId - the document to read.
  * @param signal - cancellation of this attempt.
+ * @param sessionId - calling Session; the desktop bridge routes it to the Session's VOS host.
  * @returns the chunks in order, or undefined when the gateway cannot read them.
  */
 export async function readDocument(
   knowledgeId: string,
   signal: AbortSignal,
+  sessionId?: string,
 ): Promise<readonly Chunk[] | undefined> {
   const body = await get(
     `/chunks/${encodeURIComponent(knowledgeId)}?page=1&page_size=${String(DOCUMENT_PAGE_SIZE)}`,
     signal,
+    sessionId,
   )
   if (body === undefined) return undefined
   const rows: readonly unknown[] = Array.isArray(body.data) ? body.data : []
@@ -302,10 +319,11 @@ export interface ModelOption {
 /**
  * The workspace's chat models, used for the answer mode's model picker.
  * @param signal - cancellation of this attempt.
+ * @param sessionId - calling Session; the desktop bridge routes it to the Session's VOS host.
  * @returns the models, or undefined when the gateway cannot list them.
  */
-export async function models(signal: AbortSignal): Promise<readonly ModelOption[] | undefined> {
-  const body = await get('/models', signal)
+export async function models(signal: AbortSignal, sessionId?: string): Promise<readonly ModelOption[] | undefined> {
+  const body = await get('/models', signal, sessionId)
   if (body === undefined) return undefined
   const rows: readonly unknown[] = Array.isArray(body.data) ? body.data : []
   const found: ModelOption[] = []
@@ -333,6 +351,7 @@ export interface AskResult {
  * @param scope - library ids and document ids to ground the answer in.
  * @param modelId - summary model override; empty keeps the workspace default.
  * @param signal - cancellation of this attempt.
+ * @param callerSessionId - calling Session; the desktop bridge routes it to the Session's VOS host.
  * @returns the answer and its citations, or undefined when the gateway cannot answer.
  */
 export async function ask(
@@ -340,11 +359,13 @@ export async function ask(
   scope: { readonly libraries: readonly string[]; readonly documents: readonly string[] },
   modelId: string,
   signal: AbortSignal,
+  callerSessionId?: string,
 ): Promise<AskResult | undefined> {
+  const sessionHeaders = { 'content-type': 'application/json', ...(callerSessionId === undefined ? {} : { 'x-dsh-session-id': callerSessionId }) }
   const created = await fetch(`${ENDPOINT}/sessions`, {
     method: 'POST',
     credentials: 'same-origin',
-    headers: { 'content-type': 'application/json' },
+    headers: sessionHeaders,
     body: JSON.stringify({ title: query.slice(0, 40) }),
     signal,
   }).catch(() => undefined)
@@ -362,7 +383,7 @@ export async function ask(
   const response = await fetch(`${ENDPOINT}/knowledge-chat/${encodeURIComponent(sessionId)}`, {
     method: 'POST',
     credentials: 'same-origin',
-    headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
+    headers: { 'content-type': 'application/json', accept: 'text/event-stream', ...(callerSessionId === undefined ? {} : { 'x-dsh-session-id': callerSessionId }) },
     body: JSON.stringify({
       query,
       knowledge_base_ids: [...scope.libraries],

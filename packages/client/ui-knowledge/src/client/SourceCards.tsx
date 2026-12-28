@@ -31,7 +31,7 @@ export type SourceCardsProps = PropsRuntime<'conversation.chat.turnTail'> & Prop
  * @returns the card, or null when the turn retrieved nothing.
  */
 export function SourceCards(props: SourceCardsProps): ReactNode {
-  const { t } = props
+  const { t, sessionId } = props
   const citations = selectCitations(props)
   const [open, setOpen] = useState<string>()
   const [expanded, setExpanded] = useState(false)
@@ -53,7 +53,7 @@ export function SourceCards(props: SourceCardsProps): ReactNode {
     setOpen(citation.chunkId)
     const id = citation.knowledgeId
     if (id === '' || bodies[id] !== undefined) return
-    const chunks = await readDocument(id, new AbortController().signal)
+    const chunks = await readDocument(id, new AbortController().signal, sessionId)
     setBodies(current => ({ ...current, [id]: chunks ?? [] }))
   }
 

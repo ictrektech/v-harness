@@ -20,6 +20,7 @@ import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { describeError, McpLocalError, mcpRequestError, McpToolError } from './diagnostic.ts'
 import type { McpToolRegistrar } from './status.ts'
 import type { McpToolLoader } from './tool-loading.ts'
+import { withMcpSession } from './session-scope.ts'
 
 /** Resolved options relevant to tool bridging. */
 export interface ToolBridgeOptions {
@@ -250,11 +251,11 @@ export async function syncTools(
       }
       let result: Awaited<ReturnType<Client['callTool']>>
       try {
-        result = await client.callTool(
+        result = await withMcpSession(execution.agent?.id, () => client.callTool(
           { name: tool.name, arguments: args },
           { signal: AbortSignal.any([execution.signal, opts.signal]),
             timeout: opts.toolCallTimeoutMs, toolDefinition: callDefinition },
-        )
+        ))
       } catch (error) {
         // The SDK reports an aborted signal as a request timeout; cancellation
         // and generation closure are reported as their own reasons instead.

@@ -30,7 +30,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { assertSkillEnabled } from '../../.skill-guard.mjs'
-import { capabilitySocket } from '../../.capability-socket.mjs'
+import { capabilitySocket, capabilitySessionHeaders } from '../../.capability-socket.mjs'
 
 await assertSkillEnabled('voffice')
 
@@ -65,7 +65,7 @@ function resolveTransport() {
     }
     return {
       describe: `socket ${socketPath}`,
-      request: (path, options) => httpRequest({ socketPath, path, ...options }),
+      request: (path, options) => httpRequest({ socketPath, path, ...options, headers: { ...(options.headers ?? {}), ...capabilitySessionHeaders() } }),
     }
   }
 

@@ -5,6 +5,16 @@
  * upstream.
  */
 
+
+/**
+ * Request headers carrying the calling Session id to the desktop VOS bridge.
+ * @param sessionId - calling Session id, omitted outside a Session view.
+ * @returns header fragment to merge into a fetch init.
+ */
+function sessionHeaders(sessionId?: string): Record<string, string> {
+  return sessionId === undefined || sessionId === '' ? {} : { 'x-dsh-session-id': sessionId }
+}
+
 /** One MCPHub service, as the gateway's rebuilt answer returns it. */
 export interface McphubServer {
   readonly name: string
@@ -62,25 +72,25 @@ export interface McphubFace {
    * @param signal - aborts the read when the page unmounts.
    * @returns the snapshot, or throws when the gateway itself refused the read.
    */
-  readonly load: (signal?: AbortSignal) => Promise<McphubSnapshot>
+  readonly load: (signal?: AbortSignal, sessionId?: string) => Promise<McphubSnapshot>
   /**
    * Read the tools behind those services.
    * @param signal - aborts the read when the page unmounts.
    * @returns the preview, or throws when the gateway itself refused the read.
    */
-  readonly loadTools: (signal?: AbortSignal) => Promise<McphubToolsSnapshot>
+  readonly loadTools: (signal?: AbortSignal, sessionId?: string) => Promise<McphubToolsSnapshot>
   /**
    * Read which services the Agent currently mounts.
    * @param signal - aborts the read when the page unmounts.
    * @returns the chosen names, or null when the Agent follows every service.
    */
-  readonly loadSelection: (signal?: AbortSignal) => Promise<readonly string[] | null>
+  readonly loadSelection: (signal?: AbortSignal, sessionId?: string) => Promise<readonly string[] | null>
   /**
    * Record the services the Agent should mount on the next launch.
    * @param names - the chosen services, or null for every visible service.
    * @returns resolves once the gateway recorded the choice.
    */
-  readonly saveSelection: (names: readonly string[] | null) => Promise<void>
+  readonly saveSelection: (names: readonly string[] | null, sessionId?: string) => Promise<void>
   /**
    * Start, stop or reload one service in MCPHub.
    * @param name - the service to act on.
@@ -88,7 +98,7 @@ export interface McphubFace {
    * @param enabled - the desired state, for `toggle`.
    * @returns resolves once MCPHub accepted the action.
    */
-  readonly act: (name: string, action: McphubServerAction, enabled?: boolean) => Promise<void>
+  readonly act: (name: string, action: McphubServerAction, enabled?: boolean, sessionId?: string) => Promise<void>
 }
 
 /**
@@ -144,15 +154,17 @@ function isToolServer(value: unknown): value is McphubToolServer {
 }
 
 /**
- * Read the current user's MCPHub services.
+ * Read the current user's MCPHub services on the main-view Session's VOS host.
  * @param signal - aborts the request when the page unmounts.
+ * @param sessionId - main-view Session whose selected VOS host receives the request.
  * @returns the snapshot; an absent MCPHub is `available: false`, not an error.
  */
-export async function fetchMcphubServices(signal?: AbortSignal | null): Promise<McphubSnapshot> {
+export async function fetchMcphubServices(signal?: AbortSignal | null, sessionId?: string): Promise<McphubSnapshot> {
   const response = await fetch('/__vh/mcphub/services', {
     credentials: 'same-origin',
     cache: 'no-store',
     signal: signal ?? null,
+    headers: sessionHeaders(sessionId),
   })
   const record = await objectBody(response)
   const raw = record.servers
@@ -168,13 +180,15 @@ export async function fetchMcphubServices(signal?: AbortSignal | null): Promise<
 /**
  * Read the tools behind the current user's services.
  * @param signal - aborts the request when the page unmounts.
+ * @param sessionId - main-view Session whose selected VOS host receives the request.
  * @returns the preview; an absent MCPHub is `available: false`, not an error.
  */
-export async function fetchMcphubTools(signal?: AbortSignal | null): Promise<McphubToolsSnapshot> {
+export async function fetchMcphubTools(signal?: AbortSignal | null, sessionId?: string): Promise<McphubToolsSnapshot> {
   const response = await fetch('/__vh/mcphub/tools', {
     credentials: 'same-origin',
     cache: 'no-store',
     signal: signal ?? null,
+    headers: sessionHeaders(sessionId),
   })
   const record = await objectBody(response)
   const raw = record.servers
@@ -189,13 +203,15 @@ export async function fetchMcphubTools(signal?: AbortSignal | null): Promise<Mcp
 /**
  * Read which services the Agent mounts.
  * @param signal - aborts the request when the page unmounts.
+ * @param sessionId - main-view Session whose selected VOS host receives the request.
  * @returns the chosen names, or null when the Agent follows every service.
  */
-export async function fetchMcphubSelection(signal?: AbortSignal | null): Promise<readonly string[] | null> {
+export async function fetchMcphubSelection(signal?: AbortSignal | null, sessionId?: string): Promise<readonly string[] | null> {
   const response = await fetch('/__vh/mcphub/selection', {
     credentials: 'same-origin',
     cache: 'no-store',
     signal: signal ?? null,
+    headers: sessionHeaders(sessionId),
   })
   const record = await objectBody(response)
   const raw = record.selected
@@ -205,14 +221,15 @@ export async function fetchMcphubSelection(signal?: AbortSignal | null): Promise
 /**
  * Record which services the Agent mounts on its next launch.
  * @param names - the chosen services, or null for every visible service.
+ * @param sessionId - main-view Session whose selected VOS host receives the request.
  * @returns resolves once the gateway recorded the choice.
  */
-export async function saveMcphubSelection(names: readonly string[] | null): Promise<void> {
+export async function saveMcphubSelection(names: readonly string[] | null, sessionId?: string): Promise<void> {
   const response = await fetch('/__vh/mcphub/selection', {
     method: 'PUT',
     credentials: 'same-origin',
     cache: 'no-store',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...sessionHeaders(sessionId) },
     body: JSON.stringify({ names }),
   })
   await objectBody(response)
@@ -239,18 +256,20 @@ async function actionFailure(response: Response): Promise<Error> {
  * @param name - the service to act on.
  * @param action - what to do; `toggle` carries the desired state.
  * @param enabled - the desired state, for `toggle`.
+ * @param sessionId - main-view Session whose selected VOS host receives the request.
  * @returns resolves once MCPHub accepted the action.
  */
 export async function actOnMcphubServer(
   name: string,
   action: McphubServerAction,
   enabled?: boolean,
+  sessionId?: string,
 ): Promise<void> {
   const response = await fetch(`/__vh/mcphub/servers/${encodeURIComponent(name)}/${action}`, {
     method: 'POST',
     credentials: 'same-origin',
     cache: 'no-store',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...sessionHeaders(sessionId) },
     body: JSON.stringify(enabled === undefined ? {} : { enabled }),
   })
   if (!response.ok) throw await actionFailure(response)

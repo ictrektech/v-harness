@@ -22,6 +22,7 @@ function props(load: McphubPageProps['load'], extra: Partial<McphubPageProps> = 
     loadSelection: vi.fn(async () => null),
     saveSelection: vi.fn(async () => undefined),
     act: vi.fn(async () => undefined),
+    useSessions: (() => undefined) as never,
     ...extra,
     t: (key, params) => {
       const template = (messages as Record<string, string>)[key] ?? key

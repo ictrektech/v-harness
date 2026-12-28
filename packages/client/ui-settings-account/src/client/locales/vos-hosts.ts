@@ -10,6 +10,11 @@ export const vosHostsEn = {
   openMiniSkydive: 'Open MiniSkydive',
   unavailable: 'Available only in the desktop application.',
   actionFailed: 'Could not open the window.',
+  sessionHost: 'VOS host',
+  sessionHostAria: 'VOS host for this session',
+  sessionHostPlaceholder: 'Select VOS host',
+  sessionHostMissing: 'Unavailable host',
+  sessionHostFailed: 'Could not change the VOS host.',
 } as const
 
 /** Key union for desktop VOS copy. */
@@ -25,6 +30,11 @@ export const vosHostsZh: Record<VosHostsKey, string> = {
   openMiniSkydive: '打开 MiniSkydive',
   unavailable: '仅在桌面应用中可用。',
   actionFailed: '无法打开窗口。',
+  sessionHost: 'VOS 主机',
+  sessionHostAria: '本会话的 VOS 主机',
+  sessionHostPlaceholder: '选择 VOS 主机',
+  sessionHostMissing: '主机不可用',
+  sessionHostFailed: '切换 VOS 主机失败。',
 }
 
 /** Japanese copy. */
@@ -37,6 +47,11 @@ export const vosHostsJa: Record<VosHostsKey, string> = {
   openMiniSkydive: 'MiniSkydive を開く',
   unavailable: 'デスクトップアプリでのみ利用できます。',
   actionFailed: 'ウィンドウを開けませんでした。',
+  sessionHost: 'VOS ホスト',
+  sessionHostAria: 'このセッションの VOS ホスト',
+  sessionHostPlaceholder: 'VOS ホストを選択',
+  sessionHostMissing: '利用できないホスト',
+  sessionHostFailed: 'VOS ホストを変更できませんでした。',
 }
 
 /** Spanish copy. */
@@ -49,6 +64,11 @@ export const vosHostsEs: Record<VosHostsKey, string> = {
   openMiniSkydive: 'Abrir MiniSkydive',
   unavailable: 'Solo está disponible en la aplicación de escritorio.',
   actionFailed: 'No se pudo abrir la ventana.',
+  sessionHost: 'Host VOS',
+  sessionHostAria: 'Host VOS de esta sesión',
+  sessionHostPlaceholder: 'Selecciona un host VOS',
+  sessionHostMissing: 'Host no disponible',
+  sessionHostFailed: 'No se pudo cambiar el host VOS.',
 }
 
 /** French copy. */
@@ -61,6 +81,11 @@ export const vosHostsFr: Record<VosHostsKey, string> = {
   openMiniSkydive: 'Ouvrir MiniSkydive',
   unavailable: 'Disponible uniquement dans l’application de bureau.',
   actionFailed: 'Impossible d’ouvrir la fenêtre.',
+  sessionHost: 'Hôte VOS',
+  sessionHostAria: 'Hôte VOS de cette session',
+  sessionHostPlaceholder: 'Sélectionner un hôte VOS',
+  sessionHostMissing: 'Hôte indisponible',
+  sessionHostFailed: 'Impossible de changer l’hôte VOS.',
 }
 
 /** German copy. */
@@ -73,6 +98,11 @@ export const vosHostsDe: Record<VosHostsKey, string> = {
   openMiniSkydive: 'MiniSkydive öffnen',
   unavailable: 'Nur in der Desktop-Anwendung verfügbar.',
   actionFailed: 'Das Fenster konnte nicht geöffnet werden.',
+  sessionHost: 'VOS-Host',
+  sessionHostAria: 'VOS-Host für diese Sitzung',
+  sessionHostPlaceholder: 'VOS-Host auswählen',
+  sessionHostMissing: 'Host nicht verfügbar',
+  sessionHostFailed: 'VOS-Host konnte nicht geändert werden.',
 }
 
 /** Russian copy. */
@@ -85,6 +115,11 @@ export const vosHostsRu: Record<VosHostsKey, string> = {
   openMiniSkydive: 'Открыть MiniSkydive',
   unavailable: 'Доступно только в настольном приложении.',
   actionFailed: 'Не удалось открыть окно.',
+  sessionHost: 'Хост VOS',
+  sessionHostAria: 'Хост VOS этой сессии',
+  sessionHostPlaceholder: 'Выберите хост VOS',
+  sessionHostMissing: 'Хост недоступен',
+  sessionHostFailed: 'Не удалось изменить хост VOS.',
 }
 
 /** Portuguese copy. */
@@ -97,4 +132,9 @@ export const vosHostsPt: Record<VosHostsKey, string> = {
   openMiniSkydive: 'Abrir MiniSkydive',
   unavailable: 'Disponível apenas no aplicativo de desktop.',
   actionFailed: 'Não foi possível abrir a janela.',
+  sessionHost: 'Host VOS',
+  sessionHostAria: 'Host VOS desta sessão',
+  sessionHostPlaceholder: 'Selecione o host VOS',
+  sessionHostMissing: 'Host indisponível',
+  sessionHostFailed: 'Não foi possível alterar o host VOS.',
 }

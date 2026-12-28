@@ -107,8 +107,9 @@ async function documentRows(
   keyword: string,
   signal: AbortSignal,
   t: Translate,
+  sessionId: string,
 ): Promise<readonly InputTriggerCandidate[]> {
-  const list = await listDocuments(signal)
+  const list = await listDocuments(signal, sessionId)
   if (list === undefined) {
     // An aborted request is a superseded one, not a failure to report.
     if (signal.aborted) return []
@@ -143,7 +144,7 @@ export function vofficeSource(t: Translate): InputTriggerSource {
     order: -10,
     showGroupTitle: false,
 
-    async candidates(_session, { query, signal }) {
+    async candidates(session, { query, signal }) {
       const path = pathOf(query)
       const slash = path.indexOf('/')
       // The folder level costs no request: it is one row the user descends.
@@ -152,7 +153,7 @@ export function vofficeSource(t: Translate): InputTriggerSource {
       // a slash under any other first segment belongs to another `@` source
       // (a knowledge base, a workspace directory) and lists nothing here.
       if (path.slice(0, slash) !== t('source.root')) return []
-      return documentRows(path.slice(slash + 1), signal, t)
+      return documentRows(path.slice(slash + 1), signal, t, session.sessionId)
     },
 
     header(_session, { query }): readonly InputTriggerCrumb[] | undefined {
@@ -169,7 +170,7 @@ export function vofficeSource(t: Translate): InputTriggerSource {
       ]
     },
 
-    onPick({ candidate, action }) {
+    onPick({ candidate, action, session }) {
       const name = candidate.value
       // Notice rows carry no value: claiming one would insert an empty ref.
       if (name === undefined || name === '') return undefined
@@ -182,7 +183,7 @@ export function vofficeSource(t: Translate): InputTriggerSource {
         return { text: `@${t('source.root')}/`, continue: true }
       }
       if (action === 'drill') {
-        openDocument(name)
+        openDocument(name, session.sessionId)
         // The draft keeps whatever the user typed; only the editor tab opens.
         return 'handled'
       }
@@ -202,9 +203,9 @@ export function vofficeSource(t: Translate): InputTriggerSource {
       serialize: ref => Promise.resolve(markerOf(ref)),
     },
 
-    openReference(_session, { ref }) {
+    openReference(session, { ref }) {
       if (ref === '') return false
-      openDocument(ref)
+      openDocument(ref, session.sessionId)
       return true
     },
   }

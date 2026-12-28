@@ -21,6 +21,7 @@ import { McpStatusCell } from '@deepseek-ai/dsh-mcp-client/src/status.ts'
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/client/validators/ajv'
 import { createTransport } from '@deepseek-ai/dsh-mcp-client/src/transport.ts'
 import { Config } from '@deepseek-ai/dsh-mcp-client'
+import { currentMcpSession } from '@deepseek-ai/dsh-mcp-client/src/session-scope.ts'
 
 const testToolSignal = new AbortController().signal
 
@@ -400,6 +401,22 @@ describe('tool execution', () => {
       { name: 'echo', arguments: { msg: 'hi' } },
       expect.objectContaining({ timeout: 60_000 }),
     )
+  })
+
+  it('scopes each tool call to the calling Session for transport headers', async () => {
+    const seen: (string | undefined)[] = []
+    const client = createMockClient([{ name: 'echo', inputSchema: { type: 'object' } }])
+    client.callTool.mockImplementation(async () => {
+      seen.push(currentMcpSession())
+      return { content: [{ type: 'text', text: 'ok' }] }
+    })
+    await syncTools(client as never, ctx, defaultOpts, new Map())
+    await executeToolFixture(ctx, {
+      signal: testToolSignal, callId: brandString<ToolCallId>('c1'), name: 'mcp__srv__echo', arguments: {},
+      agent: { id: 'session-1', options: { provider: 'visual', model: 'vision' }, session: { requestHeader: () => undefined } } as never,
+    })
+    await executeToolFixture(ctx, { signal: testToolSignal, callId: brandString<ToolCallId>('c2'), name: 'mcp__srv__echo', arguments: {} })
+    expect(seen).toEqual(['session-1', undefined])
   })
 
   it('sends the raw name for normalized public names', async () => {

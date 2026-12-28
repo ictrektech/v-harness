@@ -140,7 +140,7 @@ describe('the document level', () => {
     vi.stubGlobal('window', { open })
     const outcome = vofficeSource(t).onPick(pick({ name: '预算表.xlsx', value: '预算表.xlsx' }, 'drill'))
     expect(outcome).toBe('handled')
-    expect(open).toHaveBeenCalledWith('/__vh/office/open?name=%E9%A2%84%E7%AE%97%E8%A1%A8.xlsx', '_blank', 'noopener')
+    expect(open).toHaveBeenCalledWith('/__vh/office/open?name=%E9%A2%84%E7%AE%97%E8%A1%A8.xlsx&sessionId=session-1', '_blank', 'noopener')
   })
 
   it('opens the same document from a click on its reference', () => {
