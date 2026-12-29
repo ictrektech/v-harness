@@ -49,14 +49,11 @@ def appstore_version(app_id: str, base: str) -> str:
     return version
 
 
-def resolve_dependencies(manifest, repositories, api_url="https://api.github.com"):
+def resolve_dependencies(manifest, repositories):
     dependencies = (manifest.get('dependencies') or {}).get('apps', [])
     if not dependencies:
         return []
-    headers = {'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'}
-    token = os.environ.get('VOS_DEPENDENCY_RELEASE_TOKEN') or os.environ.get('GH_TOKEN')
-    if token:
-        headers['Authorization'] = 'Bearer ' + token
+    from verified_release import verified_release
     catalog_url = os.environ.get('VOS_DEPENDENCY_CATALOG_URL')
     resolved = []
     for dependency in dependencies:
@@ -67,9 +64,7 @@ def resolve_dependencies(manifest, repositories, api_url="https://api.github.com
         if catalog_url:
             actual = appstore_version(app_id, catalog_url)
         else:
-            request = urllib.request.Request(api_url.rstrip('/') + '/repos/' + repository + '/releases/latest', headers=headers)
-            with urllib.request.urlopen(request, timeout=30) as response:
-                release = json.load(response)
+            release = verified_release(app_id, repository)
             tag = release.get('tag_name', '')
             match = re.fullmatch(r'v?(\d+\.\d+\.\d+)', tag)
             if not match or release.get('draft') or release.get('prerelease') or not release.get('published_at'):
@@ -87,14 +82,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('manifest', help='staged manifest.yml (source template remains unchanged)')
     parser.add_argument('--repositories', required=True)
-    parser.add_argument('--api-url', default='https://api.github.com')
     args = parser.parse_args()
     try:
         with open(args.manifest, encoding='utf-8') as source:
             manifest = yaml.safe_load(source)
         with open(args.repositories, encoding='utf-8') as source:
             repositories = json.load(source)
-        resolved = resolve_dependencies(manifest, repositories, args.api_url)
+        resolved = resolve_dependencies(manifest, repositories)
         with open(args.manifest, 'w', encoding='utf-8') as target:
             yaml.safe_dump(manifest, target, allow_unicode=True, sort_keys=False)
     except (ValueError, KeyError, OSError, yaml.YAMLError) as error:

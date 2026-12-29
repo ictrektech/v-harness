@@ -68,7 +68,7 @@ Images: `swr.cn-southwest-2.myhuaweicloud.com/ictrek/v-harness:<amd|arm>_YYYYMMD
 
 Package validation reads the full archive directory before checking required files; the outer archive must contain only `app.tar.gz`.
 
-After both architecture images are pushed and written to Feishu, run `./ictrek.app/scripts/update_version.sh` locally. The prefix follows the official version synced in the root `package.json` exactly, with suffixes incremented as `.vos.01`, `.vos.02`; when the official version changes, counting restarts at `.vos.01`, for example `0.2.2-rc.1.vos.01`. Use `--dry-run` to see the next version; the original `patch` argument still works. Packaging and CI validate versions by the same rule. GitHub Actions resolves the V-Scheduler dependency version from the latest published Release, generates the installer, and publishes it to GitHub Release and the VOS app store; a failed app-store publish fails the workflow. Release notes use commits from the fork mainline; merge commits and local changes are retained when upstream is merged.
+After both architecture images are pushed and written to Feishu, run `./ictrek.app/scripts/update_version.sh` locally. The prefix follows the official version synced in the root `package.json` exactly, with suffixes incremented as `.vos.01`, `.vos.02`; when the official version changes, counting restarts at `.vos.01`, for example `0.2.2-rc.1.vos.01`. Use `--dry-run` to see the next version; the original `patch` argument still works. Packaging and CI validate versions by the same rule. GitHub Actions resolves the V-Scheduler dependency version from the verified stable catalog, generates the installer, and publishes it to GitHub Release and the VOS app store; a failed app-store publish fails the workflow. Release notes use commits from the fork mainline; merge commits and local changes are retained when upstream is merged.
 
 Before release, run `scripts/verify_runtime.mjs` on the build machine in a separate container: mount the file read-only into a container with `node` as the entry point, keep Compose's `SYS_ADMIN`, `SYS_PTRACE`, and security_opt, and do not mount the real `/data`. It verifies the browser remote interface, a real tenant instance starting, a simulated VOS sign-in, and reverse proxying of the home page. Model settings still need to be selected and reopened for verification on the VOS page.
 
@@ -136,3 +136,9 @@ The release workflow submits the release digest to the central publisher and wai
 ### Resume a paired release
 
 If signing fails after all three packages have built in a manual main-branch VOS release, run `gh workflow run vos-publish-desktop.yml -R ictrektech/v-harness --ref main -f build_run_id=RUN_ID` to sign the Apple silicon installer. Use the original run ID while its artifacts are available and the package version is unchanged. Recovery publishes the original build commit and requests store publication after digest verification.
+
+### VOS dependency lookup
+
+Packaging reads [verified stable versions](https://github.com/ictrektech/vos-publisher/tree/catalog/versions)
+without a source repository token. If a record is missing or invalid, check the
+publisher's delivery result and run `catalog-sync` before retrying.
