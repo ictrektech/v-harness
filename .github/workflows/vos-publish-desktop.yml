@@ -43,10 +43,8 @@ jobs:
           if [[ -n "$BUILD_ID" ]]; then
             [[ "$GITHUB_REF" == refs/heads/main && "$BUILD_ID" =~ ^[0-9]+$ ]]
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_ID" > run.json
-            jq -e --arg tag "vos-v-harness-v$version" '
-              .head_repository.full_name == env.GITHUB_REPOSITORY and .status == "completed"
-              and ((.event == "workflow_dispatch" and .head_branch == "main")
-                   or (.event == "push" and .head_branch == $tag))' run.json
+            jq -e '.head_branch == "main" and .head_repository.full_name == env.GITHUB_REPOSITORY
+              and .event == "workflow_dispatch" and .status == "completed"' run.json
             if jq -e '.path == ".github/workflows/vos-release.yml" and .conclusion == "failure"' run.json; then
               gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_ID/jobs?per_page=100" |
                 jq -e '[.jobs[] | select(.conclusion == "success") | .name] as $ok |
@@ -71,7 +69,7 @@ jobs:
 
   sign:
     needs: source
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 90
     strategy:
       fail-fast: false
