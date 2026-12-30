@@ -54,6 +54,8 @@ function settings() {
   $('token').value = $('warning').textContent = ''
   $('hint').textContent = local ? t('New chat clears the local view only.','新对话仅清空本地窗口中的记录。') :
     t('Messages go to this service. Saving replaces the connection and clears local history.','消息会发送给此服务。保存将替换连接并清空本地记录。')
+  $('services').hidden=selected!=='OpenBot'
+  $('serviceList').textContent=''
   const model=selected==='Mesh'||selected==='Zen'
   $('origin').parentElement.hidden=model
   $('origin').required=!model
@@ -278,4 +280,43 @@ $('loadChats').onclick=async()=>{
     $('loadChats').disabled=false
     $('warning').textContent=t('Check your OpenBot address, organization ID and API key.','请检查 OpenBot 地址、组织 ID 和 API Key。')
   }
+}
+
+for(const [id,en,zh] of [['connect','Sign in and register this computer','登录并登记此电脑'],['list','Refresh devices','刷新设备'],['disconnect','Sign out and unregister','退出并取消登记']]){
+  $(id).textContent=t(en,zh)
+  $(id).onclick=async()=>{
+    const area=$('directory')
+    area.textContent='…'
+    for(const key of ['connect','list','disconnect'])$(key).disabled=true
+    try{
+      const result=await window.viviBot('directory',id)
+      area.textContent=result.connected?t('My devices','我的设备'):t('Signed out','已退出')
+      for(const d of result.devices){
+        const row=document.createElement('p')
+        row.textContent=[d.displayName||d.kind,d.online?t('Online','在线'):t('Offline','离线'),...d.instances.map(i=>i.app+' · '+i.state)].join(' · ')
+        area.append(row)
+      }
+    }catch{
+      area.textContent=id==='disconnect'?t('Check removal in Console','请在 Console 核实解绑状态'):t('Console unavailable. Check sign-in or use OpenBot.','Console 暂不可用，请检查登录或直接连接 OpenBot。')
+    }finally{for(const key of ['connect','list','disconnect'])$(key).disabled=false}
+  }
+}
+
+$('services').textContent=t('Refresh my OpenBot services','刷新我的 OpenBot 服务')
+let serviceRequest=0
+function resetServices(){serviceRequest++;$('serviceList').textContent='';$('services').disabled=false}
+for(const field of ['origin','org','token'])$(field).addEventListener('input',resetServices)
+$('panel').addEventListener('close',resetServices)
+$('services').onclick=async()=>{
+  const id=++serviceRequest
+  $('services').disabled=true
+  const area=$('serviceList')
+  area.textContent='…'
+  try{
+    const {items}=await window.viviBot('services',Object.fromEntries(['origin','org','token'].map(k=>[k,$(k).value.trim()])))
+    if(id!==serviceRequest)return
+    area.textContent=items.map(i=>i.appId+' · '+(i.revoked?t('Revoked','已撤销'):t('Connected','已连接'))).join(' / ')||t('No personal connections','没有个人连接')
+  }catch{
+    if(id===serviceRequest)area.textContent=t('Check the OpenBot connection','请检查 OpenBot 连接')
+  }finally{if(id===serviceRequest)$('services').disabled=false}
 }

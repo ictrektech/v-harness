@@ -26,9 +26,13 @@
 <label><span id="destination"></span><input id="target" required list="catalogue"><datalist id="catalogue"></datalist></label>
 <label>API Token<input id="token" type="password" required autocomplete="new-password"></label>
 </div>
+<details><summary>Console · ViviBot</summary>
+<button type="button" id="connect"></button><button type="button" id="list"></button>
+<button type="button" id="disconnect"></button><div id="directory" role="status"></div></details>
 <button type="button" id="consoleDevices"></button>
 <button type="button" id="loadChats" hidden></button>
 <select id="chatList" hidden></select>
+<button type="button" id="services"></button><div id="serviceList" role="status"></div>
 <button type="button" id="createKey" hidden></button><button type="button" id="models" hidden></button>
 <p id="hint"></p><p id="warning" role="alert"></p>
 <div class="actions"><button id="forget" type="button"></button><button id="cancel" type="button"></button><button id="save"></button></div>

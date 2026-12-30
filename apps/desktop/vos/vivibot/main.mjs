@@ -1,4 +1,5 @@
-import {conversations} from './directory.mjs'
+import {consoleClient} from './console.mjs'
+import {services,conversations} from './directory.mjs'
 import {app, WebContentsView, ipcMain, safeStorage, shell} from 'electron'
 import {existsSync, readFileSync, writeFileSync, renameSync, rmSync} from 'node:fs'
 import {join} from 'node:path'
@@ -27,16 +28,33 @@ function save(engine,value) {
   writeFileSync(path+'.tmp',safeStorage.encryptString(JSON.stringify(value)),{mode:0o600})
   renameSync(path+'.tmp',path)
 }
+const product=app.getName().toLowerCase()
+const appId=/harness|dsh/.test(product)?'viviharness':/chamber/.test(product)?'vivichamber':/code/.test(product)?'vivicode':'vivipi'
+const directory=consoleClient({load,save,open:url=>shell.openExternal(url),app:appId,
+  platform:process.platform==='darwin'?'macos':'windows',version:app.getVersion(),allowed:()=>policy?.()})
+let resumed=false
 ipcMain.handle('vivi:bot',(event,command,data)=>{
   if (!current || event.sender!==current.webContents || event.senderFrame!==event.sender.mainFrame ||
       event.senderFrame?.url.split('?')[0]!==new URL('chat.html',import.meta.url).href) throw Error('denied')
+  if(command==='directory' && ['connect','list','disconnect'].includes(data))return directory(data)
   if(command==='consoleDevices') return shell.openExternal('https://console.ictrek.com/console/devices/list')
+  if(command==='services'&&policy?.()){
+    const saved=load('OpenBot')?.config
+    if(data.token)return services(data)
+    if(!saved||saved.origin!==data.origin||saved.org!==data.org)throw Error('sign in')
+    return services(saved)
+  }
   if(command==='conversations' && policy?.()) return conversations(data)
   if(command==='createKey') return shell.openExternal('https://token.ictrek.com/#/console/keys')
   if(command==='context') return owner?.webContents.executeJavaScript('window.viviBotDock?.context()')
   return chat.request(command,data)
 })
-app.once('before-quit',()=>chat?.stop())
+app.once('before-quit',event=>{
+  chat?.stop()
+  if(!resumed)return
+  event.preventDefault()
+  Promise.race([directory('offline'),new Promise(resolve=>setTimeout(resolve,1200))]).catch(()=>{}).finally(()=>app.quit())
+})
 export async function openBot(hostWindow,locale,allowed,host) {
   if (!allowed() || !hostWindow || hostWindow.isDestroyed()) throw Error('blocked')
   detach()
@@ -44,6 +62,7 @@ export async function openBot(hostWindow,locale,allowed,host) {
   const page=hostWindow.webContents
   const language=String(locale||app.getLocale())
   policy=allowed
+  if(!resumed && allowed()){resumed=true;void directory('resume').catch(()=>{})}
   turn=host
   const notify=engine=>current?.webContents.send('vivi:changed',engine)
   chat ??= controller({load,save,allowed:()=>policy(),host:host?(...args)=>turn(...args):undefined,notify})
