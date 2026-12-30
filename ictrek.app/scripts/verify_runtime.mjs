@@ -350,6 +350,15 @@ try {
  assert.equal(plugins.region, 'global');
  assert.equal(plugins.githubProxy, null);
  for (const name of Object.keys(bundled ?? { dshmarket: true, 'ds-bot': true })) {
+   // OpenMotion is shipped outside the npm manifest (gateway/plugins.mjs).
+   // Verify its actual loaded bundle here and its active MCP/skills rows above.
+   if (name === 'openmotion-dsh') {
+     const motion = (await rpc('pluginManager/listBundles', {})).find(item => item.name === name);
+     assert.equal(motion?.version, bundled[name]);
+     assert.equal(motion?.enabled, true);
+     assert.equal(motion?.error, undefined);
+     continue;
+   }
    assert.ok(Object.hasOwn(plugins.installed, name), `Missing bundled plugin ${name}`);
  }
  const logs = '/data/.vh/logs';
