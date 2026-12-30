@@ -56,8 +56,8 @@
     - id: ui-vos-container
       name: '@deepseek-ai/dsh-client-ui-vos-container'
 
-    # The tenant services panel: list, open, stop and restart the web services
-    # the tenant registered through the gateway's vh-services capability.
+    # The tenant services panel: list, open, start, restart, stop and remove the
+    # web services the tenant registered through the gateway's vh-services capability.
     - id: ui-services
       name: '@deepseek-ai/dsh-client-ui-services'
 

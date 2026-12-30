@@ -41,12 +41,12 @@ export async function fetchServices(sessionId?: string): Promise<ServiceEntry[]>
 }
 
 /**
- * Restart or stop one service.
+ * Restart, stop, or remove one service registration.
  * @param port - the service's registered loopback port.
  * @param action - which state change to ask for.
  * @param sessionId - main-view Session whose selected VOS host receives the request.
  */
-export async function serviceAction(port: number, action: 'restart' | 'stop', sessionId?: string): Promise<void> {
+export async function serviceAction(port: number, action: 'restart' | 'stop' | 'remove', sessionId?: string): Promise<void> {
   const response = await fetch(`/__vh/services/${String(port)}/${action}`, {
     method: 'POST',
     credentials: 'same-origin',

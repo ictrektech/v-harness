@@ -31,6 +31,12 @@ export const zh = {
   stopping: '停止中…',
   'error.unavailable': '读取失败：{message}',
   'action.failed': '操作失败：{message}',
+  start: '启动',
+  starting: '启动中…',
+  remove: '删除',
+  removing: '删除中…',
+  more: '更多操作',
+  removeConfirm: '删除服务「{name}」的登记？',
 } satisfies Record<string, string>
 
 /** Services dictionary key union. */
@@ -53,6 +59,12 @@ export const en = {
   stopping: 'Stopping…',
   'error.unavailable': 'Read failed: {message}',
   'action.failed': 'Action failed: {message}',
+  start: 'Start',
+  starting: 'Starting…',
+  remove: 'Remove',
+  removing: 'Removing…',
+  more: 'More actions',
+  removeConfirm: 'Remove the registration for "{name}"?',
 } satisfies Record<UiServicesKey, string>
 
 /** Japanese dictionary, checked against the English keys. */
@@ -72,6 +84,12 @@ export const ja = {
   stopping: '停止中…',
   'error.unavailable': '読み込みに失敗しました：{message}',
   'action.failed': '操作に失敗しました：{message}',
+  start: '起動',
+  starting: '起動中…',
+  remove: '削除',
+  removing: '削除中…',
+  more: 'その他の操作',
+  removeConfirm: '「{name}」の登録を削除しますか？',
 } satisfies Record<UiServicesKey, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -91,6 +109,12 @@ export const es = {
   stopping: 'Deteniendo…',
   'error.unavailable': 'Error de lectura: {message}',
   'action.failed': 'Error en la acción: {message}',
+  start: 'Iniciar',
+  starting: 'Iniciando…',
+  remove: 'Eliminar',
+  removing: 'Eliminando…',
+  more: 'Más acciones',
+  removeConfirm: '¿Eliminar el registro de «{name}»?',
 } satisfies Record<UiServicesKey, string>
 
 /** French dictionary, checked against the English keys. */
@@ -110,6 +134,12 @@ export const fr = {
   stopping: 'Arrêt en cours…',
   'error.unavailable': 'Échec de la lecture : {message}',
   'action.failed': "L'action a échoué : {message}",
+  start: 'Démarrer',
+  starting: 'Démarrage…',
+  remove: 'Supprimer',
+  removing: 'Suppression…',
+  more: 'Plus d\'actions',
+  removeConfirm: 'Supprimer l\'enregistrement de « {name} » ?',
 } satisfies Record<UiServicesKey, string>
 
 /** German dictionary, checked against the English keys. */
@@ -129,6 +159,12 @@ export const de = {
   stopping: 'Beenden läuft…',
   'error.unavailable': 'Lesen fehlgeschlagen: {message}',
   'action.failed': 'Aktion fehlgeschlagen: {message}',
+  start: 'Starten',
+  starting: 'Start läuft…',
+  remove: 'Entfernen',
+  removing: 'Entfernen läuft…',
+  more: 'Weitere Aktionen',
+  removeConfirm: 'Registrierung von „{name}“ entfernen?',
 } satisfies Record<UiServicesKey, string>
 
 /** Russian dictionary, checked against the English keys. */
@@ -148,6 +184,12 @@ export const ru = {
   stopping: 'Остановка…',
   'error.unavailable': 'Не удалось прочитать: {message}',
   'action.failed': 'Не удалось выполнить действие: {message}',
+  start: 'Запустить',
+  starting: 'Запуск…',
+  remove: 'Удалить',
+  removing: 'Удаление…',
+  more: 'Другие действия',
+  removeConfirm: 'Удалить регистрацию «{name}»?',
 } satisfies Record<UiServicesKey, string>
 
 /** Portuguese dictionary, checked against the English keys. */
@@ -167,4 +209,10 @@ export const pt = {
   stopping: 'Parando…',
   'error.unavailable': 'Falha na leitura: {message}',
   'action.failed': 'Ação falhou: {message}',
+  start: 'Iniciar',
+  starting: 'Iniciando…',
+  remove: 'Remover',
+  removing: 'Removendo…',
+  more: 'Mais ações',
+  removeConfirm: 'Remover o registro de "{name}"?',
 } satisfies Record<UiServicesKey, string>

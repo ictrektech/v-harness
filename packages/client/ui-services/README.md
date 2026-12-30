@@ -1,5 +1,5 @@
 ---
-description: "List the web services started in the environment through vh-service, with open, restart, and stop controls beside each row."
+description: "List the web services started in the environment through vh-service, with open plus start, restart, stop, and remove controls beside each row."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The services panel shows every web service the tenant registered through `vh-service run` in this environment, with its running or stopped state and the address to open it. Each row offers open, restart, and stop, and reports read or action failures beside the controls instead of as a toast. The panel is a top-level tab in the Web shell's services group and stays out of the conversation transcript.
+The services panel shows every web service the tenant registered through `vh-service run` in this environment, with its running or stopped state and the address to open it. Each row offers open and a menu for start, restart, stop, and remove, and reports read or action failures beside the controls instead of as a toast. The panel is a top-level tab in the Web shell's services group and stays out of the conversation transcript.
 
 ## Table of Contents
 
@@ -29,7 +29,7 @@ The Web shell mounts `ServicesBody` under the services tab; consumers pass the r
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
-`index.ts` registers the locale namespace and the tab composition; `ServicesBody.tsx` renders the roster, the per-row controls, and the disabled state of a stopping or restarting service. State names and failure copy route through the `uiServices` namespace.
+`index.ts` registers the locale namespace and the tab composition; `ServicesBody.tsx` renders the roster, the per-row open link and overflow menu, and the in-flight state of a starting, restarting, stopping, or removing service. State names and failure copy route through the `uiServices` namespace.
 
 ## Model Experience
 
@@ -51,7 +51,7 @@ No tool declarations or fixed prompt prefix are added, so the cached prefix is u
 
 - **No create form.** Registering a service happens in the terminal via `vh-service run`; the panel only manages existing registrations.
 - **No log viewer.** Row actions stop or restart the process; reading its output still requires the terminal.
-- **Stop is not confirmed.** A stop acts immediately; there is no confirm step yet.
+- **Stop is not confirmed.** A stop acts immediately; removing a service asks for confirmation first.
 
 <a id="dev-note"></a>
 ### Dev Note

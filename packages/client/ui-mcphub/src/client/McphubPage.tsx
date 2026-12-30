@@ -8,7 +8,17 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import {
+  Button,
+  IconChevronDownOutlineRegular,
+  IconChevronUpOutlineRegular,
+  IconRefreshOutlineRegular,
+  SegmentedControl,
+  StateDot,
+  Switch,
+  Tag,
+  type StateDotState,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type { McphubFace, McphubServer, McphubServerAction, McphubSnapshot, McphubTool } from './face.ts'
@@ -31,7 +41,7 @@ const VISIBILITY: Readonly<Record<string, McphubKey>> = {
   group: 'visibility.group',
 }
 
-/** Status labels and their dot; an unknown value falls back. */
+/** Status labels; an unknown value falls back. */
 const STATUS: Readonly<Record<string, McphubKey>> = {
   running: 'status.running',
   stopped: 'status.stopped',
@@ -85,6 +95,20 @@ interface View {
   readonly choose: (mode: MountMode) => void
   readonly save: () => void
   readonly act: (name: string, action: McphubServerAction, enabled?: boolean) => void
+}
+
+/**
+ * The dot state for one service; an off service reads as idle whatever its
+ * lingering connection reports.
+ * @param server - the service as the gateway reported it.
+ * @returns the semantic dot state.
+ */
+function dotState(server: McphubServer): StateDotState {
+  if (!server.enabled || server.status === 'stopped') return 'idle'
+  if (server.status === 'running') return 'done'
+  if (server.status === 'connecting') return 'ongoing'
+  if (server.status === 'oauth-required') return 'warning'
+  return 'idle'
 }
 
 /**
@@ -248,6 +272,8 @@ export function McphubPage({ load, loadTools, loadSelection, saveSelection, act:
     t, toggleTools, pick, choose, save, act,
   }
 
+  const desktop = 'dshDesktop' in globalThis
+
   return (
     <main className={css.page}>
       <div className={css.content}>
@@ -258,12 +284,20 @@ export function McphubPage({ load, loadTools, loadSelection, saveSelection, act:
           </div>
           <div className={css.actions}>
             {snapshot?.available === true && (
-              <span className={css.badge} data-mcphub-routing={snapshot.routing}>
-                {t(ROUTING[snapshot.routing] ?? 'routing.unknown')}
+              <span className={css.routingBadge} data-mcphub-routing={snapshot.routing}>
+                <Tag tone="quiet">{t(ROUTING[snapshot.routing] ?? 'routing.unknown')}</Tag>
               </span>
             )}
-            <Button variant="outline" size="sm" onClick={refresh} disabled={pending}>{t('refresh')}</Button>
-            <a className={css.manage} href={MCPHUB_APP_URL} target="_top" rel="noreferrer">{t('manage')}</a>
+            <Button
+              variant="outline"
+              size="sm"
+              icon={<IconRefreshOutlineRegular size={14} />}
+              onClick={refresh}
+              disabled={pending}
+            >
+              {t('refresh')}
+            </Button>
+            {desktop ? null : <a className={css.manage} href={MCPHUB_APP_URL} target="_top" rel="noreferrer">{t('manage')}</a>}
           </div>
         </header>
         {body(view)}
@@ -303,64 +337,68 @@ function body(view: View) {
 }
 
 /**
- * One service, its two row actions, and its tools once unfolded.
+ * One service, its row controls, and its tools once unfolded.
  * @param props.view - the page state and the actions it offers.
  * @param props.server - the service as the gateway reported it.
  * @returns the list item.
  */
 function Row({ view, server }: { view: View; server: McphubServer }) {
   const { t, mode, picked, tools, open, acting, actionFailure } = view
-  // A service that is off reads as stopped whatever its connection says.
-  const dot = !server.enabled || server.status === 'stopped'
-    ? css.dotStopped
-    : server.status === 'running' ? css.dotRunning : css.dotIdle
   const unfolded = open.includes(server.name)
   const listed = tools?.get(server.name)
+  const busy = acting === server.name
+  const toggleLabel = `${server.name} · ${server.enabled ? t('action.stop') : t('action.start')}`
+  const onToggle = useCallback((next: boolean) => { view.act(server.name, 'toggle', next) }, [view, server.name])
+  const onReload = useCallback(() => { view.act(server.name, 'reload') }, [view, server.name])
+  const onTools = useCallback(() => { view.toggleTools(server.name) }, [view, server.name])
   return (
     <li className={css.entry} data-mcphub-server={server.name}>
       <div className={css.row}>
-        <span className={css.name}>{server.name}</span>
-        <span className={css.rowDescription}>{server.description}</span>
-        <span className={css.badge}>{t(VISIBILITY[server.visibility] ?? 'visibility.unknown')}</span>
+        <div className={css.rowMain}>
+          <div className={css.rowHead}>
+            <span className={css.name}>{server.name}</span>
+            <Tag tone="neutral">{t(VISIBILITY[server.visibility] ?? 'visibility.unknown')}</Tag>
+          </div>
+          {server.description === '' ? null : <p className={css.rowDescription}>{server.description}</p>}
+        </div>
         <span className={css.state}>
-          <span className={`${css.dot} ${dot}`} aria-hidden="true" />
+          <StateDot state={dotState(server)} />
           {t(!server.enabled ? 'status.disabled' : STATUS[server.status] ?? 'status.unknown')}
         </span>
-        <span className={css.rowActions}>
-          <button
-            type="button"
-            className={css.tool}
-            disabled={acting !== undefined}
-            aria-busy={acting === server.name}
-            title={t('action.hint')}
-            onClick={() => { view.act(server.name, 'toggle', !server.enabled) }}
-          >
-            {acting === server.name ? t('action.working') : server.enabled ? t('action.stop') : t('action.start')}
-          </button>
-          <button
-            type="button"
-            className={css.tool}
-            disabled={acting !== undefined}
-            aria-busy={acting === server.name}
-            title={t('action.hint')}
-            onClick={() => { view.act(server.name, 'reload') }}
-          >
-            {t('action.reload')}
-          </button>
-          <button
-            type="button"
-            className={css.tool}
-            aria-expanded={unfolded}
-            onClick={() => { view.toggleTools(server.name) }}
-          >
-            {unfolded ? t('tools.hide') : t('tools.show')}
-          </button>
+        <span className={css.controls}>
           {mode === 'some' && (
             <label className={css.pick}>
               <input type="checkbox" checked={picked.includes(server.name)} onChange={() => { view.pick(server.name) }} />
               {t('selection.pick')}
             </label>
           )}
+          <Switch
+            checked={server.enabled}
+            label={toggleLabel}
+            title={t('action.hint')}
+            disabled={acting !== undefined}
+            onChange={onToggle}
+          />
+          <Button
+            variant="ghost"
+            size="sm"
+            className={css.iconButton}
+            icon={<IconRefreshOutlineRegular size={14} />}
+            aria-label={t('action.reload')}
+            title={t('action.hint')}
+            disabled={acting !== undefined}
+            aria-busy={busy}
+            onClick={onReload}
+          />
+          <Button
+            variant="ghost"
+            size="sm"
+            className={css.iconButton}
+            icon={unfolded ? <IconChevronUpOutlineRegular size={14} /> : <IconChevronDownOutlineRegular size={14} />}
+            aria-label={unfolded ? t('tools.hide') : t('tools.show')}
+            aria-expanded={unfolded}
+            onClick={onTools}
+          />
         </span>
       </div>
       {actionFailure?.name === server.name ? <p className={css.rowError}>{actionFailure.text}</p> : null}
@@ -388,7 +426,7 @@ function ToolList({ view, listed }: { view: View; listed: readonly McphubTool[] 
         <li className={tool.enabled ? css.toolLine : `${css.toolLine} ${css.toolOff}`} key={tool.name}>
           <span className={css.toolName}>{tool.name}</span>
           {tool.description === '' ? null : <span className={css.toolDescription}>{tool.description}</span>}
-          {tool.enabled ? null : <span className={css.toolFlag}>{t('tools.disabled')}</span>}
+          {tool.enabled ? null : <Tag tone="outline">{t('tools.disabled')}</Tag>}
         </li>
       ))}
     </ul>
@@ -403,37 +441,40 @@ function ToolList({ view, listed }: { view: View; listed: readonly McphubTool[] 
  */
 function Selection({ view }: { view: View }) {
   const { t, mode, picked, note, saving, changed } = view
+  const onSave = useCallback(() => { view.save() }, [view])
   return (
     <section className={css.selection} data-mcphub-selection={mode}>
-      <span className={css.selectionTitle}>{t('selection.title')}</span>
-      <div className={css.modes}>
-        <button
-          type="button"
-          className={mode === 'all' ? `${css.mode} ${css.modeActive}` : css.mode}
-          onClick={() => { view.choose('all') }}
+      <div className={css.selectionCopy}>
+        <span className={css.selectionTitle}>{t('selection.title')}</span>
+        <p className={note?.tone === 'error'
+          ? `${css.selectionHint} ${css.selectionError}`
+          : note?.tone === 'ok'
+            ? `${css.selectionHint} ${css.selectionSaved}`
+            : css.selectionHint}
         >
-          {t('selection.all')}
-        </button>
-        <button
-          type="button"
-          className={mode === 'some' ? `${css.mode} ${css.modeActive}` : css.mode}
-          onClick={() => { view.choose('some') }}
-        >
-          {t('selection.some')}
-        </button>
+          {note?.text ?? t('selection.hint')}
+        </p>
       </div>
-      <button
-        type="button"
-        className={css.tool}
+      <SegmentedControl
+        id="mcphub-mount-mode"
+        className={css.modes}
+        value={mode}
+        label={t('selection.title')}
+        options={[
+          { value: 'all', label: t('selection.all') },
+          { value: 'some', label: t('selection.some') },
+        ]}
+        onChange={view.choose}
+      />
+      <Button
+        variant="primary"
+        size="sm"
         disabled={saving || !changed || (mode === 'some' && picked.length === 0)}
         aria-busy={saving}
-        onClick={() => { view.save() }}
+        onClick={onSave}
       >
         {t('selection.save')}
-      </button>
-      <p className={note?.tone === 'error' ? `${css.selectionHint} ${css.selectionError}` : css.selectionHint}>
-        {note?.text ?? t('selection.hint')}
-      </p>
+      </Button>
     </section>
   )
 }

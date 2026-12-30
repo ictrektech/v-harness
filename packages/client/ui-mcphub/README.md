@@ -28,7 +28,7 @@ The Web shell slot-map mounts `McphubPage` under the main slot for the MCPHub ap
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
-`McphubPage.tsx` renders the heading, routing badge, refresh, and the manage link; the body branches over the snapshot states (absent, unauthorized, failure, empty, listed) and renders one row per service with its visibility and status labels. `McphubPanelIcon.tsx` supplies the sidebar glyph. All copy routes through the `mcphub` locale namespace; statuses and visibility labels fall back per key.
+`McphubPage.tsx` renders the heading, routing badge, refresh, and the manage link; the manage link stays hidden inside the Desktop application, where the platform shell is absent. The body branches over the snapshot states (absent, unauthorized, failure, empty, listed) and renders one row per service with its visibility and status labels. `McphubPanelIcon.tsx` supplies the sidebar glyph. All copy routes through the `mcphub` locale namespace; statuses and visibility labels fall back per key.
 
 ## Model Experience
 

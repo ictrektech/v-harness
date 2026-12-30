@@ -5,7 +5,10 @@ import type { McphubSnapshot, McphubToolsSnapshot } from '../src/client/face.ts'
 import { McphubPage, type McphubPageProps } from '../src/client/McphubPage.tsx'
 import { zh } from '../src/client/locales.ts'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 const messages: Readonly<Record<string, string>> = zh
 
@@ -135,7 +138,7 @@ describe('the MCPHub service page', () => {
     const view = render(<McphubPage {...props(vi.fn(async () => SNAPSHOT), { saveSelection })} />)
     await waitFor(() => { expect(view.getByText('amap')).toBeTruthy() })
 
-    fireEvent.click(view.getByRole('button', { name: '仅选中的服务' }))
+    fireEvent.click(view.getByRole('tab', { name: '仅选中的服务' }))
     fireEvent.click(view.getAllByRole('checkbox')[0]!)
     fireEvent.click(view.getByRole('button', { name: '保存选择' }))
 
@@ -153,7 +156,7 @@ describe('the MCPHub service page', () => {
     await waitFor(() => { expect(boxes[1]!.checked).toBe(true) })
     expect(boxes[0]!.checked).toBe(false)
 
-    fireEvent.click(view.getByRole('button', { name: '全部服务' }))
+    fireEvent.click(view.getByRole('tab', { name: '全部服务' }))
     fireEvent.click(view.getByRole('button', { name: '保存选择' }))
     await waitFor(() => { expect(saveSelection).toHaveBeenCalledWith(null) })
   })
@@ -162,7 +165,7 @@ describe('the MCPHub service page', () => {
     const saveSelection = vi.fn(async () => { throw new Error('HTTP 403') })
     const view = render(<McphubPage {...props(vi.fn(async () => SNAPSHOT), { saveSelection })} />)
     await waitFor(() => { expect(view.getByText('amap')).toBeTruthy() })
-    fireEvent.click(view.getByRole('button', { name: '仅选中的服务' }))
+    fireEvent.click(view.getByRole('tab', { name: '仅选中的服务' }))
     fireEvent.click(view.getAllByRole('checkbox')[0]!)
     fireEvent.click(view.getByRole('button', { name: '保存选择' }))
     await waitFor(() => { expect(view.getByText('保存失败：HTTP 403')).toBeTruthy() })
@@ -174,7 +177,7 @@ describe('the MCPHub service page', () => {
     const view = render(<McphubPage {...props(load, { act })} />)
     await waitFor(() => { expect(view.getByText('amap')).toBeTruthy() })
 
-    fireEvent.click(view.getAllByRole('button', { name: '停用' })[0]!)
+    fireEvent.click(view.getByRole('switch', { name: 'amap · 停用' }))
     await waitFor(() => { expect(act).toHaveBeenCalledWith('amap', 'toggle', false) })
     await waitFor(() => { expect(load).toHaveBeenCalledTimes(2) })
   })
@@ -184,8 +187,8 @@ describe('the MCPHub service page', () => {
     const view = render(<McphubPage {...props(vi.fn(async () => SNAPSHOT), { act })} />)
     await waitFor(() => { expect(view.getByText('shared')).toBeTruthy() })
 
-    // The second row is the stopped `shared`; its action reads 启用.
-    fireEvent.click(view.getAllByRole('button', { name: '启用' })[0]!)
+    // The second row is the stopped `shared`; its switch reads 启用.
+    fireEvent.click(view.getByRole('switch', { name: 'shared · 启用' }))
     await waitFor(() => { expect(act).toHaveBeenCalledWith('shared', 'toggle', true) })
   })
 
@@ -196,5 +199,17 @@ describe('the MCPHub service page', () => {
 
     fireEvent.click(view.getAllByRole('button', { name: '重载' })[0]!)
     await waitFor(() => { expect(view.getByText('操作失败：Server not found')).toBeTruthy() })
+  })
+
+  it('hides the manage link in the desktop application', async () => {
+    const web = render(<McphubPage {...props(vi.fn(async () => SNAPSHOT))} />)
+    await waitFor(() => { expect(web.getByText('amap')).toBeTruthy() })
+    expect(web.getByRole('link', { name: '打开 MCPHub' })).toBeTruthy()
+    web.unmount()
+
+    vi.stubGlobal('dshDesktop', {})
+    const desktop = render(<McphubPage {...props(vi.fn(async () => SNAPSHOT))} />)
+    await waitFor(() => { expect(desktop.getByText('amap')).toBeTruthy() })
+    expect(desktop.queryByRole('link', { name: '打开 MCPHub' })).toBeNull()
   })
 })

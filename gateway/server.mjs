@@ -166,6 +166,7 @@ import {
   handleServicesEgress,
   initServices,
   listServices,
+  removeService,
   restartService,
   resolveService,
   stopService,
@@ -1138,7 +1139,7 @@ async function handleServices(req, res, url) {
 }
 
 /**
- * One state change on the tenant's own service: `POST /__vh/services/<port>/restart|stop`.
+ * One state change on the tenant's own service: `POST /__vh/services/<port>/restart|stop|remove`.
  * @param {import('node:http').IncomingMessage} req
  * @param {import('node:http').ServerResponse} res
  * @param {URL} url
@@ -1152,15 +1153,16 @@ async function handleServiceAction(req, res, url) {
     json(res, 403, { error: 'cross-site request rejected' });
     return;
   }
-  const match = /^\/__vh\/services\/(\d+)\/(restart|stop)$/.exec(url.pathname);
+  const match = /^\/__vh\/services\/(\d+)\/(restart|stop|remove)$/.exec(url.pathname);
   if (match === null || req.method !== 'POST') {
     json(res, 404, { error: 'not found' });
     return;
   }
   const port = Number(match[1]);
-  const result = match[2] === 'restart'
-    ? await restartService(record.subject, port)
-    : stopService(record.subject, port);
+  let result;
+  if (match[2] === 'restart') result = await restartService(record.subject, port);
+  else if (match[2] === 'remove') result = removeService(record.subject, port);
+  else result = stopService(record.subject, port);
   console.log(`service ${match[2]}: ${record.account ?? record.linuxName} port=${String(port)} -> ${String(result.status)}`);
   json(res, result.status, result.status === 200 ? { ok: true } : { error: result.error, message: result.message });
 }

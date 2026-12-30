@@ -13,10 +13,6 @@
     ".fileIcon: border-radius: 10px",
     ".photo: border-radius: 10px"
   ],
-  "ui-mcphub/src/client/McphubPage.module.css": [
-    ".entry: border-radius: 10px",
-    ".notice: border-radius: 12px"
-  ],
   "ui-plan/src/client/PlanPreview.module.css": [
     ".cardIcon: border-radius: 10px"
   ],

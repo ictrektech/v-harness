@@ -17,9 +17,9 @@
 /client-web-gui-browser-half/packages:
   en: 3a767cd48a84ac11
   zh: 999dfef5a1f9ea96
-/client-web-gui-browser-half/ui-knowledge-web-knowledge-base-surface-the-knowledge-scope-picker-answer-source-cards-and-the-evidence-panel-ui-mcphub-mcphub-service-panel-the-left-sidebar-entry-and-the-page-listing-the-mcp-services-the-gateway-discovers-for-the-current-tenant-ui-services-tenant-run-web-services-tab-for-the-right-sidebar-list-open-stop-and-restart-the-services-registered-through-the-gateway-s-vh-services-capability-ui-tool-cards-interactive-result-cards-for-the-bundled-product-skills-ui-voffice-v-office-document-picker-the-composer-s-source-for-the-current-user-s-cloud-documents-ui-vos-container-vos-container-picker-the-composer-s-source-for-vos-application-containers:
-  en: 4771777c50682bf3
-  zh: 34ce2717a6b1cfb3
+/client-web-gui-browser-half/ui-knowledge-web-knowledge-base-surface-the-knowledge-scope-picker-answer-source-cards-and-the-evidence-panel-ui-mcphub-mcphub-service-panel-the-left-sidebar-entry-and-the-page-listing-the-mcp-services-the-gateway-discovers-for-the-current-tenant-ui-services-tenant-run-web-services-tab-for-the-right-sidebar-list-open-start-restart-stop-and-remove-the-services-registered-through-the-gateway-s-vh-services-capability-ui-tool-cards-interactive-result-cards-for-the-bundled-product-skills-ui-voffice-v-office-document-picker-the-composer-s-source-for-the-current-user-s-cloud-documents-ui-vos-container-vos-container-picker-the-composer-s-source-for-vos-application-containers:
+  en: 0c3d8bb2baab5b24
+  zh: 918298383d8b6869
 /client-web-gui-browser-half/related-documentation:
   en: 4cfcc9a729989cc6
   zh: fe4c68d159fa7c5b

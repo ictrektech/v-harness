@@ -100,6 +100,18 @@ const capabilities = new Map();
 /** Gateway-restarted jails, keyed `<subject>:<port>`; killing one stops the service. */
 /** @type {Map<string, import('node:child_process').ChildProcess>} */
 const restartedJails = new Map();
+/**
+ * Ports whose registration was permanently removed, keyed `<subject>:<port>`,
+ * mapped to the epoch millisecond the tombstone expires. A supervisor that was
+ * alive when the row was removed gets one more heartbeat before it exits; the
+ * tombstone answers that beat with 409 instead of letting the heartbeat
+ * re-create the row the owner just deleted. An explicit new registration clears
+ * the tombstone.
+ * @type {Map<string, number>}
+ */
+const removals = new Map();
+/** How long a removed registration refuses a stray supervisor heartbeat. */
+const REMOVAL_TOMBSTONE_MS = 60_000;
 
 /**
  * How long a restart watches its jail before answering.
@@ -346,6 +358,7 @@ function register(tenant, body) {
     : undefined;
 
   const services = tenantServices(tenant.subject);
+  removals.delete(`${tenant.subject}:${String(port)}`);
   const existing = services.get(port);
   if (!existing && services.size >= MAX_SERVICES_PER_TENANT) {
     // A stopped record is a bookmark, not a service: it must not be the reason
@@ -398,6 +411,14 @@ function register(tenant, body) {
  * @returns {{ status: number, error?: string, message?: string }}
  */
 function heartbeat(tenant, port, body) {
+  const key = `${tenant.subject}:${String(port)}`;
+  const removedUntil = removals.get(key);
+  if (removedUntil !== undefined) {
+    if (removedUntil > Date.now()) {
+      return { status: 409, error: 'removed', message: '服务登记已移除' };
+    }
+    removals.delete(key);
+  }
   const existing = registry.get(tenant.subject)?.get(port);
   if (existing) {
     if (existing.stopped === true) {
@@ -729,6 +750,25 @@ export async function restartService(subject, port) {
 export function stopService(subject, port) {
   const stopped = unregister(subject, port);
   if (stopped === undefined) return { status: 404, error: 'not-found', message: '服务不存在' };
+  return { status: 200 };
+}
+
+/**
+ * Remove one service's registration for good. The process is stopped exactly
+ * as {@link stopService} does, then the record is deleted so the row leaves the
+ * panel; a short tombstone keeps the supervisor's final heartbeat from
+ * re-creating it on its way out.
+ * @param {string} subject
+ * @param {number} port
+ * @returns {{ status: number, error?: string, message?: string }}
+ */
+export function removeService(subject, port) {
+  const services = tenantServices(subject);
+  if (!services.has(port)) return { status: 404, error: 'not-found', message: '服务不存在' };
+  unregister(subject, port);
+  services.delete(port);
+  removals.set(`${subject}:${String(port)}`, Date.now() + REMOVAL_TOMBSTONE_MS);
+  persist();
   return { status: 200 };
 }
 

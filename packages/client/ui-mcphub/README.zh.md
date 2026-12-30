@@ -28,7 +28,7 @@ Web 外壳的插槽映射在 MCPHub 应用 id 的主插槽下挂载 `McphubPage`
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-`McphubPage.tsx` 渲染标题、路由标记、刷新按钮和管理链接；主体按快照状态分支（缺失、未授权、失败、空列表、已列出），每个服务渲染一行，显示可见性与状态标签。`McphubPanelIcon.tsx` 提供侧栏图标。全部文案走 `mcphub` 语言命名空间；状态与可见性标签按 key 回退。
+`McphubPage.tsx` 渲染标题、路由标记、刷新按钮和管理链接；管理链接在桌面应用内隐藏，因为桌面端没有平台外壳。主体按快照状态分支（缺失、未授权、失败、空列表、已列出），每个服务渲染一行，显示可见性与状态标签。`McphubPanelIcon.tsx` 提供侧栏图标。全部文案走 `mcphub` 语言命名空间；状态与可见性标签按 key 回退。
 
 <a id="model-experience"></a>
 ## 模型体验

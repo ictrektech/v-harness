@@ -102,6 +102,34 @@ function openMenuFor(wrap, menu, trigger) {
   openMenu = { wrap, menu, trigger };
 }
 
+function overflowMenu(entries) {
+  const wrap = element('div', undefined, 'menu-wrap');
+  const menu = element('div', undefined, 'menu');
+  menu.hidden = true;
+  menu.setAttribute('role', 'menu');
+  const trigger = element('button', '⋯', 'menu-trigger');
+  trigger.type = 'button';
+  trigger.setAttribute('aria-label', t('More actions', '更多操作'));
+  trigger.setAttribute('aria-haspopup', 'menu');
+  trigger.setAttribute('aria-expanded', 'false');
+  trigger.addEventListener('click', (event) => {
+    event.stopPropagation();
+    openMenuFor(wrap, menu, trigger);
+  });
+  for (const entry of entries) {
+    if (entry === 'separator') {
+      menu.append(element('div', undefined, 'menu-separator'));
+      continue;
+    }
+    menu.append(menuAction(entry.label, async () => {
+      closeMenu();
+      await entry.onClick();
+    }, entry.danger === true));
+  }
+  wrap.append(trigger, menu);
+  return wrap;
+}
+
 document.addEventListener('click', (event) => {
   if (openMenu && !openMenu.wrap.contains(event.target)) closeMenu();
 });
@@ -314,38 +342,16 @@ function render() {
       ? (current.signedIn ? t('Connected', '已连接') : t('Online · sign in to read apps', '在线 · 登录后可读取应用'))
       : t('Checking…', '检查中…')), 'host-status');
     statusLine.dataset.state = current?.error ? 'error' : current?.online ? (current.signedIn ? 'connected' : 'online') : 'checking';
-    header.append(identity, statusLine);
-    section.append(header);
-    const buttons = element('div', undefined, 'actions');
-    buttons.append(
-      action(t('Open VOS', '打开 VOS'), () => request('portal', { id: host.id })),
-      action(t('Reconnect', '重新连接'), async () => {
+    const entries = [
+      { label: t('Open VOS', '打开 VOS'), onClick: () => request('portal', { id: host.id }) },
+      { label: t('Reconnect', '重新连接'), onClick: async () => {
         hosts = await request('reconnect', { id: host.id });
         render();
         await refresh(host, true);
-      }),
-    );
-    const menuWrap = element('div', undefined, 'menu-wrap');
-    const menu = element('div', undefined, 'menu');
-    menu.hidden = true;
-    menu.setAttribute('role', 'menu');
-    const trigger = element('button', '⋯', 'btn menu-trigger');
-    trigger.type = 'button';
-    trigger.setAttribute('aria-label', t('More actions', '更多操作'));
-    trigger.setAttribute('aria-haspopup', 'menu');
-    trigger.setAttribute('aria-expanded', 'false');
-    trigger.addEventListener('click', (event) => {
-      event.stopPropagation();
-      openMenuFor(menuWrap, menu, trigger);
-    });
-    const menuEntry = (label, onClick, danger = false) => menuAction(label, async () => {
-      closeMenu();
-      await onClick();
-    }, danger);
-    menu.append(
-      menuEntry(t('Refresh', '刷新'), () => refresh(host, true)),
-      menuEntry(t('Check ports', '检查端口'), () => checks(host)),
-      menuEntry(t('Edit', '编辑'), () => {
+      } },
+      { label: t('Refresh', '刷新'), onClick: () => refresh(host, true) },
+      { label: t('Check ports', '检查端口'), onClick: () => checks(host) },
+      { label: t('Edit', '编辑'), onClick: () => {
         resetForm();
         for (const key of ['origin', 'name', 'username', 'pin', 'sshUser', 'sshPort', 'debugPort']) form.elements[key].value = host[key] || '';
         form.elements.password.required = false;
@@ -355,24 +361,25 @@ function render() {
         form.elements.username.readOnly = true;
         byId('cancel-edit').hidden = false;
         form.elements.name.focus();
-      }),
-    );
-    if (current?.signedIn) menu.append(menuEntry(t('App Store', '应用商店'), () => openStore(host)));
-    if (host.sshConnected) menu.append(menuEntry(t('Disconnect SSH','断开 SSH'), async () => {
+      } },
+    ];
+    if (current?.signedIn) entries.push({ label: t('App Store', '应用商店'), onClick: () => openStore(host) });
+    if (host.sshConnected) entries.push({ label: t('Disconnect SSH','断开 SSH'), onClick: async () => {
       hosts = await request('disconnect-ssh', {id:host.id});
       render();
-    }));
-    menu.append(element('div', undefined, 'menu-separator'));
-    menu.append(menuEntry(t('Remove', '移除'), async () => {
+    } });
+    entries.push('separator');
+    entries.push({ label: t('Remove', '移除'), danger: true, onClick: async () => {
       if (!window.confirm(t('Remove this saved VOS host?', '移除此已保存的 VOS 主机？'))) return;
       hosts = await request('delete', { id: host.id });
       status.delete(host.id);
       tasks.delete(host.id);
       render();
-    }, true));
-    menuWrap.append(trigger, menu);
-    buttons.append(menuWrap);
-    section.append(buttons);
+    } });
+    const side = element('div', undefined, 'host-side');
+    side.append(statusLine, overflowMenu(entries));
+    header.append(identity, side);
+    section.append(header);
     if (tasks.has(host.id)) section.append(element('p', tasks.get(host.id), 'host-task'));
     if (apps.length) {
       const details = element('details');
@@ -380,12 +387,13 @@ function render() {
       details.append(element('summary', t('Apps', '应用') + ' · ' + apps.length));
       const entries = element('ul', undefined, 'rows');
       for (const app of apps) {
-        const row = element('li', [itemName(app), app.version, app.state].filter(Boolean).join(' · '));
-        row.append(
-          action(t('Inspect', '排查'), () => showDiagnosis(host, app)),
-          action(t('Restart', '重启'), () => runLifecycle(host, app, 'restart')),
-          action(t('Uninstall', '卸载'), () => runLifecycle(host, app, 'uninstall')),
-        );
+        const row = element('li');
+        row.append(element('span', [itemName(app), app.version, app.state].filter(Boolean).join(' · '), 'row-text'));
+        row.append(overflowMenu([
+          { label: t('Inspect', '排查'), onClick: () => showDiagnosis(host, app) },
+          { label: t('Restart', '重启'), onClick: () => runLifecycle(host, app, 'restart') },
+          { label: t('Uninstall', '卸载'), danger: true, onClick: () => runLifecycle(host, app, 'uninstall') },
+        ]));
         entries.append(row);
       }
       details.append(entries);
@@ -518,20 +526,24 @@ async function findNearby() {
     }
     nearbyRows.replaceChildren();
     for (const item of devices) {
-      const row = element('div', undefined, 'nearby-row');
-      const label = element('span', item.device + ' · ' + item.address);
-      const add = element('button', item.conflict ? t('Certificate changed','证书已变更') : t('Add','添加'), 'btn');
-      add.type = 'button';
-      add.disabled = item.conflict;
-      add.onclick = () => {
+      const row = element('button', undefined, 'nearby-row');
+      row.type = 'button';
+      row.disabled = Boolean(item.conflict);
+      const copy = element('span', undefined, 'nearby-copy');
+      copy.append(element('span', item.device, 'nearby-name'), element('span', item.address, 'nearby-address'));
+      const trailing = element('span', item.conflict ? t('Certificate changed', '证书已变更') : '›',
+        item.conflict ? 'nearby-note' : 'nearby-chevron');
+      row.append(copy, trailing);
+      row.addEventListener('click', () => {
         resetForm();
         form.elements.origin.value = item.address;
         form.elements.name.value = item.device;
         form.elements.username.value = 'admin';
-
+        for (const other of nearbyRows.querySelectorAll('.nearby-row')) other.removeAttribute('data-selected');
+        row.setAttribute('data-selected', 'true');
+        form.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
         form.elements.password.focus();
-      };
-      row.append(label, add);
+      });
       nearbyRows.append(row);
     }
     if (!devices.length) nearbyRows.textContent = t('No new hosts found. You can still add one manually.','未发现新主机，也可以手动添加。');

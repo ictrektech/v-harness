@@ -3,14 +3,22 @@
  *
  * Every read goes to the gateway; the tab holds no state of its own beyond the
  * last answer. A running service opens in a new browser tab through the
- * gateway's `/__vh/svc/<port>` proxy; stop and restart are the two state
- * changes the registry accepts for its owner.
+ * gateway's `/__vh/svc/<port>` proxy; the row's menu starts, restarts, stops or
+ * removes the registration.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import type { ReactNode } from 'react'
+import {
+  Button,
+  IconEllipsisOutlineRegular,
+  Menu,
+  MenuItemButton,
+  StateDot,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import { fetchServices, serviceAction, serviceUrlFor } from './face.ts'
+import type { ServiceEntry } from './face.ts'
 import type {} from './locales.ts'
 import type { createServicesStore } from './store.ts'
 import css from './ServicesBody.module.css'
@@ -37,7 +45,21 @@ const SETTLE_MS = 2_000
 /** One row's action in flight, or undefined while the panel is idle. */
 interface Pending {
   readonly port: number
-  readonly action: 'restart' | 'stop'
+  readonly action: 'restart' | 'stop' | 'remove'
+}
+
+/**
+ * The state line for one row while an action is in flight.
+ * @param service - the service as the gateway reported it.
+ * @param busy - the action in flight on this row, if any.
+ * @param t - the namespace translator.
+ * @returns the localized state text.
+ */
+function stateText(service: ServiceEntry, busy: Pending['action'] | undefined, t: ServicesBodyProps['t']): string {
+  if (busy === 'remove') return t('removing')
+  if (busy === 'stop') return t('stopping')
+  if (busy === 'restart') return service.running ? t('restarting') : t('starting')
+  return service.running ? t('running') : t('stopped')
 }
 
 /**
@@ -53,6 +75,8 @@ export function ServicesBody({ useTabInfo, useStore, actions, t, useSessions }: 
   const [pending, setPending] = useState<Pending | undefined>(undefined)
   /** Failure lines keyed by port: the answer belongs beside the row that asked. */
   const [failures, setFailures] = useState<ReadonlyMap<number, string>>(() => new Map())
+  /** The row whose menu is open, or undefined while every menu is closed. */
+  const [menuPort, setMenuPort] = useState<number | undefined>(undefined)
   const mounted = useRef(true)
 
   useEffect(() => {
@@ -79,10 +103,11 @@ export function ServicesBody({ useTabInfo, useStore, actions, t, useSessions }: 
     return () => { clearInterval(timer) }
   }, [read])
 
-  const run = (port: number, action: 'restart' | 'stop'): void => {
+  const run = useCallback((port: number, action: Pending['action'], name: string): void => {
     // One in-flight gesture per panel: a double click must not queue two
     // restarts, and the gateway replays one jail per call.
     if (pending !== undefined) return
+    if (action === 'remove' && !window.confirm(t('removeConfirm', { name }))) return
     setPending({ port, action })
     setFailures((previous) => {
       if (!previous.has(port)) return previous
@@ -94,9 +119,11 @@ export function ServicesBody({ useTabInfo, useStore, actions, t, useSessions }: 
       try {
         await serviceAction(port, action, sessionId)
         await read()
-        setTimeout(() => {
-          if (mounted.current) void read()
-        }, SETTLE_MS)
+        if (action !== 'remove') {
+          setTimeout(() => {
+            if (mounted.current) void read()
+          }, SETTLE_MS)
+        }
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
         if (mounted.current) setFailures(previous => new Map(previous).set(port, t('action.failed', { message })))
@@ -104,10 +131,10 @@ export function ServicesBody({ useTabInfo, useStore, actions, t, useSessions }: 
         if (mounted.current) setPending(undefined)
       }
     })()
-  }
+  }, [pending, sessionId, read, t])
 
   return (
-    <div data-services-state={state.error === undefined ? 'ready' : 'error'}>
+    <div className={css.panel} data-services-state={state.error === undefined ? 'ready' : 'error'}>
       {!state.loaded && state.error === undefined && (
         <p className={css.statusLine} data-services-note="loading">{t('loading')}</p>
       )}
@@ -119,50 +146,107 @@ export function ServicesBody({ useTabInfo, useStore, actions, t, useSessions }: 
       )}
       {state.services.length > 0 && (
         <ul className={css.list} data-services-list="true">
-          {state.services.map((service) => {
-            const busy = pending?.port === service.port ? pending.action : undefined
-            const failure = failures.get(service.port)
-            return (
-              <li className={css.row} key={service.port} data-services-port={service.port} data-services-busy={busy ?? 'false'}>
-                <div className={css.main}>
-                  <span className={service.running ? `${css.dot} ${css.dotOn}` : css.dot} aria-hidden="true" />
-                  <span className={css.name}>{service.name}</span>
-                  <span className={css.port}>:{String(service.port)}</span>
-                  <span className={css.state}>{service.running ? t('running') : t('stopped')}</span>
-                  {service.running && (
-                    <a className={css.tool} href={serviceUrlFor(service.port, service.basePath, sessionId)} target="_blank" rel="noreferrer">
-                      {t('open')}
-                    </a>
-                  )}
-                  {!service.running && service.restartable && (
-                    <button
-                      type="button"
-                      className={css.tool}
-                      disabled={pending !== undefined}
-                      aria-busy={busy === 'restart'}
-                      onClick={() => { run(service.port, 'restart') }}
-                    >
-                      {busy === 'restart' ? t('restarting') : t('restart')}
-                    </button>
-                  )}
-                  {service.running && (
-                    <button
-                      type="button"
-                      className={css.tool}
-                      disabled={pending !== undefined}
-                      aria-busy={busy === 'stop'}
-                      onClick={() => { run(service.port, 'stop') }}
-                    >
-                      {busy === 'stop' ? t('stopping') : t('stop')}
-                    </button>
-                  )}
-                </div>
-                {failure !== undefined && <p className={css.rowError} data-services-error={service.port}>{failure}</p>}
-              </li>
-            )
-          })}
+          {state.services.map(service => (
+            <ServiceRow
+              key={service.port}
+              service={service}
+              sessionId={sessionId}
+              t={t}
+              pending={pending}
+              failure={failures.get(service.port)}
+              menuOpen={menuPort === service.port}
+              setMenuPort={setMenuPort}
+              run={run}
+            />
+          ))}
         </ul>
       )}
     </div>
+  )
+}
+
+/**
+ * One service row: identity and state on the left, open link and overflow menu
+ * on the right.
+ * @param props.service - the service as the gateway reported it.
+ * @param props.sessionId - the main-view Session id routed with the request.
+ * @param props.t - the namespace translator.
+ * @param props.pending - the action in flight anywhere in the panel.
+ * @param props.failure - this row's failure line, when the last action failed.
+ * @param props.menuOpen - whether this row's menu is open.
+ * @param props.onMenuOpenChange - opens or closes this row's menu.
+ * @param props.onAction - runs one action on this service.
+ * @returns the list item.
+ */
+function ServiceRow({ service, sessionId, t, pending, failure, menuOpen, setMenuPort, run }: {
+  readonly service: ServiceEntry
+  readonly sessionId: string | undefined
+  readonly t: ServicesBodyProps['t']
+  readonly pending: Pending | undefined
+  readonly failure: string | undefined
+  readonly menuOpen: boolean
+  readonly setMenuPort: Dispatch<SetStateAction<number | undefined>>
+  readonly run: (port: number, action: Pending['action'], name: string) => void
+}) {
+  const busy = pending?.port === service.port ? pending.action : undefined
+  const busyAnywhere = pending !== undefined
+  const closeMenu = useCallback(() => { setMenuPort(undefined) }, [setMenuPort])
+  const toggleMenu = useCallback(() => { setMenuPort(menuOpen ? undefined : service.port) }, [setMenuPort, menuOpen, service.port])
+  const onRestart = useCallback(() => { closeMenu(); run(service.port, 'restart', service.name) }, [closeMenu, run, service.port, service.name])
+  const onStop = useCallback(() => { closeMenu(); run(service.port, 'stop', service.name) }, [closeMenu, run, service.port, service.name])
+  const onRemove = useCallback(() => { closeMenu(); run(service.port, 'remove', service.name) }, [closeMenu, run, service.port, service.name])
+  return (
+    <li className={css.row} data-services-port={service.port} data-services-busy={busy ?? 'false'}>
+      <div className={css.main}>
+        <StateDot state={service.running ? 'done' : 'idle'} size={8} />
+        <div className={css.identity}>
+          <span className={css.name}>{service.name}</span>
+          <span className={css.meta}>
+            <span className={css.port}>:{String(service.port)}</span>
+            <span className={css.state}>{stateText(service, busy, t)}</span>
+          </span>
+        </div>
+        <div className={css.controls}>
+          {service.running && (
+            <a className={css.open} href={serviceUrlFor(service.port, service.basePath, sessionId)} target="_blank" rel="noreferrer">
+              {t('open')}
+            </a>
+          )}
+          <Menu
+            open={menuOpen}
+            onClose={closeMenu}
+            align="end"
+            portal
+            autoFocus
+            anchor={(
+              <Button
+                variant="ghost"
+                size="sm"
+                className={css.more}
+                aria-label={t('more')}
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                disabled={busyAnywhere}
+                onClick={toggleMenu}
+              >
+                <IconEllipsisOutlineRegular size={16} aria-hidden="true" />
+              </Button>
+            )}
+          >
+            {service.running && (
+              <MenuItemButton onSelect={onRestart}>{t('restart')}</MenuItemButton>
+            )}
+            {!service.running && service.restartable && (
+              <MenuItemButton onSelect={onRestart}>{t('start')}</MenuItemButton>
+            )}
+            {service.running && (
+              <MenuItemButton onSelect={onStop}>{t('stop')}</MenuItemButton>
+            )}
+            <MenuItemButton danger onSelect={onRemove}>{t('remove')}</MenuItemButton>
+          </Menu>
+        </div>
+      </div>
+      {failure !== undefined && <p className={css.rowError} data-services-error={service.port}>{failure}</p>}
+    </li>
   )
 }
