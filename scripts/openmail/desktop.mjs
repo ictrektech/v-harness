@@ -162,3 +162,47 @@ export async function importCalendar(locale,task) {
     deliver()
   })`)
 }
+
+// The bot uses the same service and account store as the sidebar, never its cookies.
+let deviceLogin
+export async function connectFromBot({action,attempt},allowed){
+  if(!allowed()||policy()||!['capabilities','list','google','outlook','status','manage'].includes(action))throw Error('denied')
+  if(action==='manage'){await show(language);return {}}
+  const active=service??=start().catch(e=>{service=null;throw e})
+  const {origin,token}=await active
+  async function call(name,...args){
+    if(!allowed()||policy()||active!==service)throw Error('denied')
+    const result=await fetch(origin+'/vivi-review',{method:'POST',redirect:'error',credentials:'omit',
+      headers:{origin,'content-type':'application/json','x-vivi-key':token},
+      body:JSON.stringify({name,args}),signal:AbortSignal.timeout(20000)})
+    if(!result.ok||!allowed()||policy()||active!==service)throw Error('mail')
+    return result.json()
+  }
+  if(action==='list')return call('bot:accounts')
+  if(action==='capabilities')return {google:!['unconfigured','disabled'].includes(await call('google:status'))}
+  if(action==='status')return attempt&&attempt===deviceLogin?.attempt?deviceLogin.state:'expired'
+  if(deviceLogin?.state==='pending'){
+    if(action!==deviceLogin.action)throw Error('busy')
+    return {code:deviceLogin.code,attempt:deviceLogin.attempt}
+  }
+  const login=deviceLogin={state:'pending',attempt:randomUUID(),action}
+  try{
+    const google=action==='google'
+    const result=google?{url:await call('google:start')}:await call('workspace','microsoft:start',{mail:true})
+    if(google?new URL(result.url).origin!=='https://accounts.google.com':result.url!=='https://microsoft.com/devicelogin')throw Error('origin')
+    login.code=result.code
+    await shell.openExternal(result.url)
+    const until=Date.now()+(google?300000:900000)
+    const poll=async()=>{
+      try{
+        if(Date.now()>until||!allowed()||policy()||active!==service)throw Error('expired')
+        const state=google?await call('google:status'):(await call('workspace','microsoft:poll',{}))?'connected':'pending'
+        if(state==='pending'){setTimeout(poll,3000).unref();return}
+        login.state=state
+      }catch{login.state='failed'}
+      delete login.code
+    }
+    setTimeout(poll,3000).unref()
+    return {code:login.code,attempt:login.attempt}
+  }catch{login.state='failed';throw Error('mail')}
+}

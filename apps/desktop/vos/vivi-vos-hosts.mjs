@@ -850,4 +850,4 @@ export function listVosHosts() {
   return loadHosts();
 }
 
-export const botAccounts = {loadHosts,platformToken,hostSession,vosSidebar,conflict:h=>lan.conflicts.has(h.id)};
+export const botAccounts = {loadMail:async()=>mail,loadHosts,platformToken,hostSession,vosSidebar,conflict:h=>lan.conflicts.has(h.id)};

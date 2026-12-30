@@ -20,6 +20,9 @@ export function updateLocale(value) {
   locale = value;
   runtime?.updateLocale(value).catch(() => console.warn('Vivi Mail language update failed'));
 }
+export function connectFromBot(data,allowed) {
+  return load().connectFromBot(data,allowed);
+}
 export function show(value) {
   locale = value || locale;
   return load().show(locale);

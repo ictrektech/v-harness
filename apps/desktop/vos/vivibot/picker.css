@@ -65,3 +65,29 @@ body:has(#workspace) #welcome button{font-size:14px;padding:10px 16px}
 body:has(#workspace) #context{font-size:13px;color:var(--sub)}
 @media(min-width:651px){body:has(#workspace:not(:empty)) .brand img{display:none}}
 @media(max-width:650px){body:has(#workspace) .toolbar{padding:5px 8px 9px;justify-content:center}body:has(#workspace) .control select{max-width:44vw}}
+.bot-directory select{font:inherit;max-width:100%;padding:7px;border-radius:9px;background:var(--surface,Canvas);color:inherit;border:1px solid var(--line)}
+.bot-directory>div>strong{margin:16px 0 8px}
+.bot-directory .app-preview{width:100%;display:block}
+.bot-directory .add-app{display:block}
+.bot-directory .add-app input{box-sizing:border-box;display:block}
+
+.bot-directory .add-app input[type=checkbox]{display:inline-block;width:auto;margin:0 6px 0 0}
+.bot-directory .add-app label{display:block;margin:6px 0 10px;font-size:13px}
+.bot-directory details summary{cursor:pointer;padding:10px 0;font-weight:600}
+.bot-directory details section{display:grid;gap:6px}
+.bot-directory details section button{justify-self:start;text-align:start}
+.bot-directory .app-preview textarea,.bot-directory .app-preview select,.bot-directory details input{box-sizing:border-box;width:100%;min-width:0}
+.bot-directory .app-preview textarea{min-height:80px;border:1px solid var(--line);border-radius:10px;padding:10px;font:13px monospace;color:inherit;background:transparent}
+.bot-directory .app-preview{flex-basis:100%;min-width:0}
+.bot-directory details code{font-size:12px;overflow-wrap:anywhere;white-space:normal}
+dialog#catalog[open]{box-sizing:border-box;width:min(850px,96vw);max-width:96vw;max-height:92dvh;padding:clamp(14px,3vw,28px)}
+#catalog .bot-directory .bot-tabs{gap:8px}
+#catalog .bot-directory .directory-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px;margin-block:12px}
+#catalog .bot-directory .directory-grid>section{display:flex;flex-direction:column;align-items:flex-start;gap:8px;border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:16px;min-width:0}
+#catalog .bot-directory .directory-grid>section[hidden]{display:none}
+.bot-directory .directory-grid small{line-height:1.45;color:var(--sub)}
+.bot-directory .directory-grid button{margin-top:auto}
+.bot-directory .app-preview>pre:not(:empty){padding:14px;border-radius:10px;background:var(--paper);max-height:30dvh}
+.bot-directory .app-preview>button:first-of-type,.bot-directory .add-app>button:first-of-type{background:var(--blue);color:white;margin:8px 6px 0 0}
+.bot-directory .app-preview select{margin-top:12px}
+.bot-directory .app-preview textarea{margin:6px 0}

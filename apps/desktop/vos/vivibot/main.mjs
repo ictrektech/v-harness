@@ -1,3 +1,4 @@
+import {direct} from './apps.mjs'
 import {linked} from './linked.mjs'
 import {consoleClient} from './console.mjs'
 import {services,conversations,connectors} from './directory.mjs'
@@ -37,10 +38,26 @@ const appId=/harness|dsh/.test(product)?'viviharness':/chamber/.test(product)?'v
 const directory=consoleClient({load,save,open:url=>shell.openExternal(url),app:appId,
   platform:process.platform==='darwin'?'macos':'windows',version:app.getVersion(),allowed:()=>policy?.()})
 let savedHosts, linkedRequest
+const localApps=direct({load:()=>load('DirectApps'),save:rows=>save('DirectApps',rows),allowed:()=>policy?.()})
 let resumed=false
 ipcMain.handle('vivi:bot',async (event,command,data)=>{
   if (!current || event.sender!==current.webContents || event.senderFrame!==event.sender.mainFrame ||
       event.senderFrame?.url.split('?')[0]!==new URL('chat.html',import.meta.url).href) throw Error('denied')
+  if(['directApps','accountApps','mailApps'].includes(command)){
+    if(!policy?.()||!data||typeof data!=='object')throw Error('denied')
+    try{
+      if(command==='directApps')return await localApps(data)
+      if(command==='accountApps'){
+        const result=await directory(data)
+        if(!policy?.())throw Error('denied')
+        if(result.authorizationUrl){await shell.openExternal(result.authorizationUrl);return {authorizing:true}}
+        return result
+      }
+      const mail=await savedHosts?.loadMail?.()
+      if(!mail||!policy?.())throw Error('denied')
+      return await mail.connectFromBot(data,()=>!!policy?.())
+    }catch{throw Error('connection unavailable')}
+  }
   if(command==='directory' && ['connect','list','disconnect'].includes(data))return directory(data)
   if(command==='consoleDevices') return shell.openExternal('https://console.ictrek.com/console/devices/list')
   if((command==='services'||command==='conversations')&&policy?.()){

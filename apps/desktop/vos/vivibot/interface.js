@@ -3,6 +3,18 @@ const ui=(()=>{
   const by=id=>document.getElementById(id)
   const desktop=!!by('route')
   const words={
+    allApps:['All connectors','全部连接器','所有連接器','すべてのコネクタ','모든 커넥터','Все коннекторы','Tous les connecteurs'],
+    moreApps:['Load more','加载更多','載入更多','さらに表示','더 보기','Показать ещё','Afficher plus'],
+    addOrg:['Add to organization','添加到组织','加入組織','組織に追加','조직에 추가','Добавить в организацию','Ajouter à l’organisation'],
+    directApps:['On this device','本机直连','本機直連','この端末','이 기기','На устройстве','Sur cet appareil'],
+    accountName:['Account label','账号备注','帳號備註','アカウント名','계정 이름','Название аккаунта','Nom du compte'],
+    authError:['Check sign-in and read permissions','请检查登录状态和读取权限','請檢查登入狀態和讀取權限','ログインと読み取り権限を確認','로그인 및 읽기 권한 확인','Проверьте вход и доступ','Vérifiez la connexion et les droits'],
+    browser:['Finish sign-in in your browser','请在浏览器中完成登录','請在瀏覽器完成登入','ブラウザでログイン','브라우저에서 로그인','Войдите в браузере','Connectez-vous dans le navigateur'],
+    preview:['Preview','预览','預覽','プレビュー','미리보기','Просмотр','Aperçu'],
+    insert:['Insert into draft','插入草稿','插入草稿','下書きに挿入','초안에 삽입','В черновик','Insérer dans le brouillon'],
+    shareApp:['Sync connection to Console','同步连接到 Console','同步連線至 Console','名前を Console に同期','Console에 이름 동기화','Синхронизировать имя с Console','Synchroniser le nom avec Console'],
+    removeApp:['Disconnect','断开连接','中斷連線','接続解除','연결 해제','Отключить','Déconnecter'],
+    consoleHint:['Sign in to Console or check sync access','请登录 Console 或检查同步权限','請登入 Console 或檢查同步權限','Console のログインと権限を確認','Console 로그인 및 권한 확인','Проверьте вход в Console','Vérifiez la connexion Console'],
     bots:['Bots','机器人','機器人','ボット','봇','Боты','Bots'],
     approvals:['Needs you','待审批','待審批','承認待ち','승인 대기','Согласования','À approuver'],
     artifacts:['Artifacts','成果','成果','成果物','결과물','Материалы','Livrables'],
@@ -25,7 +37,6 @@ const ui=(()=>{
     reply:['Draft a reply','起草回复','草擬回覆','返信を作成','답장 작성','Черновик ответа','Rédiger une réponse'],
     browse:['Browse OpenBot apps ↗','浏览 OpenBot 应用 ↗','瀏覽 OpenBot 應用 ↗','OpenBot アプリ ↗','OpenBot 앱 탐색 ↗','Приложения OpenBot ↗','Applications OpenBot ↗'],
     guide:['Connect an app, sign in, then verify. Access depends on the Bot’s permissions.','选择应用并登录，返回后点「验证」。可用操作取决于 Bot 权限。','選擇應用程式並登入，返回後驗證。可用操作依 Bot 權限而定。','ログイン後に確認してください。操作は Bot の権限によります。','로그인 후 확인하세요. 작업은 Bot 권한에 따라 달라집니다.','После входа проверьте связь. Действия зависят от прав бота.','Connectez-vous puis vérifiez. Les actions dépendent des droits du Bot.'],
-    example:['Examples · Availability depends on your organization','示例应用 · 实际可用范围由组织授权决定','範例應用 · 依組織授權而定','例 · 組織の権限によります','예시 · 조직 권한에 따라 다름','Примеры · доступ зависит от организации','Exemples selon les droits de votre organisation'],
     onboard:['Connect OpenBot to authorize this app','连接 OpenBot 后可授权此应用','連線 OpenBot 後可授權此應用','OpenBot 接続後に認証','OpenBot 연결 후 승인','Сначала подключите OpenBot','Connectez OpenBot pour autoriser cette application'],
     setup:['Configure OpenBot','配置 OpenBot','設定 OpenBot','OpenBot 設定','OpenBot 설정','Настроить OpenBot','Configurer OpenBot'],
     retry:['Retry','重试','重試','再試行','다시 시도','Повторить','Réessayer'],
@@ -59,7 +70,7 @@ const ui=(()=>{
   const browse=()=>desktop?window.viviBot('browseApps',{}):window.open('https://my.open.bot/connections','_blank','noopener,noreferrer')
   const sections=['list','bots','approvals','artifacts']
   function mount(root,setup){
-    let generation=0,section='list'
+    let generation=0,section='list',cleanup
     const tabs=make('div'),filter=make('input'),list=make('div'),status=make('p')
     root.classList.add('bot-directory')
     tabs.className='bot-tabs'
@@ -68,7 +79,10 @@ const ui=(()=>{
     status.setAttribute('role','status')
     const search=()=>{
       const value=filter.value.trim().toLowerCase()
-      for(const row of list.children)row.hidden=!row.textContent.toLowerCase().includes(value)
+      for(const row of list.children){
+        row.hidden=!row.textContent.toLowerCase().includes(value)
+        for(const entry of row.querySelectorAll('section:not(.add-app)'))entry.hidden=!entry.textContent.toLowerCase().includes(value)
+      }
     }
     filter.oninput=search
     function showSources(){
@@ -89,28 +103,302 @@ const ui=(()=>{
         list.append(row)
       }
     }
-    function examples(){
-      list.append(make('small',say('example')))
-      for(const title of ['Gmail','Outlook','Google Calendar','Google Drive','Slack','Microsoft Teams','Notion','GitHub','Linear','HubSpot']){
-        const row=make('section'),info=make('span')
-        info.append(make('strong',title),make('small',say('onboard')))
-        row.append(info,button(say('setup'),setup))
-        list.append(row)
+    function marketplace(ticket,binding){
+      const panel=make('details'),body=make('div'),results=make('div'),count=make('small')
+      results.className='directory-grid'
+      const query=make('input'),source=make('select')
+      query.type='search';query.placeholder=query.ariaLabel=say('filter')+' OpenBot'
+      source.add(new Option(say('allApps'),'directory'))
+      source.add(new Option(t('Catalogue','内置目录'),'catalogue'))
+      let version=0
+      const load=async(cursor='')=>{
+        const request=++version
+        if(!cursor)results.replaceChildren()
+        count.textContent='…'
+        try{
+          const page=await run({action:'directory',cursor,source:source.value,search:query.value})
+          if(request!==version||ticket!==generation||page.binding!==binding)return
+          for(const entry of page.items){
+            const row=make('section'),title=make('strong',entry.title)
+            row.append(title,make('small',entry.detail))
+            if(entry.reason)row.append(make('small',entry.reason))
+            else for(const key of entry.key?[false,true]:[false]){
+              const item=key?entry.key:entry
+              const mode=key?'key':entry.mode
+              const label=[mode==='key'?'API Key':mode==='sign-in'?'OAuth':mode,Number.isInteger(item.count)?item.count+' '+t('actions','个操作'):''].filter(Boolean).join(' · ')
+              const control=button((item.appId?say('connect'):say('addOrg'))+' · '+label,async()=>{
+                if(ticket!==generation||request!==version)return
+                control.disabled=true
+                try{
+                  if(!item.appId){
+                    if(!confirm(say('addOrg')+' · '+entry.title+' · '+label+'?'))return
+                    item.appId=(await run({action:'install',id:entry.id,key,binding})).appId
+                    if(ticket===generation)await show()
+                    return
+                  }
+                  const result=await run({action:'connect',binding,appId:item.appId})
+                  if(result.next==='consent'){
+                    if(result.url)row.append(Object.assign(make('a',say('connect')+' ↗'),{href:result.url,target:'_blank',rel:'noopener noreferrer'}))
+                    count.textContent=say('browser')+' · '+say('refresh')
+                  }else if(result.next==='form')row.append(button(say('browse'),browse))
+                  else if(ticket===generation)await show()
+                }catch{count.textContent=say('unavailable')}
+                finally{control.disabled=false}
+              })
+              row.append(control)
+            }
+            results.append(row)
+          }
+          count.textContent=results.childElementCount+(Number.isInteger(page.total)?' / '+page.total:'')
+          more.hidden=!page.cursor
+          more.onclick=()=>load(page.cursor)
+        }catch{count.textContent=say('unavailable')}
+        finally{if(request===version)more.disabled=false}
       }
-      list.append(button(say('browse'),browse))
-      search()
+      const more=button(say('moreApps'),()=>{})
+      more.hidden=true
+      query.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();load()}}
+      source.onchange=()=>load()
+      body.append(source,query,button(say('filter'),()=>load()),count,results,more)
+      panel.append(make('summary',say('allApps')+' · OpenBot'),body)
+      panel.ontoggle=()=>{if(panel.open&&!version)load()}
+      list.append(panel)
+    }
+    function applications(ticket){
+      const providers={mcp:'MCP · HTTPS',gmail:'Gmail',outlook:'Outlook',calendar:'Google Calendar',drive:'Google Drive',github:'GitHub',slack:'Slack',teams:'Microsoft Teams',notion:'Notion',linear:'Linear',hubspot:'HubSpot'}
+      const call=(source,data)=>desktop?window.viviBot(source,data):api(source,'POST',data)
+      const local=make('div'),cloud=make('div'),feedback=make('p'),controls=make('div')
+      const enabled=()=>ticket===generation
+      const heading=make('strong',say('directApps'))
+      feedback.setAttribute('role','status')
+      const execute=(title,fn)=>button(title,async e=>{
+        const b=e.currentTarget
+        b.disabled=true
+        feedback.textContent='…'
+        try{await fn();if(enabled()&&feedback.textContent==='…')feedback.textContent=''}
+        catch{if(enabled())feedback.textContent=say('authError')}
+        finally{b.disabled=false}
+      })
+      function add(provider,suggestion){
+        const box=make('section'),title=providers[provider]
+        const alias=make('input'),key=make('input'),opt=make('label'),syncAfter=make('input')
+        const address=make('input')
+        address.type='url'
+        address.oninput=()=>{key.value=''}
+        address.placeholder='https://…/mcp'
+        address.ariaLabel='MCP URL'
+        if(suggestion){alias.value=suggestion.title.slice(0,80);address.value=suggestion.url}
+        syncAfter.type='checkbox'
+        opt.append(syncAfter,say('shareApp'))
+        alias.placeholder=alias.ariaLabel=say('accountName')
+        alias.maxLength=80
+        key.type='password'
+        key.autocomplete='off'
+        key.placeholder=key.ariaLabel='Access token · '+title
+        if(provider==='mcp'){
+          box.append(make('small',t('Only use a server you trust. A bearer token is optional.','仅连接信任的服务器。可选填 Bearer 令牌。')),address)
+        }
+        const submit=execute(say('verify'),async()=>{
+          const label=alias.value.trim(),token=key.value.trim()
+          key.value=''
+          if((!token&&provider!=='mcp')||!label)throw Error()
+          const url=provider==='mcp'?address.value.trim():undefined
+          if(url&&!confirm((syncAfter.checked?say('shareApp'):say('connect'))+' · '+url+'?'))return
+          const account=await call('directApps',{action:'add',provider,label,token,url})
+          if(enabled()&&syncAfter.checked){
+            try{await call('accountApps',{action:'share',id:account.id,provider,label,url})}
+            catch{box.remove();feedback.textContent=say('consoleHint');await refresh('directApps',local);return}
+          }
+          if(enabled())await show()
+        })
+        box.append(make('strong',title),alias,key,opt,submit,button(t('Cancel','取消'),()=>box.remove()))
+        controls.querySelector('.add-app')?.remove()
+        box.className='add-app'
+        controls.append(box)
+        filter.value='';search();alias.focus()
+      }
+      const picker=make('select')
+      picker.ariaLabel=say('directApps')
+      for(const [id,title] of Object.entries(providers)){
+        if(desktop&&['gmail','outlook'].includes(id))continue
+        picker.add(new Option(title,id))
+      }
+      controls.append(picker,button(say('connect'),()=>add(picker.value)))
+      const discovery=make('details'),term=make('input'),found=make('div')
+      found.className='directory-grid'
+      term.placeholder=term.ariaLabel='MCP Registry'
+      const find=async(cursor='')=>{
+        if(!cursor)found.replaceChildren()
+        const page=await call('directApps',{action:'registry',search:term.value.trim(),cursor})
+        if(!enabled())return
+        for(const item of page.items){
+          const row=make('section')
+          row.append(make('strong',item.title),make('small',item.detail),make('code',item.url),
+            button(say('connect'),()=>{discovery.open=false;add('mcp',item)}))
+          found.append(row)
+        }
+        if(!page.items.length)found.append(make('small',say('emptyList')))
+        if(page.cursor){
+          const more=execute(say('moreApps'),async()=>{await find(page.cursor);more.remove()})
+          found.append(more)
+        }
+      }
+      const go=execute(say('filter'),()=>find())
+      term.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();go.click()}}
+      term.oninput=()=>found.replaceChildren()
+      discovery.append(make('summary','MCP Registry'),term,go,found)
+      controls.append(discovery)
+      if(desktop){
+        const mail=make('section'),accounts=make('small')
+        mail.append(make('strong','Mail'),accounts)
+        const authButtons=[]
+        const capabilities=call('mailApps',{action:'capabilities'}).catch(()=>({google:false}))
+        for(const [action,label] of [['google','Gmail'],['outlook','Outlook']]){
+          const start=execute('+ '+label,async()=>{
+            if(action==='google'&&!(await capabilities).google){
+              feedback.textContent=t('Use Mail with an app password, or configure Google desktop OAuth in ','可在 Mail 中使用应用专用密码，或配置 Google 桌面 OAuth 文件 ' )+'~/.config/viviagent/google-desktop.json'
+              return
+            }
+            for(const b of authButtons)b.disabled=true
+            try{
+            const result=await call('mailApps',{action})
+            if(!enabled())return
+            accounts.textContent=say('browser')+' '+(result.code||'')
+            while(enabled()){
+              await new Promise(resolve=>setTimeout(resolve,3000))
+              if(!enabled())return
+              const state=await call('mailApps',{action:'status',attempt:result.attempt})
+              if(state==='pending')continue
+              accounts.textContent=''
+              if(state!=='connected')throw Error()
+              if(enabled())await show()
+              return
+            }
+            }finally{for(const b of authButtons)b.disabled=false}
+          })
+          authButtons.push(start)
+          mail.append(start)
+        }
+        mail.append(execute('Mail ↗',async()=>{await call('mailApps',{action:'manage'});if(catalog.open)catalog.close()}))
+        controls.prepend(mail)
+        call('mailApps',{action:'list'}).then(rows=>{
+          if(!enabled())return
+          for(const {id,label,provider} of rows){
+            const line=make('div')
+            line.append(make('small',label))
+            if(provider)line.append(execute(say('shareApp'),async()=>{
+              if(!confirm(say('shareApp')+' · '+label+'?'))return
+              await call('accountApps',{action:'share',id,label,provider})
+              await refresh('accountApps',cloud)
+            }))
+            mail.append(line)
+          }
+        }).catch(()=>{accounts.textContent=say('authError')})
+      }
+      list.append(heading,controls,feedback,local,make('strong','Console'),cloud,make('strong','OpenBot'))
+      let cloudVersion=0
+      async function refresh(source,target){
+        const synced=source==='accountApps'
+        const version=synced?++cloudVersion:0
+        let rows
+        try{rows=await call(source,{action:'list'})}
+        catch(e){if(enabled()&&(!synced||version===cloudVersion))throw e;return}
+        if(!enabled()||(synced&&version!==cloudVersion))return
+        target.replaceChildren()
+        if(!rows.length)target.append(make('small',say('emptyList')))
+        for(const {id,label,provider,state,revision,source:origin,organizationId,url} of rows){
+          const row=make('section'),info=make('span'),actions=make('div')
+          info.append(make('strong',(providers[provider]||provider)+' · '+label),make('small',[synced?'Console':say('directApps'),origin,organizationId,state].filter(Boolean).join(' · ')))
+          if(url)info.append(make('small',url))
+          row.append(info,actions)
+          if(state!=='offline'&&Object.hasOwn(providers,provider))actions.append(execute(say(state==='reauthorize'?'connect':'preview'),async()=>{
+            const {items,authorizationUrl,authorizing,tools}=await call(source,{action:'read',id,provider,url})
+            if(!enabled())return
+            if(authorizing||authorizationUrl){
+              feedback.textContent=say('browser')+' · '+say('refresh')
+              if(authorizationUrl)feedback.append(Object.assign(make('a',say('connect')+' ↗'),{href:authorizationUrl,target:'_blank',rel:'noreferrer noopener'}))
+              return
+            }
+            if(!enabled())return
+            const result=make('div'),text=items.join('\n')
+            result.className='app-preview'
+            if(tools?.length){
+              const select=make('select'),description=make('pre'),args=make('textarea'),output=make('pre')
+              const spec=make('details')
+              spec.append(make('summary',t('Tool description and input schema','工具说明和输入格式')),description)
+              select.ariaLabel='MCP'
+              args.ariaLabel='JSON'
+              tools.forEach((tool,i)=>select.add(new Option(tool.name,String(i))))
+              select.onchange=()=>{
+                const tool=tools[Number(select.value)]
+                description.textContent=tool.description+'\n'+tool.schema
+                args.value='{}';output.textContent=''
+              }
+              select.onchange()
+              result.append(select,spec,make('small',t('Arguments · JSON','参数 · JSON')),args,execute(t('Run tool','运行工具'),async()=>{
+                const tool=tools[Number(select.value)].name,params=JSON.parse(args.value)
+                if(!confirm([url,tool,JSON.stringify(params,null,2)].join('\n')))return
+                const reply=await call(source,{action:'invoke',id,provider,url,tool,args:params})
+                if(reply.authorizing||reply.authorizationUrl){
+                  feedback.textContent=say('browser')+' · '+say('refresh')
+                  if(reply.authorizationUrl)feedback.append(Object.assign(make('a',say('connect')+' ↗'),{href:reply.authorizationUrl,target:'_blank',rel:'noreferrer noopener'}))
+                  return
+                }
+                output.textContent=reply.items?.map(value=>{
+                  try{const json=JSON.parse(value);return json && typeof json==='object'?JSON.stringify(json,null,2):value}catch{return value}
+                }).join('\n')||say('emptyList')
+                if(reply.failed)output.setAttribute('role','alert')
+              }),output)
+            }else result.append(make('pre',text||say('emptyList')))
+            if(text)result.append(button(say('insert'),()=>{
+              const input=by('message')
+              input.setRangeText(tools?result.querySelector(':scope > pre')?.textContent||text:text,input.selectionStart,input.selectionEnd,'end')
+              input.dispatchEvent(new Event('input'))
+              if(catalog.open)catalog.close()
+              input.focus()
+            }))
+            row.querySelector('.app-preview')?.remove()
+            row.append(result)
+          }))
+          if(!synced)actions.append(execute(say('shareApp'),async()=>{
+            if(!confirm(say('shareApp')+' · '+label+(url?'\n'+url:'')+'?'))return
+            await call('accountApps',{action:'share',id,provider,label,url})
+            await refresh('accountApps',cloud)
+          }))
+          actions.append(execute(say('removeApp'),async()=>{
+            if(!confirm(say('removeApp')+' · '+(synced?'Console':say('directApps'))+' · '+label+'?'))return
+            await call(source,{action:'remove',id,revision})
+            await refresh(source,target)
+          }))
+          target.append(row)
+        }
+        search()
+      }
+      refresh('directApps',local).catch(()=>{local.textContent=say('authError')})
+      const sync=()=>refresh('accountApps',cloud).catch(()=>{
+        cloud.replaceChildren(make('small',say('consoleHint')))
+        if(desktop)cloud.append(execute('Console ↗',async()=>{await window.viviBot('directory','connect');await refresh('accountApps',cloud)}))
+      })
+      sync()
+      const resync=()=>{if(enabled()&&document.visibilityState==='visible')sync()}
+      window.addEventListener('focus',resync)
+      window.addEventListener('online',resync)
+      const interval=setInterval(resync,60000)
+      cleanup=()=>{clearInterval(interval);window.removeEventListener('online',resync);window.removeEventListener('focus',resync)}
     }
     async function show(next=section){
+      cleanup?.();cleanup=null
       const ticket=++generation
       if(next!==section)filter.value=''
       section=next
       for(const tab of tabs.children)tab.setAttribute('aria-pressed',String(tab.dataset.section===section))
       list.replaceChildren()
-      if(section==='list')showSources()
+      if(section==='list'){showSources();applications(ticket)}
       status.textContent='…'
       try{
         const {items,binding}=await run({action:section})
         if(ticket!==generation)return
+        if(section==='list')marketplace(ticket,binding)
         status.textContent=items.length?'':say('emptyList')
         for(const item of items){
           const row=make('section'),info=make('span'),actions=make('div')
@@ -169,8 +457,8 @@ const ui=(()=>{
         if(ticket!==generation)return
         status.textContent=say('unavailable')
         const missing=e.message==='404'||e.message?.endsWith('Error: setup')||e.message==='setup'
-        if(missing)status.textContent=say('onboard')
-        if(missing&&section==='list')examples()
+        if(missing)status.textContent=section==='list'?'':say('onboard')
+        if(missing&&section==='list')list.append(button(say('setup'),setup),button(say('browse'),browse))
         else list.append(missing?button(say('setup'),setup):button(say('retry'),()=>show()))
       }
     }
@@ -181,12 +469,12 @@ const ui=(()=>{
     }
     root.replaceChildren(tabs,filter,status,list)
     show()
-    return {refresh:()=>show(),close:()=>{generation++}}
+    return {refresh:()=>show(),close:()=>{generation++;cleanup?.()}}
   }
   let panel
   function show(){
     panel?.close()
-    catalog.querySelector('h2').textContent='OpenBot'
+    catalog.querySelector('h2').textContent=say('connectors')
     catalog.querySelector('p').textContent=say('guide')
     if(!catalog.open)catalog.showModal()
     panel=mount(area,async()=>{

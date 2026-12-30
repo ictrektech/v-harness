@@ -1,3 +1,4 @@
+import {connections} from './apps.mjs'
 import {createServer} from 'node:http'
 import {randomBytes,randomUUID,createHash} from 'node:crypto'
 import {deviceDirectory} from './directory.mjs'
@@ -13,7 +14,7 @@ export async function authorize(client_id,open) {
     await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve))
     const redirect_uri='http://127.0.0.1:'+server.address().port+'/callback'
     const params=new URLSearchParams({client_id,response_type:'code',state,nonce:random(),redirect_uri,
-      code_challenge,code_challenge_method:'S256',scope:'directory.read presence.write devices.revoke offline_access'})
+      code_challenge,code_challenge_method:'S256',scope:'directory.read presence.write devices.revoke offline_access connections.read connections.write connections.use'})
     const code=await new Promise((resolve,reject)=>{
       timer=setTimeout(()=>reject(Error('timeout')),120000)
       server.on('request',(req,res)=>{
@@ -54,16 +55,19 @@ export function consoleClient({load,save,open,app,platform,version,allowed,trans
       session.installation=load('Installation')||randomUUID()
       save('Installation',session.installation)
     }
+    if(!session&&typeof action==='object')throw Error('login')
     if(!session)return {connected:false,devices:[]}
-    const api=async(path,method='GET',body)=>{
+    const api=async(path,method='GET',body,revision)=>{
       if(Date.now()+30000>=session.expires){
         if(!session.refresh)throw Error('expired')
         Object.assign(session,await exchange({grant_type:'refresh_token',refresh_token:session.refresh}))
         save('Console',session)
       }
+      if(!allowed())throw Error('disabled')
       return request(path,{method,headers:{Authorization:'Bearer '+session.access,
-        ...(method==='GET'?{}:{'Idempotency-Key':randomUUID(),'Content-Type':'application/json'})},body:body&&JSON.stringify(body)})
+        ...(revision!=null?{'If-Match':String(revision)}:{}),...(method==='GET'?{}:{'Idempotency-Key':randomUUID(),'Content-Type':'application/json'})},body:body&&JSON.stringify(body)})
     }
+    if(typeof action==='object')return connections(api,action,transport,allowed)
     const base='/api/v1/vivi/instances/'
     if(action==='disconnect'){
       clearInterval(timer)

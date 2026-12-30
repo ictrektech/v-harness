@@ -84,7 +84,7 @@ export async function connectors(config,input={},transport=fetch){
   if(!config)throw Error('setup')
   // Keep a stale screen from using the new account after credentials change.
   const binding=createHmac('sha256',scopeKey).update(JSON.stringify([config.origin,config.org,config.token,config.target,config.botId])).digest('hex')
-  const listing=collections.has(input.action)||(input.action??'list')==='list'
+  const listing=input.action==='directory'||collections.has(input.action)||(input.action??'list')==='list'
   if(!listing&&input.binding!==binding)throw Object.assign(Error('stale'),{status:409})
   const result=await directoryRequest(config,input,transport)
   return listing?{...result,binding}:result
@@ -92,6 +92,29 @@ export async function connectors(config,input={},transport=fetch){
 async function directoryRequest(config,input,transport){
   if(!config)throw Error('setup')
   const {action='list',appId}=input
+  if(action==='directory'){
+    const {search='',cursor='',source='directory'}=input
+    if(!['directory','catalogue'].includes(source)||typeof search!=='string'||search.length>200||typeof cursor!=='string'||cursor.length>4096)throw Error('invalid')
+    const query=new URLSearchParams({source,limit:'50',unavailable:'true'})
+    if(search.trim())query.set('search',search.trim())
+    const page=await organizationPage({...config,cursor},transport,'app-directory?'+query)
+    const items=page.entries.slice(0,50).map(row=>{
+      if(typeof row.id!=='string'||typeof row.title!=='string')throw Error('invalid')
+      const entry={id:row.id,title:row.title.slice(0,150),detail:String(row.summary||'').slice(0,600),count:row.actionCount,
+        appId:row.appId,mode:row.connectsWith,reason:row.cannotConnect}
+      if(row.keyVersion)entry.key={appId:row.keyVersion.appId,count:row.keyVersion.actionCount}
+      return entry
+    })
+    return {items,cursor:page.nextCursor||'',total:page.total}
+  }
+  if(action==='install'){
+    if(typeof input.id!=='string'||!input.id||input.id.length>500)throw Error('invalid')
+    const body={from:'directory',directoryEntryId:input.id}
+    if(input.key===true)body.connectsWith='key'
+    const created=await organizationPage(config,transport,'apps','POST',body)
+    if(!created.id)throw Error('invalid')
+    return {appId:created.id}
+  }
   if(action==='list'){
     const {items}=await services(config,transport)
     const rows=new Map(items.map(i=>[i.appId,{...i,title:i.appId}]))
