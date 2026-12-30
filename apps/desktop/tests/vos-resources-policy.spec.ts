@@ -82,7 +82,7 @@ describe('VOS Desktop payload policy', () => {
   })
 
   it('stages every unpublished client panel with its built files', () => {
-    expect(UNPUBLISHED_CLIENT_PACKAGES).toEqual(['ui-voffice', 'ui-vos-container', 'ui-services', 'ui-mcphub'])
+    expect(UNPUBLISHED_CLIENT_PACKAGES).toEqual(['ui-voffice', 'ui-vos-container', 'ui-services', 'ui-mcphub', 'ui-vivibot'])
     for (const name of UNPUBLISHED_CLIENT_PACKAGES) {
       const manifest = JSON.parse(readFileSync(join(repositoryRoot, 'packages', 'client', name, 'package.json'), 'utf8')) as {
         dsh?: { client?: unknown }

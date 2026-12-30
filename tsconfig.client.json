@@ -156,6 +156,7 @@
     { "path": "./packages/client/ui-sidebar-files" },
     { "path": "./packages/client/ui-services" },
     { "path": "./packages/client/ui-mcphub" },
+    { "path": "./packages/client/ui-vivibot" },
     { "path": "./packages/client/ui-jobs" },
     { "path": "./packages/client/ui-schedule" },
     { "path": "./packages/client/ui-session-panel" },

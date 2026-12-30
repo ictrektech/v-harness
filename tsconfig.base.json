@@ -40,8 +40,11 @@
       "@deepseek-ai/dsh-client-ui-context-menu/client": ["./packages/client/ui-context-menu/src/client/index.ts"],
       // The VOS panels follow the client-ui naming: npm name carries the `client-ui-` infix, the directory does not.
       "@deepseek-ai/dsh-client-ui-mcphub": ["./packages/client/ui-mcphub/src/index.ts"],
+      "@deepseek-ai/dsh-client-ui-vivibot": ["./packages/client/ui-vivibot/src/index.ts"],
       "@deepseek-ai/dsh-client-ui-mcphub/client": ["./packages/client/ui-mcphub/src/client/index.ts"],
+      "@deepseek-ai/dsh-client-ui-vivibot/client": ["./packages/client/ui-vivibot/src/client/index.ts"],
       "@deepseek-ai/dsh-client-ui-mcphub/src/*": ["./packages/client/ui-mcphub/src/*"],
+      "@deepseek-ai/dsh-client-ui-vivibot/src/*": ["./packages/client/ui-vivibot/src/*"],
       "@deepseek-ai/dsh-client-ui-services": ["./packages/client/ui-services/src/index.ts"],
       "@deepseek-ai/dsh-client-ui-services/client": ["./packages/client/ui-services/src/client/index.ts"],
       "@deepseek-ai/dsh-client-ui-services/src/*": ["./packages/client/ui-services/src/*"],

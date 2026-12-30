@@ -61,6 +61,9 @@
     - id: ui-services
       name: '@deepseek-ai/dsh-client-ui-services'
 
+    - id: ui-vivibot
+      name: '@deepseek-ai/dsh-client-ui-vivibot'
+
     # The MCPHub service panel. Hidden by not being mounted: the gateway sets
     # VH_MCPHUB only when a probe of the sibling MCPHub container answers, so a
     # platform without that application serves no bundle and shows no entry.

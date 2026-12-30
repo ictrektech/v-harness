@@ -186,7 +186,7 @@ export function createElectronBuilderConfig(
       // Windows tray bitmaps; macOS keeps the Dock and ships no menu bar icon.
       ...(packagesWindows ? [{ from: fileURLToPath(new URL('../resources/tray-windows.ico', import.meta.url)), to: 'tray.ico' }] : []),
       ...(vosFlavor ? [
-        { from: fileURLToPath(new URL('../vos', import.meta.url)), to: 'vos', filter: ['vivi-vos-*'] },
+        { from: fileURLToPath(new URL('../vos', import.meta.url)), to: 'vos', filter: ['vivi-vos-*', 'vivibot/**/*'] },
         // Profile-scope overlay of the capability transport; the desktop main
         // process copies it over the profile's copy of the plugin at launch.
         { from: fileURLToPath(new URL('../vos/capability-transport', import.meta.url)), to: 'vos/capability-transport', filter: ['**/*'] },

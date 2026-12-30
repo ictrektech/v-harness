@@ -363,6 +363,18 @@ export function createVosGateway({ loadHosts, credentials, transport, hostForSes
 
   function forward(request) {
     const source = new URL(request.url)
+    if (source.pathname === '/__vh/vivibot/open') {
+      if (source.protocol !== 'dsh-app:' || source.host !== 'app' || request.method !== 'POST'
+        || request.headers.get('origin') !== 'dsh-app://app' || request.headers.get('x-vivibot') !== 'open') {
+        return Promise.resolve(jsonResponse(403, { error: 'denied' }))
+      }
+      return Promise.all([import('./vivibot/main.mjs'), import('electron')])
+        .then(([{ openBot }, { BrowserWindow }]) => {
+          const owner = BrowserWindow.getAllWindows().find(win => win.webContents.getURL().startsWith('dsh-app://app/'))
+          return openBot(owner, request.headers.get('x-vivibot-language') === 'zh' ? 'zh' : 'en', () => true)
+        })
+        .then(() => jsonResponse(200, { ok: true }), () => jsonResponse(503, { error: 'unavailable' }))
+    }
     if (source.pathname.startsWith(AGENT_OPS_PREFIX)) return forwardAgent(request, source)
     if (!isVosGatewayPath(source.pathname)) return undefined
     return forwardOwned(request, source)

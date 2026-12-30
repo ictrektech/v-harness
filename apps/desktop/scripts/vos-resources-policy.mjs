@@ -11,7 +11,7 @@ export const UNPUBLISHED_CLIENT_PACKAGES = [
   'ui-voffice',
   'ui-vos-container',
   'ui-services',
-  'ui-mcphub',
+  'ui-mcphub', 'ui-vivibot',
 ]
 
 /** npm package names of the unpublished client panels staged into the payload. */
