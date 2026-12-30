@@ -37,12 +37,25 @@ export async function registry({search='',cursor=''},transport=fetch){
   }
   return {items,cursor:data.metadata?.nextCursor||''}
 }
+// Desktop split-DNS proxies can use RFC 2544 addresses for public names.
+// Only the exact, built-in anonymous tools may use those synthetic answers.
+export const builtins=Object.freeze({
+  'Microsoft Learn':'https://learn.microsoft.com/api/mcp',
+  DeepWiki:'https://mcp.deepwiki.com/mcp',
+  Context7:'https://mcp.context7.com/mcp',
+  'Cloudflare Docs':'https://docs.mcp.cloudflare.com/mcp',
+  'grep.app':'https://mcp.grep.app/'
+})
+export function desktopProxy(ip,url,headers){
+  return isIPv4(ip)&&/^198\.(18|19)\./.test(ip)&&Object.values(builtins).includes(url)&&
+    !Object.keys(headers).some(key=>/^(authorization|cookie|proxy-authorization)$/i.test(key))
+}
 // Resolve in the socket lookup itself. No proxy, redirects, pooled sockets, cookies or LAN targets.
 export function exchange(url,headers,payload){
   return new Promise((resolve,reject)=>{
-    const req=request(endpoint(url),{method:'POST',agent:false,family:4,autoSelectFamily:false,headers,
+    const req=request(endpoint(url),{method:'POST',agent:false,rejectUnauthorized:true,family:4,autoSelectFamily:false,headers,
       signal:AbortSignal.timeout(15000),lookup:(host,options,done)=>lookup(host,{family:4},(err,ip)=>{
-        if(err||!publicAddress(ip))return done(Error('address'))
+        if(err||!(publicAddress(ip)||(process.type==='browser'&&process.versions.electron&&desktopProxy(ip,url,headers))))return done(Error('address'))
         done(null,ip,4)
       })},res=>{
         const fail=()=>{reject(Error('mcp'));res.destroy()}

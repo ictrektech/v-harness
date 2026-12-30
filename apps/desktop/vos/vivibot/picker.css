@@ -91,3 +91,7 @@ dialog#catalog[open]{box-sizing:border-box;width:min(850px,96vw);max-width:96vw;
 .bot-directory .app-preview>button:first-of-type,.bot-directory .add-app>button:first-of-type{background:var(--blue);color:white;margin:8px 6px 0 0}
 .bot-directory .app-preview select{margin-top:12px}
 .bot-directory .app-preview textarea{margin:6px 0}
+
+.bot-directory .public-tools{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 16px}
+.bot-directory .public-tools strong{flex-basis:100%;font-size:13px;color:var(--sub)}
+.bot-directory .public-tools button{font-size:13px;border:1px solid var(--line);border-radius:9px;padding:8px 10px}

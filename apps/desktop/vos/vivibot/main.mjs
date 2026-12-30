@@ -1,3 +1,4 @@
+import {builtins} from './mcp.mjs'
 import {direct} from './apps.mjs'
 import {linked} from './linked.mjs'
 import {consoleClient} from './console.mjs'
@@ -46,6 +47,7 @@ ipcMain.handle('vivi:bot',async (event,command,data)=>{
   if(['directApps','accountApps','mailApps'].includes(command)){
     if(!policy?.()||!data||typeof data!=='object')throw Error('denied')
     try{
+      if(command==='directApps'&&data.action==='publicTools')return builtins
       if(command==='directApps')return await localApps(data)
       if(command==='accountApps'){
         const result=await directory(data)
