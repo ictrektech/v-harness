@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id)
 const query = new URLSearchParams(location.search)
 let locale = query.get('locale') || 'en'
-const t = (en,zh) => locale.startsWith('zh') ? zh : en
+const t=translate
 const engine = $('engine')
 const box = $('message')
 const drafts = new Map()
@@ -12,7 +12,7 @@ const route = $('route')
 route.options[0].text=query.get('host') || 'Local'
 const hasHost = !!query.get('host')
 route.options[0].disabled = route.options[0].hidden = !hasHost
-route.value=sessionStorage.getItem('route') || (hasHost ? 'Local' : 'direct')
+route.value=hasHost?'Local':'direct'
 if (!hasHost && route.value==='Local') route.value='direct'
 function button(label, action) {
   const b = document.createElement('button')
@@ -21,23 +21,31 @@ function button(label, action) {
   b.onclick = action
   return b
 }
+const directoryLabels=[['connect','Sign in and register this computer','登录并登记此电脑'],['list','Refresh devices','刷新设备'],['disconnect','Sign out and unregister','退出并取消登记']]
 function labels() {
   document.documentElement.lang = locale
+  ui.labels()
+  $('context').textContent=t('Quote current conversation','引用当前对话')
+  $('models').textContent=t('Load models','加载模型')
+  $('services').textContent=t('Refresh my OpenBot services','刷新我的 OpenBot 服务')
+  $('createKey').textContent=t('Sign in with Console and create a Token Mesh key','使用 Console 登录并创建 Token Mesh 密钥')
+  for(const [id,en,zh] of directoryLabels)$(id).textContent=t(en,zh)
   route.options[1].text=t('OpenBot Cloud / self-hosted','OpenBot 云端或自托管')
   route.ariaLabel=t('Connection','连接位置')
   $('settings').title = $('settings').ariaLabel = t('Connection settings','连接设置')
   $('send').title = $('send').ariaLabel = t('Send','发送')
-  box.placeholder = t('Send a message','发送消息')
+  box.placeholder = t('Message','发送消息')
   $('cancel').textContent = t('Cancel','取消')
   $('save').textContent = t('Save','保存')
   $('forget').textContent = t('Disconnect','断开连接')
   $('address').textContent = t('Service URL','服务地址')
 }
 function settings() {
-  const local = selected === 'Local'
+  const local = selected === 'Local' || selected.startsWith('linked-')
   $('name').textContent = local ? route.options[0].text : 'OpenBot'
-  const vos = route.value==='VOS'
-  if(vos)$('name').textContent='VOS · '+engine.selectedOptions[0].text
+  const vos = route.value==='VOS'||route.value.startsWith('nas-')
+  if(local && vos)$('name').textContent=route.selectedOptions[0].text
+  else if(vos)$('name').textContent='VOS · '+engine.selectedOptions[0].text
   $('target').parentElement.hidden=vos
   $('fields').hidden = $('save').hidden = local
   $('forget').hidden = !current?.configured
@@ -73,7 +81,13 @@ function settings() {
     $('destination').textContent=t('Chat model ID','对话模型 ID')
     $('hint').textContent=t('Import your key and load models. Direct chat sends messages to the selected provider.','导入个人密钥后加载模型。直接问答会向所选服务发送消息。')
   }
+  if(vos&&!local){
+    $('token').placeholder=t('Device token','设备令牌')
+    $('hint').textContent=t('Advanced pairing only. Never enter your VOS password here.','仅供高级设备配对。请勿在此输入 VOS 密码。')
+  }
+  $('directory').replaceChildren()
   $('panel').showModal()
+  if(local && vos)$('list').click()
 }
 function paint(view) {
   current = view
@@ -89,7 +103,7 @@ function paint(view) {
       empty.append(title,view.configured ? (route.selectedOptions[0].text) :
         t('Set up the selected connection.','请配置所选连接。'))
       if (!view.configured) empty.append(button(t('Set up connection','设置连接'),settings))
-      thread.append(empty)
+      thread.append(view.configured?ui.welcome():empty)
     }
     for (const item of view.history) {
       if (!item.text) continue
@@ -110,6 +124,10 @@ function paint(view) {
   if (view.paused) status.append(button(t('Check reply','继续查看回复'),()=>request('resume')))
   if (selected==='Local' && (view.paused || view.busy)) status.append(t(' Check the main app for approval requests. ',' 如需授权，请在主应用确认。 '))
   if (view.canPause) status.append(button(t('Pause checking','暂停查询'),()=>request('pause')))
+  $('cloudModel').hidden=!['Mesh','Zen'].includes(selected)
+  $('cloudModel').textContent=t('Model','模型')+' · '+(view.target||t('Choose model','选择模型'))
+  $('cloudModel').disabled=view.busy
+  choice.disabled=view.busy || view.paused || !choice.value
   $('settings').disabled=view.busy
   $('send').disabled=view.busy || view.paused || !box.value.trim()
 }
@@ -130,23 +148,104 @@ function resize() {
   box.style.height=box.scrollHeight+'px'
   $('send').disabled=!current || current.busy || current.paused || !box.value.trim()
 }
-function switchBot() {
+const choice=$('choice')
+let lookup=0
+function activate(next) {
   if(selected) drafts.set(selected,box.value)
-  engine.hidden=route.value!=='VOS'
-  selected=route.value==='direct'?'OpenBot':route.value==='VOS'?'VOS-'+engine.value:route.value
-
-  sessionStorage.setItem('route',route.value)
+  selected=next
+  revision++
   last=current=null
   thread.replaceChildren()
   $('status').replaceChildren()
   $('settings').disabled=true
   box.value=drafts.get(selected)||''
   resize()
-  request('view')
-  box.focus()
+  if(selected)return request('view')
 }
-engine.onchange=route.onchange=switchBot
-$('settings').onclick=settings
+async function switchBot() {
+  const ticket=++lookup
+  const vos=route.value==='VOS'||route.value.startsWith('nas-')
+  sessionStorage.setItem('route',route.value)
+  $('cloudModel').hidden=true
+  $('manageHosts').hidden=!vos
+  engine.hidden=$('picker').hidden=true
+  $('reload').title=$('reload').ariaLabel=t('Refresh models and hosts','刷新模型与主机')
+  $('modelLabel').textContent=t('Model','模型')
+  const local=route.value==='Local'
+  if(!vos&&!local){
+    return activate(route.value==='direct'?'OpenBot':route.value)
+  }
+
+  activate(null)
+  if(route.value==='VOS'){
+    const hint=document.createElement('div')
+    hint.className='empty'
+    hint.textContent=t('Choose a saved host or sign in with your VOS username and password.','选择已保存的主机，或用 VOS 用户名和密码登录。')
+    for(const opt of route.querySelectorAll('optgroup option')){
+      hint.append(button(opt.text,()=>{route.value=opt.value;switchBot()}))
+    }
+    hint.append(button(t('Advanced · Pair with device token','高级 · 使用设备令牌配对'),()=>{
+      engine.hidden=false
+      const target='VOS-'+engine.value
+      activate(target).then(ok=>{if(ok&&selected===target)settings()})
+    }))
+    thread.append(hint)
+    return
+  }
+  const id=local?'Local':route.value.slice(4)
+  $('picker').hidden=false
+  choice.replaceChildren(new Option(t('Loading…','加载中…'),''))
+  choice.disabled=true
+  let options
+  try{options=await window.viviBot('catalogue',{id})}catch{}
+  if(ticket!==lookup)return
+  choice.replaceChildren()
+  if(local)choice.add(new Option(t('App default','跟随主应用'),'Local'))
+  if(Array.isArray(options))for(const item of options)choice.add(new Option(item.label,item.name))
+  if(!choice.length){
+    choice.add(new Option(options?t('No chat models','暂无对话模型'):t('Connection failed','连接失败'),''))
+    $('status').textContent=t('Check VOS sign-in and V-Scheduler availability, then refresh.','请检查 VOS 登录状态和 V-Scheduler 服务，然后刷新。')
+    return
+  }
+  const saved=sessionStorage.getItem('model-'+id)
+  if(saved && [...choice.options].some(o=>o.value===saved))choice.value=saved
+  else if(!local||saved){
+    choice.add(new Option(t('Choose model','选择模型'),''),0)
+    choice.value=''
+  }
+  choice.disabled=false
+  choice.onchange=()=>{
+    if(!choice.value)return activate(null)
+    sessionStorage.setItem('model-'+id,choice.value)
+    activate(choice.value)
+  }
+  activate(choice.value)
+  if(!choice.value)thread.append(ui.welcome())
+}
+async function reloadHosts(){
+  const wanted=sessionStorage.getItem('route')||route.value
+  const group=document.createElement('optgroup')
+  group.label=t('VOS hosts','VOS 主机')
+  try{
+    const rows=await window.viviBot('hosts',{})
+    for(const h of rows)group.append(new Option(h.label,'nas-'+h.id))
+  }catch{}
+  route.querySelector('optgroup')?.remove()
+  route.options[2].after(group)
+  route.value=[...route.options].some(o=>o.value===wanted)?wanted:wanted.startsWith('nas-')?'VOS':hasHost?'Local':'direct'
+  $('manageHosts').textContent=t('Manage hosts','管理主机')
+  return switchBot()
+}
+$('manageHosts').onclick=async()=>{
+  const open=await window.viviBot('manageHosts',{locale})
+  route.disabled=open
+  $('manageHosts').textContent=open?t('Back to chat','返回对话'):t('Manage hosts','管理主机')
+  if(!open)await reloadHosts()
+}
+engine.onchange=()=>activate('VOS-'+engine.value)
+route.onchange=()=>switchBot()
+$('reload').onclick=reloadHosts
+$('cloudModel').onclick=$('settings').onclick=settings
 $('cancel').onclick=()=>$('panel').close()
 $('panel').onclose=()=>{$('token').value='';box.focus()}
 $('forget').onclick=async()=>{
@@ -173,7 +272,8 @@ box.onkeydown=event=>{
 }
 $('composer').onsubmit=async event=>{
   event.preventDefault()
-  if(!current?.configured) return settings()
+  if(!current)return
+  if(!current.configured) return settings()
   if($('send').disabled)return
   const text=box.value, dest=selected
   $('send').disabled=true
@@ -186,9 +286,9 @@ $('composer').onsubmit=async event=>{
   }
   box.focus()
 }
-window.watchBot(value=>{if(value===selected)request('view')},value=>{locale=value;labels();request('view')})
+window.watchBot(value=>{if(value===selected)request('view')},value=>{locale=value;route.disabled=false;labels();reloadHosts()})
 labels()
-switchBot()
+reloadHosts()
 
 $('models').textContent=t('Load models','加载模型')
 $('createKey').textContent=t('Sign in with Console and create a Token Mesh key','使用 Console 登录并创建 Token Mesh 密钥')
@@ -218,6 +318,7 @@ quote.hidden=false
 quote.textContent=t('Quote current conversation','引用当前对话')
 quote.onclick=async()=>{
   const dest=selected
+  if(!dest)return
   const input=$('message')
   try{
     const text=await window.viviBot('context',{})
@@ -233,7 +334,7 @@ quote.onclick=async()=>{
     input.dispatchEvent(new Event('input'))
     input.focus()
     input.setSelectionRange(input.value.length,input.value.length)
-    $('status').textContent=t('Review and edit before sending to ','请核对摘录，发送目标为 ')+dest
+    $('status').textContent=t('Review and edit before sending to ','请核对摘录，发送目标为 ')+route.selectedOptions[0].text
   }catch{$('status').textContent=t('No single visible conversation found.','未找到唯一可见的对话。')}
 }
 
@@ -282,14 +383,15 @@ $('loadChats').onclick=async()=>{
   }
 }
 
-for(const [id,en,zh] of [['connect','Sign in and register this computer','登录并登记此电脑'],['list','Refresh devices','刷新设备'],['disconnect','Sign out and unregister','退出并取消登记']]){
+for(const [id,en,zh] of directoryLabels){
   $(id).textContent=t(en,zh)
   $(id).onclick=async()=>{
     const area=$('directory')
     area.textContent='…'
     for(const key of ['connect','list','disconnect'])$(key).disabled=true
     try{
-      const result=await window.viviBot('directory',id)
+      const bound=id==='list'&&route.value.startsWith('nas-')
+      const result=bound?await window.viviBot('boundDevices',{id:route.value.slice(4)}):await window.viviBot('directory',id)
       area.textContent=result.connected?t('My devices','我的设备'):t('Signed out','已退出')
       for(const d of result.devices){
         const row=document.createElement('p')
@@ -297,7 +399,7 @@ for(const [id,en,zh] of [['connect','Sign in and register this computer','登录
         area.append(row)
       }
     }catch{
-      area.textContent=id==='disconnect'?t('Check removal in Console','请在 Console 核实解绑状态'):t('Console unavailable. Check sign-in or use OpenBot.','Console 暂不可用，请检查登录或直接连接 OpenBot。')
+      area.textContent=id==='list'&&route.value.startsWith('nas-')?t('VOS device directory unavailable. Check Console binding or sign in separately.','主机设备列表不可用，请检查 Console 绑定或单独登录。'):id==='disconnect'?t('Check removal in Console','请在 Console 核实解绑状态'):t('Console unavailable. Check sign-in or use OpenBot.','Console 暂不可用，请检查登录或直接连接 OpenBot。')
     }finally{for(const key of ['connect','list','disconnect'])$(key).disabled=false}
   }
 }

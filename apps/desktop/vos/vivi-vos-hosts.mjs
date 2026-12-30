@@ -132,6 +132,7 @@ async function skillCall(host, route, options) {
 let mail;
 export function updateMailLocale(locale) {
   mail?.updateLocale(locale);
+  void import('./vivibot/main.mjs').then(bot=>bot.updateLocale(locale)).catch(()=>{});
 }
 export async function showMail(locale) {
   if (!mail) throw new Error('Mail unavailable');
@@ -848,3 +849,5 @@ export function closeVosRuntime() {
 export function listVosHosts() {
   return loadHosts();
 }
+
+export const botAccounts = {loadHosts,platformToken,hostSession,vosSidebar,conflict:h=>lan.conflicts.has(h.id)};

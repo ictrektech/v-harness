@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto'
 import {validate} from './providers.mjs'
 
 // Console #13 is provisional. Only a dedicated OAuth client may supply this
@@ -41,12 +42,13 @@ export async function services(data,transport=fetch){
   return {items}
 }
 
-async function organizationPage(data,transport,resource){
+async function organizationPage(data,transport,resource,method="GET",body){
   const {origin,org,token}=validate({...data,engine:'OpenBot',target:'list',botId:''})
   const url=new URL('/api/v2/organizations/'+encodeURIComponent(org)+'/'+resource,origin)
   if (data.cursor) url.searchParams.set('cursor',data.cursor)
   const response=await transport(url.href,{redirect:'error',cache:'no-store',credentials:'omit',
-    signal:AbortSignal.timeout(15000),headers:{Authorization:'Bearer '+token}})
+    method,body:body&&JSON.stringify(body),signal:AbortSignal.timeout(15000),
+    headers:{Authorization:'Bearer '+token,...(method==='POST'?{'Content-Type':'application/json','Idempotency-Key':randomUUID()}:{})}})
   if (!response.ok) throw Error('HTTP '+response.status)
   let size=0
   const chunks=[]
@@ -61,4 +63,38 @@ export async function conversations(data,transport=fetch){
   const items=page.conversations.filter(c=>c.active!==false && typeof c.id==='string' && c.id)
     .map(c=>({id:c.id,name:String(c.name||c.id).slice(0,160),botId:c.botIds?.length===1?c.botIds[0]:''}))
   return {items,cursor:typeof page.nextCursor==='string'?page.nextCursor:''}
+}
+
+// App credentials and action grants stay in OpenBot. Only expose the fields used by the picker.
+export async function connectors(config,input={},transport=fetch){
+  if(!config)throw Error('setup')
+  const {action='list',appId}=input
+  if(action==='list'){
+    const {items}=await services(config,transport)
+    const rows=new Map(items.map(i=>[i.appId,{...i,title:i.appId}]))
+    const seen=new Set()
+    let cursor=''
+    do{
+      if(seen.has(cursor)||seen.size>=100)throw Error('cursor')
+      seen.add(cursor)
+      const page=await organizationPage({...config,cursor},transport,'apps')
+      for(const app of page.apps){
+        if(typeof app.id!=='string'||typeof app.title!=='string')continue
+        rows.set(app.id,{...rows.get(app.id),appId:app.id,title:app.title.slice(0,120),shared:!!app.sharedOnly})
+      }
+      cursor=page.nextCursor
+    }while(cursor)
+    return {items:[...rows.values()]}
+  }
+  if(!['connect','confirm'].includes(action)||typeof appId!=='string'||!appId||appId.length>500||/^\.{1,2}$/.test(appId))throw Error('invalid')
+  const data=await organizationPage(config,transport,'people/me/connections/'+encodeURIComponent(appId)+'/'+action,'POST',
+    action==='connect'?{returnTo:'connections'}:undefined)
+  if(action==='confirm')return {next:'refresh'}
+  if(data.next==='consent'){
+    const url=new URL(data.authorizationUrl)
+    if(url.protocol!=='https:'||url.username||url.password)throw Error('address')
+    return {next:'consent',url:url.href}
+  }
+  if(!['connected','form'].includes(data.next))throw Error('invalid')
+  return {next:data.next}
 }

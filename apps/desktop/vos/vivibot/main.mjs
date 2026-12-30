@@ -1,5 +1,6 @@
+import {linked} from './linked.mjs'
 import {consoleClient} from './console.mjs'
-import {services,conversations} from './directory.mjs'
+import {services,conversations,connectors} from './directory.mjs'
 import {app, WebContentsView, ipcMain, safeStorage, shell} from 'electron'
 import {existsSync, readFileSync, writeFileSync, renameSync, rmSync} from 'node:fs'
 import {join} from 'node:path'
@@ -7,8 +8,11 @@ import {fileURLToPath} from 'node:url'
 import {controller} from './controller.mjs'
 
 import {mountBot} from './dock.mjs'
+let manager
 let current, chat, owner, generation=0, turn, policy
 function detach() {
+  manager?.('close')
+  manager=undefined
   generation++
   if (owner && !owner.isDestroyed()) {
     owner.contentView.removeChildView(current)
@@ -32,8 +36,9 @@ const product=app.getName().toLowerCase()
 const appId=/harness|dsh/.test(product)?'viviharness':/chamber/.test(product)?'vivichamber':/code/.test(product)?'vivicode':'vivipi'
 const directory=consoleClient({load,save,open:url=>shell.openExternal(url),app:appId,
   platform:process.platform==='darwin'?'macos':'windows',version:app.getVersion(),allowed:()=>policy?.()})
+let savedHosts, linkedRequest
 let resumed=false
-ipcMain.handle('vivi:bot',(event,command,data)=>{
+ipcMain.handle('vivi:bot',async (event,command,data)=>{
   if (!current || event.sender!==current.webContents || event.senderFrame!==event.sender.mainFrame ||
       event.senderFrame?.url.split('?')[0]!==new URL('chat.html',import.meta.url).href) throw Error('denied')
   if(command==='directory' && ['connect','list','disconnect'].includes(data))return directory(data)
@@ -45,17 +50,41 @@ ipcMain.handle('vivi:bot',(event,command,data)=>{
     return services(saved)
   }
   if(command==='conversations' && policy?.()) return conversations(data)
+  if(command==='browseApps'&&policy?.())return shell.openExternal('https://my.open.bot/connections')
+  if(command==='connectors'&&policy?.()){
+    const result=await connectors(load('OpenBot')?.config,data)
+    if(result.next==='consent'){
+      if(!policy())throw Error('blocked')
+      await shell.openExternal(result.url)
+      return {next:'consent'}
+    }
+    return result
+  }
   if(command==='createKey') return shell.openExternal('https://token.ictrek.com/#/console/keys')
   if(command==='context') return owner?.webContents.executeJavaScript('window.viviBotDock?.context()')
+  if(command==='manageHosts'&&policy?.()&&owner){
+    if(manager){manager('close');manager=undefined;return false}
+    const win=owner, api=savedHosts, key='vivibot-'+generation
+    const language=String(data.locale||app.getLocale())
+    manager=op=>{
+      const rect=current.getBounds(), zoom=win.webContents.getZoomFactor()
+      const top=Math.min(116,rect.height/3)
+      const bounds={x:rect.x/zoom,y:(rect.y+top)/zoom,width:rect.width/zoom,height:(rect.height-top)/zoom}
+      return api.vosSidebar(win,{op,key,id:'',bounds},language)
+    }
+    try{await manager('show');return true}catch{manager=undefined;throw Error('manager')}
+  }
+  if(command==='boundDevices'||command==='hosts'||command==='catalogue'||data?.engine?.startsWith?.('linked-'))return linkedRequest(command,data)
   return chat.request(command,data)
 })
 app.once('before-quit',event=>{
   chat?.stop()
+  linkedRequest?.stop()
   if(!resumed)return
   event.preventDefault()
   Promise.race([directory('offline'),new Promise(resolve=>setTimeout(resolve,1200))]).catch(()=>{}).finally(()=>app.quit())
 })
-export async function openBot(hostWindow,locale,allowed,host) {
+export async function openBot(hostWindow,locale,allowed,host,accounts) {
   if (!allowed() || !hostWindow || hostWindow.isDestroyed()) throw Error('blocked')
   detach()
   const ticket=generation
@@ -65,6 +94,8 @@ export async function openBot(hostWindow,locale,allowed,host) {
   if(!resumed && allowed()){resumed=true;void directory('resume').catch(()=>{})}
   turn=host
   const notify=engine=>current?.webContents.send('vivi:changed',engine)
+  savedHosts=accounts
+  linkedRequest ??= linked({accounts:()=>savedHosts,local:()=>turn,allowed:()=>policy(),load,save,notify})
   chat ??= controller({load,save,allowed:()=>policy(),host:host?(...args)=>turn(...args):undefined,notify})
   if(!current){
     current=new WebContentsView({webPreferences:{preload:local('preload.cjs'),partition:'vivibot',sandbox:true,contextIsolation:true,nodeIntegration:false}})
@@ -92,6 +123,7 @@ export async function openBot(hostWindow,locale,allowed,host) {
       bounds[key]=Math.round(rect[key]*zoom)
     }
     view.setBounds(bounds)
+    if(manager)await manager("resize")
     return true
   }
   try {
@@ -109,6 +141,11 @@ export async function openBot(hostWindow,locale,allowed,host) {
 }
 export function lock() {
   chat?.stop()
+  linkedRequest?.stop()
   detach()
   current?.webContents.close()
+}
+
+export function updateLocale(language){
+  current?.webContents.send('vivi:locale',String(language||app.getLocale()))
 }

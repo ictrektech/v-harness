@@ -105,3 +105,7 @@ In ViviBot settings, use Console to register this computer, refresh devices or s
 For DSH 0.4.0-rc.1, the bundled Media Desk 2.7.2 manifest adds this exact runtime to the supported range on desktop and VOS. Recheck the host and browser plugin tests before changing either pin. New VOS voice profiles default to V-Voice through V-Scheduler. Explicit provider choices remain available.
 
 桌面和 VOS 对自媒体工作台的兼容调整仅适用于当前固定版本组合。VOS 新配置默认通过 V-Scheduler 使用 V-Voice，仍可手动选择语音服务。
+
+从侧栏进入 ViviBot，先选「运行位置」，再选「模型」。选择侧栏已保存的 NAS 账号后可加载 V-Scheduler 对话模型与该账号配置的 ViviBot 服务。「管理主机」使用 VOS 用户名和密码。右上角「连接器」管理当前桌面 OpenBot 组织的个人授权，完成授权后返回验证。此插件支持远程服务，不会调用本机 DSH 模型。
+
+Open ViviBot in the sidebar. Choose **Run on**, then **Model**. A saved NAS account lists its V-Scheduler chat models and configured ViviBot services. Use **Manage hosts** for VOS username and password sign-in. **Connectors** manages personal grants for the desktop OpenBot organization. Return after consent to verify access. This plugin targets remote services and does not run a local DSH model.

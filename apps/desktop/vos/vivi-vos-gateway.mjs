@@ -368,10 +368,10 @@ export function createVosGateway({ loadHosts, credentials, transport, hostForSes
         || request.headers.get('origin') !== 'dsh-app://app' || request.headers.get('x-vivibot') !== 'open') {
         return Promise.resolve(jsonResponse(403, { error: 'denied' }))
       }
-      return Promise.all([import('./vivibot/main.mjs'), import('electron')])
-        .then(([{ openBot }, { BrowserWindow }]) => {
+      return Promise.all([import('./vivibot/main.mjs'), import('electron'), import('./vivi-vos-hosts.mjs')])
+        .then(([{ openBot }, { BrowserWindow }, { botAccounts }]) => {
           const owner = BrowserWindow.getAllWindows().find(win => win.webContents.getURL().startsWith('dsh-app://app/'))
-          return openBot(owner, request.headers.get('x-vivibot-language') === 'zh' ? 'zh' : 'en', () => true)
+          return openBot(owner, request.headers.get('x-vivibot-language') === 'zh' ? 'zh' : 'en', () => true, undefined, botAccounts)
         })
         .then(() => jsonResponse(200, { ok: true }), () => jsonResponse(503, { error: 'unavailable' }))
     }

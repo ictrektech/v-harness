@@ -1,0 +1,83 @@
+import {deviceDirectory} from './directory.mjs'
+import {randomUUID,createHash} from 'node:crypto'
+import {controller} from './controller.mjs'
+
+const key = (...values) => createHash('sha256').update(JSON.stringify(values)).digest('hex')
+const identity = h => key(h.id,h.origin,h.username,h.sessionSuffix,h.pin)
+const base = '/api/com.ictrek.v-scheduler/'
+
+// Only the main process resolves saved accounts and talks to their pinned origins.
+export function linked({accounts,local,allowed,load,save,notify}) {
+  const routes=new Map()
+  async function hosts(){
+    return (await accounts().loadHosts()).map(h=>({id:identity(h),label:[h.name||h.origin,h.username].filter(Boolean).join(' · ')}))
+  }
+  async function call(id,path,signal,body){
+    const api=accounts()
+    const h=(await api.loadHosts()).find(h=>identity(h)===id)
+    if(!h||!allowed()||api.conflict?.(h))throw Error('removed')
+    const token=await api.platformToken(h)
+    signal.throwIfAborted()
+    if(!allowed()||!token)throw Error('blocked')
+    const response=await api.hostSession(h).fetch(h.origin+path,{
+      method:body?'POST':'GET',redirect:'error',credentials:'omit',
+      signal:AbortSignal.any([signal,AbortSignal.timeout(body?180000:15000)]),
+      headers:{authorization:'Bearer '+token,'content-type':'application/json'},
+      body:body&&JSON.stringify(body)
+    })
+    if(!response.ok)throw Error('HTTP '+response.status)
+    const result=await response.json()
+    return result.data??result
+  }
+  async function list(id,signal){
+    if(id==='Local')return await local()?.models?.()??[]
+    const remote=await call(id,'/app/com.ictrek.vivibot/api/status',signal).catch(()=>null)
+    const links=(remote?.links||[]).filter(x=>['OpenBot','Mesh','Zen'].includes(x.engine)).map(x=>({
+      label:({OpenBot:'OpenBot',Mesh:'Token Mesh',Zen:'OpenCode'})[x.engine]+' · '+x.target,
+      value:{engine:x.engine,signature:key(x.engine,x.origin,x.org,x.botId,x.target)}
+    }))
+    const result=await call(id,base+'api/v1/models',signal).catch(error=>{if(links.length)return [];throw error})
+    return links.concat((result.models??result).filter(m=>m.kind==='chat'&&typeof m.qualified==='string'&&m.qualified&&!/ocr/i.test(m.qualified)&&
+      !m.endpoints?.includes('ocr')&&m.endpoints?.includes('chat_completions')).map(m=>({label:m.qualified,value:m.qualified})))
+  }
+  async function catalogue(id){
+    const options=await list(id,new AbortController().signal)
+    return options.map(({label,value})=>{
+      const name='linked-'+key(id,value)
+      if(!routes.has(name)){
+        const host=async(state,text,signal)=>{
+          if(id==='Local')return local()(state,text,signal,value)
+          if(text&&!(await list(id,signal)).some(m=>key(m.value)===key(value)))throw Error('unavailable')
+          if(typeof value==='object'){
+            const path='/app/com.ictrek.vivibot/api/tasks'
+            const result=text?await call(id,path,signal,{device:value.engine,text,requestId:randomUUID()})
+              :await call(id,path+'/'+encodeURIComponent(state.id),signal)
+            if(!/^[a-z0-9-]{16,64}$/i.test(result.id))throw Error('invalid')
+            const pending=!!text||result.status==='working'
+            return {id:result.id,pending,reply:result.output,failed:!pending&&result.status!=='completed'}
+          }
+          const messages=load(name).history.filter(m=>m.text).slice(-11).map(m=>({role:m.user?'user':'assistant',content:m.text}))
+          const result=await call(id,base+'v1/chat/completions',signal,{model:value,messages,stream:false,max_tokens:2048})
+          return {reply:result.choices?.[0]?.message?.content}
+        }
+        routes.set(name,controller({host,allowed,load:()=>load(name),save:(_,v)=>save(name,v),notify:()=>notify(name)}))
+      }
+      return {label,name}
+    })
+  }
+  function request(command,data){
+    if(!allowed())throw Error('blocked')
+    if(command==='boundDevices')return deviceDirectory(path=>call(data.id,path.replace('/api/v1/vivi/','/v1000/vivi/'),new AbortController().signal)).then(result=>({...result,connected:true}))
+    if(command==='hosts')return hosts()
+    if(command==='catalogue')return catalogue(data.id)
+    const route=routes.get(data.engine)
+    if(!route||!['view','send','resume','pause','forget'].includes(command))throw Error('invalid')
+    const view=route.request(command,{...data,engine:'Local'})
+    return view&&{...view,engine:data.engine}
+  }
+  request.stop=()=>{
+    for(const route of routes.values())route.stop()
+    routes.clear()
+  }
+  return request
+}
