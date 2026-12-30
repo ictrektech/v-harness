@@ -66,6 +66,8 @@ export function controller({load,save,allowed,notify,host,transport,delay=2000})
     if (active.has(engine)) throw Error('busy')
     if (command==='forget') save(engine,null)
     else if (command==='configure' && engine!=='Local') {
+      if(engine==='OpenBot' && !data.token && record.config?.origin===data.origin && record.config?.org===data.org)
+        data={...data,token:record.config.token}
       if(Object.hasOwn(endpoints,engine) && !data.token)data={...data,token:record.config?.token}
       const config = validate(engine.startsWith('VOS-') ? {...data,engine:'VOS',target:engine.slice(4)} : data)
       save(engine,{config,history:[],state:{}})

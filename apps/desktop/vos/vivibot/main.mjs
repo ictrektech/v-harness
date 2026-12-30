@@ -43,13 +43,13 @@ ipcMain.handle('vivi:bot',async (event,command,data)=>{
       event.senderFrame?.url.split('?')[0]!==new URL('chat.html',import.meta.url).href) throw Error('denied')
   if(command==='directory' && ['connect','list','disconnect'].includes(data))return directory(data)
   if(command==='consoleDevices') return shell.openExternal('https://console.ictrek.com/console/devices/list')
-  if(command==='services'&&policy?.()){
+  if((command==='services'||command==='conversations')&&policy?.()){
+    const read=command==='services'?services:conversations
     const saved=load('OpenBot')?.config
-    if(data.token)return services(data)
+    if(data.token)return read(data)
     if(!saved||saved.origin!==data.origin||saved.org!==data.org)throw Error('sign in')
-    return services(saved)
+    return read({...saved,cursor:data.cursor})
   }
-  if(command==='conversations' && policy?.()) return conversations(data)
   if(command==='browseApps'&&policy?.())return shell.openExternal('https://my.open.bot/connections')
   if(command==='connectors'&&policy?.()){
     const result=await connectors(load('OpenBot')?.config,data)

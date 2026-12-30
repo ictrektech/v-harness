@@ -61,7 +61,7 @@ async function organizationPage(data,transport,resource,method="GET",body){
 export async function conversations(data,transport=fetch){
   const page=await organizationPage(data,transport,'conversations')
   const items=page.conversations.filter(c=>c.active!==false && typeof c.id==='string' && c.id)
-    .map(c=>({id:c.id,name:String(c.name||c.id).slice(0,160),botId:c.botIds?.length===1?c.botIds[0]:''}))
+    .map(c=>({id:c.id,...(c.pinned===true?{pinned:true}:{}),name:String(c.name||c.id).slice(0,160),botId:c.botIds?.length===1?c.botIds[0]:''}))
   return {items,cursor:typeof page.nextCursor==='string'?page.nextCursor:''}
 }
 
