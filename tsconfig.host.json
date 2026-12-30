@@ -55,6 +55,9 @@
     "packages/*/*/tests/**/*.client.spec.ts",
     "packages/*/*/tests/**/*.client.spec.tsx",
     "scripts/*.client.spec.ts",
+    // Nuxt route templates are compiled in the embedded Mail project by scripts/openmail/build.py.
+    "scripts/openmail/extract.post.ts",
+    "scripts/openmail/google.post.ts",
     "packages/typert/generator/tests/fixtures/**",
     // External consumer fixtures compile against built package declarations, never the repository paths.
     "scripts/fixtures/client-package-consumer/**"
