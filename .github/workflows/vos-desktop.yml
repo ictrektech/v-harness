@@ -48,7 +48,7 @@ jobs:
         run: |
           set -euo pipefail
           version="$(tr -d '[:space:]' < ictrek.app/VERSION)"
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?\.vos\.[0-9]{2,}$ ]] || { echo "::error::invalid VOS version $version"; exit 1; }
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?\.vos\.[1-9][0-9]*$ ]] || { echo "::error::invalid VOS version $version"; exit 1; }
           upstream="$(node -p "require('./package.json').version")"
           [[ "${version%.vos.*}" == "$upstream" ]] || { echo "::error::VOS version $version must follow upstream $upstream"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"

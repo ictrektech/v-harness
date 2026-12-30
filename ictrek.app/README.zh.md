@@ -67,7 +67,7 @@ Node 24 基镜像按架构上传到 ictrek SWR，标签为 `node:24-bookworm-sli
 
 打包校验完整读取归档目录后再检查必需文件；外层归档必须仅包含 `app.tar.gz`。
 
-两种架构的镜像均推送并写入飞书后，在本地运行 `./ictrek.app/scripts/update_version.sh`。版本前缀完全沿用根目录 `package.json` 中同步的官方版本，后缀按 `.vos.01`、`.vos.02` 递增；官方版本变化后重新从 `.vos.01` 计数。例如 `0.2.2-rc.1.vos.01`。可用 `--dry-run` 查看下一版本，原有 `patch` 参数仍可使用。打包与 CI 使用同一规则校验版本。GitHub Actions 从最新已发布 Release 解析 V-Scheduler 依赖版本，生成安装包并发布至 GitHub Release 和 VOS 应用商店；应用商店发布失败会令工作流失败。发布说明使用 fork 主线的提交记录，合并上游时保留同步提交和本地改动的发布记录。
+两种架构的镜像均推送并写入飞书后，在本地运行 `./ictrek.app/scripts/update_version.sh`。版本前缀完全沿用根目录 `package.json` 中同步的官方版本，后缀按 `.vos.1`、`.vos.2` 递增；官方版本变化后重新从 `.vos.1` 计数。例如 `0.2.2-rc.1.vos.1`。版本号不加前导零，因为 VOS 商店会按非法 SemVer 拒绝。可用 `--dry-run` 查看下一版本，原有 `patch` 参数仍可使用。打包与 CI 使用同一规则校验版本。GitHub Actions 从最新已发布 Release 解析 V-Scheduler 依赖版本，生成安装包并发布至 GitHub Release 和 VOS 应用商店；应用商店发布失败会令工作流失败。发布说明使用 fork 主线的提交记录，合并上游时保留同步提交和本地改动的发布记录。
 
 发布前在构建机用独立容器运行 `scripts/verify_runtime.mjs`：将该文件只读挂载到容器并以 `node` 为入口，沿用 Compose 的 `SYS_ADMIN`、`SYS_PTRACE` 和 security_opt，不挂载真实 `/data`。它验证浏览器远程接口、真实租户实例启动、模拟 VOS 登录及首页反代；模型设置仍需在 VOS 页面选择并重新打开核验。
 
@@ -135,3 +135,7 @@ v-harness 的安装清单只声明 V-Scheduler，不声明 V-Voice、Image Studi
 ### 继续未完成的联合发布
 
 如果在 main 分支手动发版时三个包都已构建成功，但签名失败，可执行 `gh workflow run vos-publish-desktop.yml -R ictrektech/v-harness --ref main -f build_run_id=RUN_ID`，为 Apple 芯片版 Mac 安装包签名。将 RUN_ID 换成原任务编号，确保构建产物尚未过期且版本号未变。恢复流程会按原构建提交发布，校验文件摘要后申请上架。
+
+### VOS 依赖查询
+
+打包从[已验证的稳定版本](https://github.com/ictrektech/vos-publisher/tree/catalog/versions)读取版本，无需源码仓库令牌。如果记录缺失或无效，检查发布器的交付结果并在重试前运行 `catalog-sync`。

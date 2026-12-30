@@ -13,8 +13,8 @@ Usage:
 
 Updates ictrek.app/VERSION, commits it, creates a VOS CI trigger tag, and
 pushes the branch and tag. GitHub Actions publishes the pull-mode tar on a
-release tag. The prefix follows package.json; .vos.01 increments per upstream
-version and resets to 01 when the upstream version changes.
+release tag. The prefix follows package.json; .vos.1 increments per upstream
+version without leading zeros and resets to 1 when the upstream version changes.
 Commit application code changes before running this script.
 EOF
 }

@@ -24,8 +24,8 @@
   en: 8780908a35922483
   zh: a22ffc266b7735f8
 /v-harness-vos-application-notes/build-and-release:
-  en: df53a1c9cc0dc793
-  zh: b58f01b20abbb18a
+  en: b420bc6e1e16636e
+  zh: 37d7b474ce659a51
 /v-harness-vos-application-notes/known-limitations:
   en: 48d2e6de7a7dc320
   zh: eaeab64a5557369e
@@ -50,3 +50,6 @@
 /v-harness-vos-application-notes/immediate-vos-publication/resume-a-paired-release:
   en: 64c9f172abbaf0f8
   zh: 8d44242193497ae7
+/v-harness-vos-application-notes/immediate-vos-publication/vos-dependency-lookup:
+  en: f089f467f55d94cb
+  zh: bd5a6238ef809f4c

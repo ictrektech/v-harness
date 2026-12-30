@@ -15,7 +15,7 @@ def split_version(version):
     prefix, separator, revision = version.rpartition(".vos.")
     if not separator or not re.fullmatch(UPSTREAM_PATTERN, prefix):
         raise ValueError(f"invalid VOS version: {version}")
-    if not re.fullmatch(r"(?:0[1-9]|[1-9][0-9]+)", revision):
+    if not re.fullmatch(r"[1-9][0-9]*", revision):
         raise ValueError(f"invalid VOS revision: {revision}")
     return prefix, int(revision)
 
@@ -26,7 +26,7 @@ def next_version(current, upstream):
     else:
         prefix, previous = split_version(current)
         revision = previous + 1 if prefix == upstream else 1
-    return f"{upstream}.vos.{revision:02d}"
+    return f"{upstream}.vos.{revision}"
 
 
 def main():

@@ -110,7 +110,7 @@ swr.cn-southwest-2.myhuaweicloud.com/ictrek/v-harness:arm_YYYYMMDD
 
 这个脚本做四件事：
 
-1. 从根目录 `package.json` 读取官方版本。相同前缀下递增 `.vos.xx`，前缀变化后从 `.vos.01` 开始，并写入 `ictrek.app/VERSION`。例如 `0.2.2-rc.1.vos.01` → `0.2.2-rc.1.vos.02`；同步到 `0.2.2-rc.2` 后为 `0.2.2-rc.2.vos.01`
+1. 从根目录 `package.json` 读取官方版本。相同前缀下递增 `.vos.<n>`，前缀变化后从 `.vos.1` 开始，并写入 `ictrek.app/VERSION`。版本号不加前导零（VOS 商店会按非法 SemVer 拒绝）。例如 `0.2.2-rc.1.vos.1` → `0.2.2-rc.1.vos.2`；同步到 `0.2.2-rc.2` 后为 `0.2.2-rc.2.vos.1`
 2. 提交版本文件
 3. 打 tag `vos-v-harness-v<version>`
 4. push 分支与 tag

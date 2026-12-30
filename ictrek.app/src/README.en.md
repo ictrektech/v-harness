@@ -4,7 +4,7 @@ ViviHarness is part of the ViviAgent family, alongside ViviPi, ViviChamber and V
 
 During upgrades, keep app storage and select `amd-cpu` for `amd` or `arm-cpu` for `arm`. Supply the new `profiles` explicitly when using the VOS API. Select the matching old Profile on rollback. Application APIs stay the same.
 
-VOS versions follow the official DSH version with a `.vos.xx` revision suffix, such as `0.2.2-rc.1.vos.01`. The revision increments for each release using the same upstream version and restarts at `.vos.01` when the upstream version changes.
+VOS versions follow the official DSH version with a `.vos.<n>` revision suffix, such as `0.4.0-rc.1.vos.1`. The revision increments for each release using the same upstream version and restarts at `.vos.1` when the upstream version changes. Revisions never use leading zeros because the VOS store rejects them as invalid SemVer.
 
 A multi-user agent workspace. Every user has independent sessions, a private
 workspace, and private deliverables.
