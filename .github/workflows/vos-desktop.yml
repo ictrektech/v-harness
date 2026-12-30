@@ -65,7 +65,15 @@ jobs:
 
       - name: Resolve MiniSkydive revision
         shell: bash
-        run: echo "MINI_REV=$(cat scripts/miniskydive/revision)" >> "$GITHUB_ENV"
+        run: |
+          echo "MINI_REV=$(cat scripts/miniskydive/revision)" >> "$GITHUB_ENV"
+          echo "FREEFALL_REV=$(cat scripts/miniskydive/freefall-revision)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v6
+        with:
+          repository: walidboulanouar/freefall
+          ref: ${{ env.FREEFALL_REV }}
+          path: freefall-source
+          persist-credentials: false
 
       - uses: actions/checkout@v6
         with:
@@ -95,7 +103,9 @@ jobs:
 
       - name: Freeze MiniSkydive for the target desktop
         shell: bash
-        run: python scripts/miniskydive/build.py mini-source
+        run: |
+          node --test scripts/miniskydive/*.test.mjs
+          python scripts/miniskydive/build.py mini-source freefall-source
 
       - name: Stage signed Computer Use helper from npm (macOS)
         if: matrix.platform == 'mac'

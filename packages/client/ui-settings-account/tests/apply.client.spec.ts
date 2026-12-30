@@ -95,7 +95,7 @@ it('registers the desktop VOS host and MiniSkydive sections only when the Deskto
   expect(hosts).toBeDefined()
   expect(mini).toBeDefined()
   expect(resolveSlotLabel(hosts!.options.label)).toBe('VOS hosts')
-  expect(resolveSlotLabel(mini!.options.label)).toBe('MiniSkydive')
+  expect(resolveSlotLabel(mini!.options.label)).toBe('MiniSkydive / Freefall')
   expect(c.ctx.slots.entries('settings.section.icon').some(entry => entry.options.id === 'vh-hosts')).toBe(true)
   expect(c.ctx.slots.entries('settings.section.icon').some(entry => entry.options.id === 'vh-miniskydive')).toBe(true)
   await c.unload(SELF)

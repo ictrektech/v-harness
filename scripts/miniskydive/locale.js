@@ -1,0 +1,25 @@
+// Match the host UI. Technical fields retain their protocol names without a translation.
+(() => {
+  const keys = 'Control engine|Vision model|Speech recognition|Manual|Device and control|Dry run (no actions)|Start|Save|Stop|Permissions|Reload|Send|Draw|Done|Start Voice|Listening (Click to Mute)|Speak or type command (Esc to interrupt)...|Input Monitoring|Microphone|Screen Recording|Accessibility'.split('|');
+  const rows = {
+    de:'Steuerungsmodul|Bildmodell|Spracherkennung|Manuell|Gerät und Steuerung|Probelauf (ohne Aktionen)|Starten|Speichern|Stoppen|Berechtigungen|Neu laden|Senden|Zeichnen|Fertig|Sprachsteuerung starten|Zuhören (zum Stummschalten klicken)|Befehl sprechen oder eingeben (Esc zum Abbrechen)…|Eingabeüberwachung|Mikrofon|Bildschirmaufnahme|Bedienungshilfen',
+    fr:'Moteur de contrôle|Modèle de vision|Reconnaissance vocale|Manuel|Appareil et contrôle|Simulation (sans action)|Démarrer|Enregistrer|Arrêter|Autorisations|Recharger|Envoyer|Dessiner|Terminé|Activer la voix|Écoute (cliquer pour couper)|Dictez ou saisissez une commande (Échap pour interrompre)…|Surveillance de la saisie|Microphone|Enregistrement de l’écran|Accessibilité',
+    nl:'Besturingsengine|Beeldmodel|Spraakherkenning|Handmatig|Apparaat en bediening|Proefdraaien (zonder acties)|Starten|Opslaan|Stoppen|Machtigingen|Herladen|Verzenden|Tekenen|Klaar|Spraak starten|Luisteren (klik om te dempen)|Spreek of typ een opdracht (Esc om te stoppen)…|Invoercontrole|Microfoon|Schermopname|Toegankelijkheid',
+    uk:'Рушій керування|Модель зору|Розпізнавання мовлення|Вручну|Пристрій і керування|Пробний запуск (без дій)|Запустити|Зберегти|Зупинити|Дозволи|Перезавантажити|Надіслати|Малювати|Готово|Увімкнути голос|Слухаю (натисніть, щоб вимкнути звук)|Скажіть або введіть команду (Esc для зупинки)…|Моніторинг вводу|Мікрофон|Запис екрана|Доступність',
+    es:'Motor de control|Modelo de visión|Reconocimiento de voz|Manual|Dispositivo y control|Simulación (sin acciones)|Iniciar|Guardar|Detener|Permisos|Recargar|Enviar|Dibujar|Listo|Activar voz|Escuchando (clic para silenciar)|Di o escribe una orden (Esc para interrumpir)…|Monitorización de entrada|Micrófono|Grabación de pantalla|Accesibilidad',
+    pt:'Motor de controle|Modelo de visão|Reconhecimento de fala|Manual|Dispositivo e controle|Simulação (sem ações)|Iniciar|Salvar|Parar|Permissões|Recarregar|Enviar|Desenhar|Pronto|Ativar voz|Ouvindo (clique para silenciar)|Fale ou digite um comando (Esc para interromper)…|Monitoramento de entrada|Microfone|Gravação de tela|Acessibilidade',
+    ko:'제어 엔진|비전 모델|음성 인식|수동|기기 및 제어|모의 실행 (작업 없음)|시작|저장|중지|권한|새로고침|보내기|그리기|완료|음성 시작|듣는 중 (클릭하여 음소거)|말하거나 명령 입력 (Esc로 중단)…|입력 모니터링|마이크|화면 기록|손쉬운 사용',
+    pl:'Silnik sterowania|Model wizyjny|Rozpoznawanie mowy|Ręcznie|Urządzenie i sterowanie|Symulacja (bez działań)|Uruchom|Zapisz|Zatrzymaj|Uprawnienia|Wczytaj ponownie|Wyślij|Rysuj|Gotowe|Włącz głos|Słuchanie (kliknij, aby wyciszyć)|Powiedz lub wpisz polecenie (Esc przerywa)…|Monitorowanie wprowadzania|Mikrofon|Nagrywanie ekranu|Dostępność',
+    ja:'操作エンジン|画像認識モデル|音声認識|手動|デバイスと操作|ドライラン（操作なし）|開始|保存|停止|権限|再読み込み|送信|描画|完了|音声入力を開始|聞き取り中（クリックでミュート）|音声または文字で指示（Esc で中断）…|入力監視|マイク|画面収録|アクセシビリティ',
+    tr:'Kontrol motoru|Görüntü modeli|Konuşma tanıma|Elle|Cihaz ve kontrol|Deneme (işlem yapılmaz)|Başlat|Kaydet|Durdur|İzinler|Yeniden yükle|Gönder|Çiz|Bitti|Sesi başlat|Dinleniyor (sessize almak için tıklayın)|Komut söyleyin veya yazın (Esc ile durdurun)…|Giriş izleme|Mikrofon|Ekran kaydı|Erişilebilirlik',
+    ar:'محرك التحكم|نموذج الرؤية|التعرف على الكلام|يدوي|الجهاز والتحكم|محاكاة دون تنفيذ|بدء|حفظ|إيقاف|الأذونات|إعادة التحميل|إرسال|رسم|تم|بدء الصوت|استماع (انقر للكتم)|انطق أمرًا أو اكتبه (Esc للمقاطعة)…|مراقبة الإدخال|الميكروفون|تسجيل الشاشة|تسهيلات الاستخدام',
+    he:'מנוע שליטה|מודל ראייה|זיהוי דיבור|ידני|מכשיר ושליטה|הדמיה ללא פעולות|התחלה|שמירה|עצירה|הרשאות|טעינה מחדש|שליחה|ציור|סיום|הפעלת קול|בהאזנה (לחיצה להשתקה)|אמור או הקלד פקודה (Esc לעצירה)…|ניטור קלט|מיקרופון|הקלטת מסך|נגישות',
+    it:'Motore di controllo|Modello visivo|Riconoscimento vocale|Manuale|Dispositivo e controllo|Simulazione (senza azioni)|Avvia|Salva|Arresta|Autorizzazioni|Ricarica|Invia|Disegna|Fine|Attiva voce|In ascolto (clic per silenziare)|Pronuncia o digita un comando (Esc per interrompere)…|Monitoraggio input|Microfono|Registrazione schermo|Accessibilità',
+    gl:'Motor de control|Modelo de visión|Recoñecemento de voz|Manual|Dispositivo e control|Simulación (sen accións)|Iniciar|Gardar|Deter|Permisos|Recargar|Enviar|Debuxar|Feito|Activar voz|Escoitando (preme para silenciar)|Di ou escribe unha orde (Esc para interromper)…|Monitorización de entrada|Micrófono|Gravación de pantalla|Accesibilidade',
+    'zh-TW':'控制引擎|視覺模型|語音辨識|手動設定|裝置與控制|演練模式（不執行操作）|啟動|儲存|停止|系統權限|重新載入|傳送|繪圖|完成|開始語音|正在聆聽（按一下靜音）|說出或輸入指令（Esc 中斷）…|輸入監控|麥克風|螢幕錄製|輔助使用',
+  };
+  window.controlText = (locale, key, fallback) => {
+    const row = rows[locale] || rows[locale.split('-')[0]];
+    return row?.split('|')[keys.indexOf(key)] || fallback;
+  };
+})();

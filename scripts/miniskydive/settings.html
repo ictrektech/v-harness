@@ -1,43 +1,9 @@
 <!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
-  <title>MiniSkydive</title>
-  <link rel="stylesheet" href="settings.css">
-  <script defer src="settings.js"></script>
-</head>
-<body class="msd">
-  <form autocomplete="off" id="settings-form">
-    <header class="topbar">
-      <div class="identity">
-        <span class="mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z"/>
-            <circle cx="12" cy="12" r="2.8"/>
-          </svg>
-        </span>
-        <div class="identity-copy">
-          <h1>MiniSkydive</h1>
-          <p class="subtitle" id="subtitle"></p>
-        </div>
-        <span class="run-pill" id="run-pill" data-running="false">
-          <span class="run-dot" aria-hidden="true"></span>
-          <span id="run-label"></span>
-        </span>
-      </div>
-    </header>
-    <main class="content">
-      <p class="notice" id="help"></p>
-      <div id="models" class="stack"></div>
-      <div id="fields" class="stack"></div>
-      <div id="permissions"></div>
-      <div id="usage"></div>
-    </main>
-    <footer class="action-bar">
-      <div class="status" role="status" id="status"></div>
-      <div class="actions" id="actions"></div>
-    </footer>
-  </form>
-</body>
-</html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<title>MiniSkydive / Freefall</title><link rel="stylesheet" href="settings.css"><script defer src="locale.js"></script><script defer src="settings.js"></script>
+</head><body class="control">
+<header class="top"><h1 id="title">MiniSkydive / Freefall</h1><span class="state" id="live"></span></header>
+<form autocomplete="off"><div id="models"></div><details class="surface" id="advanced"><summary id="more"></summary><div id="fields"></div></details>
+<footer><div role="status" id="status"></div><div id="actions"></div></footer></form>
+</body></html>

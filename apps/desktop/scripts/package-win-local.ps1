@@ -43,7 +43,15 @@ pnpm install --frozen-lockfile --child-concurrency=1 --network-concurrency=8 --p
 if ($LASTEXITCODE -ne 0) { throw "pnpm install failed" }
 
 $env:MINI_REV = $revision
-python scripts/miniskydive/build.py $miniSource
+$freefallRevision = (Get-Content "scripts/miniskydive/freefall-revision" -Raw).Trim()
+$freefallSource = Join-Path $env:TEMP "Freefall-$freefallRevision"
+if (-not (Test-Path $freefallSource)) {
+  git clone --no-checkout --depth 1 https://github.com/walidboulanouar/freefall.git $freefallSource
+  git -C $freefallSource fetch --depth 1 origin $freefallRevision
+  git -C $freefallSource checkout --detach $freefallRevision
+}
+if ((git -C $freefallSource rev-parse HEAD) -ne $freefallRevision) { throw "Freefall revision mismatch" }
+python scripts/miniskydive/build.py $miniSource $freefallSource
 if ($LASTEXITCODE -ne 0) { throw "MiniSkydive freeze failed" }
 
 $env:DSH_DESKTOP_FLAVOR = "vos"
