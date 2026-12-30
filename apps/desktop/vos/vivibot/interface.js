@@ -3,6 +3,20 @@ const ui=(()=>{
   const by=id=>document.getElementById(id)
   const desktop=!!by('route')
   const words={
+    bots:['Bots','机器人','機器人','ボット','봇','Боты','Bots'],
+    approvals:['Needs you','待审批','待審批','承認待ち','승인 대기','Согласования','À approuver'],
+    artifacts:['Artifacts','成果','成果','成果物','결과물','Материалы','Livrables'],
+    pin:['Pin','置顶','置頂','固定','고정','Закрепить','Épingler'],
+    unpin:['Unpin','取消置顶','取消置頂','固定解除','고정 해제','Открепить','Détacher'],
+    allow_conversation:['Allow for this conversation','允许本次对话内的同类操作','允許這次對話內的同類操作','この会話で許可','이 대화에서 허용','Разрешить в этом чате','Autoriser dans cette discussion'],
+    allow_always:['Always allow · save rule','始终允许并保存规则','一律允許並儲存規則','常に許可して保存','항상 허용 및 저장','Всегда разрешать и сохранить правило','Toujours autoriser et enregistrer'],
+    allow_once:['Allow once','仅允许这一次','僅允許這一次','今回のみ許可','한 번만 허용','Разрешить один раз','Autoriser une fois'],
+    deny:['Deny','拒绝','拒絕','拒否','거부','Отклонить','Refuser'],
+    handled:['I did this myself','我已自行处理','我已自行處理','自分で対応済み','직접 처리함','Уже сделано','Déjà fait'],
+    open:['Preview','预览','預覽','プレビュー','미리 보기','Просмотр','Aperçu'],
+    emptyList:['Nothing here yet','暂无内容','暫無內容','項目なし','항목 없음','Список пуст','Aucun élément'],
+    filter:['Search','搜索','搜尋','検索','검색','Поиск','Rechercher'],
+    shared:['Organization only','仅组织管理','僅組織管理','組織管理','조직 관리','Организация','Organisation'],
     source:['Run on','运行位置','執行位置','実行先','실행 위치','Запуск','Exécution'],
     service:['Service','服务','服務','サービス','서비스','Сервис','Service'],
     connectors:['Connectors','连接器','連接器','コネクタ','커넥터','Подключения','Connecteurs'],
@@ -41,56 +55,115 @@ const ui=(()=>{
   const catalog=by('catalog'),area=by('apps')
   const run=data=>desktop?window.viviBot('connectors',data):api('connectors','POST',data)
   const browse=()=>desktop?window.viviBot('browseApps',{}):window.open('https://my.open.bot/connections','_blank','noopener,noreferrer')
-  let generation=0
-  async function show(){
-    const ticket=++generation
-    catalog.querySelector('h2').textContent='OpenBot · '+say('connectors')
-    catalog.querySelector('p').textContent=say('guide')
-    area.replaceChildren(make('p','…'))
-    if(!catalog.open)catalog.showModal()
-    try{
-      const {items}=await run({action:'list'})
-      if(ticket!==generation)return
-      area.replaceChildren()
-      for(const item of items){
-        const row=make('section'),info=make('span')
-        info.append(make('strong',item.title),item.revoked===false?t('Connected','已连接'):item.revoked?t('Revoked','已撤销'):'')
-        row.append(info)
-        if(!item.shared){
-          let verify=item.revoked===false
-          const action=button(say(verify?'verify':'connect'),async()=>{
-            action.disabled=true
-            try{
-              const result=await run({action:verify?'confirm':'connect',appId:item.appId})
-              if(ticket!==generation)return
-              if(result.next==='consent'){
-                if(result.url){
-                  const link=Object.assign(make('a',say('connect')+' ↗'),{href:result.url,target:'_blank',rel:'noreferrer noopener'})
-                  info.append(link)
-                }
-                verify=true
-                action.textContent=say('verify')
-              }else if(result.next==='form')info.append(make('p',say('manual')))
-              else await show()
-            }catch{info.append(make('p',say('unavailable')))}
-            finally{action.disabled=false}
-          })
-          row.append(action)
-        }
-        area.append(row)
-      }
-    }catch{
-      if(ticket!==generation)return
-      area.replaceChildren(make('p',say('unavailable')),button(say('setup'),async()=>{
-        catalog.close()
-        if(desktop){route.value='direct';await switchBot();settings()}
-        else{by('engine').value='OpenBot';by('engine').onchange();await refresh().then(()=>by('settings').click()).catch(report)}
-      }))
+  const sections=['list','bots','approvals','artifacts']
+  function mount(root,setup){
+    let generation=0,section='list'
+    const tabs=make('div'),filter=make('input'),list=make('div'),status=make('p')
+    root.classList.add('bot-directory')
+    tabs.className='bot-tabs'
+    filter.type='search'
+    filter.placeholder=filter.ariaLabel=say('filter')
+    status.setAttribute('role','status')
+    const search=()=>{
+      const value=filter.value.trim().toLowerCase()
+      for(const row of list.children)row.hidden=!row.textContent.toLowerCase().includes(value)
     }
-    area.append(make('p',say('manual')),button(say('browse'),browse))
+    filter.oninput=search
+    async function show(next=section){
+      const ticket=++generation
+      if(next!==section)filter.value=''
+      section=next
+      for(const tab of tabs.children)tab.setAttribute('aria-pressed',String(tab.dataset.section===section))
+      list.replaceChildren()
+      status.textContent='…'
+      try{
+        const {items,binding}=await run({action:section})
+        if(ticket!==generation)return
+        status.textContent=items.length?'':say('emptyList')
+        for(const item of items){
+          const row=make('section'),info=make('span'),actions=make('div')
+          row.append(info,actions)
+          info.append(make('strong',item.title),make('small',item.detail||''))
+          const add=(key,fn)=>{
+            const control=button(say(key),async()=>{
+              if(ticket!==generation)return
+              for(const el of actions.children)el.disabled=true
+              try{await fn(control)}
+              catch{if(ticket===generation)status.textContent=say('unavailable')}
+              finally{for(const el of actions.children)el.disabled=false}
+            })
+            actions.append(control)
+          }
+          const update=async data=>{
+            await run({...data,binding})
+            if(ticket===generation)await show()
+          }
+          if(section==='list'){
+            info.append(item.revoked===false?t('Connected','已连接'):item.revoked?t('Revoked','已撤销'):'')
+            if(item.shared)info.append(make('small',say('shared')))
+            else{
+              let verify=item.revoked===false
+              add(verify?'verify':'connect',async control=>{
+                const result=await run({binding,action:verify?'confirm':'connect',appId:item.appId})
+                if(ticket!==generation)return
+                if(result.next==='consent'){
+                  if(result.url)info.append(Object.assign(make('a',say('connect')+' ↗'),{href:result.url,target:'_blank',rel:'noreferrer noopener'}))
+                  verify=true
+                  control.textContent=say('verify')
+                }else if(result.next==='form')info.append(make('p',say('manual')),button(say('browse'),browse))
+                else await show()
+              })
+            }
+          }else if(section==='bots'){
+            const action=item.pinned?'unpin':'pin'
+            add(action,()=>update({action,id:item.id}))
+          }else if(section==='approvals'){
+            info.append(make('pre',item.context))
+            for(const decision of item.choices)add(decision,()=>{
+              if(confirm([say(decision)+'?',item.title,item.detail,item.context].join('\n')))return update({action:'decide',decision,id:item.id})
+            })
+          }else{
+            add('open',async()=>{
+              const preview=info.querySelector('pre')
+              if(preview){preview.remove();return}
+              const result=await run({binding,action:'content',id:item.id})
+              if(ticket===generation)info.append(make('pre',result.text))
+            })
+          }
+          list.append(row)
+        }
+        search()
+      }catch(e){
+        if(ticket!==generation)return
+        status.textContent=say('unavailable')
+        const missing=e.message==='404'||e.message?.endsWith('Error: setup')||e.message==='setup'
+        list.replaceChildren(missing?button(say('setup'),setup):button(say('retry'),()=>show()))
+      }
+    }
+    for(const key of sections){
+      const tab=button(say(key==='list'?'connectors':key),()=>show(key))
+      tab.dataset.section=key
+      tabs.append(tab)
+    }
+    root.replaceChildren(tabs,filter,status,list)
+    show()
+    return {refresh:()=>show(),close:()=>{generation++}}
   }
-  catalog.onclose=()=>{generation++;area.replaceChildren()}
-  by('connectors').onclick=by('syncApps').onclick=show
+  let panel
+  function show(){
+    panel?.close()
+    catalog.querySelector('h2').textContent='OpenBot'
+    catalog.querySelector('p').textContent=say('guide')
+    if(!catalog.open)catalog.showModal()
+    panel=mount(area,async()=>{
+      catalog.close()
+      if(desktop){route.value='direct';await switchBot();settings()}
+      else{by('engine').value='OpenBot';await by('engine').onchange();if(current)by('settings').click()}
+    })
+  }
+  catalog.onclose=()=>{panel?.close();panel=null;area.replaceChildren()}
+  by('connectors').onclick=show
+  by('syncApps').onclick=()=>panel?.refresh()
   by('closeApps').onclick=()=>catalog.close()
   function labels(){
     by('sourceLabel').textContent=say(desktop?'source':'service')
@@ -102,7 +175,7 @@ const ui=(()=>{
     if(by('welcome'))by('welcome').replaceWith(welcome())
     if(catalog.open)void show()
   }
-  return {say,labels,welcome,index}
+  return {say,labels,welcome,index,mount}
 })()
 
 // Use the platform locale, including traditional Chinese on a simplified browser.

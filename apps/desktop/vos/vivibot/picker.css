@@ -36,3 +36,13 @@ dialog button:hover,#welcome button:hover,.empty button:hover{border-color:#4585
 dialog::backdrop{background:#091a3240;backdrop-filter:blur(5px)}
 @media(max-width:650px){header{padding:6px}.toolbar{margin-top:7px;gap:5px}.topbar{gap:3px;padding:5px 8px}.control{padding:5px 8px;gap:5px}.control select{max-width:55vw}.brand{gap:6px;font-size:15px}#connectors{padding:5px 7px}footer{margin-bottom:10px}#composer{padding:6px 8px 6px 14px}.empty::before,#welcome::before{height:74px}}
 @media(max-height:510px){.empty::before,#welcome::before{display:none}}
+.bot-directory .bot-tabs,.bot-directory section>div{display:flex;gap:4px;flex-wrap:wrap}
+.bot-directory .bot-tabs button,.bot-directory section button{font-size:13px;padding:6px 10px}
+.bot-directory .bot-tabs button[aria-pressed=true]{background:var(--blue);color:white}
+.bot-directory input{width:100%;border:1px solid var(--line);border-radius:10px;margin:12px 0;padding:8px}
+.bot-directory section{padding:10px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.bot-directory small,.bot-directory strong,.bot-directory a{display:block}
+.bot-directory pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:40dvh;overflow:auto;font:13px/1.5 monospace}
+.bot-directory section[hidden],#catalog section[hidden]{display:none}
+#catalog .bot-directory section{flex-wrap:wrap}
+#catalog .bot-directory section span{min-width:min(100%,200px)}

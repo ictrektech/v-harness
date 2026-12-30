@@ -32,7 +32,7 @@ function resetChats(){
   $('chatList').ariaLabel=t('OpenBot conversation','OpenBot 对话')
 }
 for(const id of ['origin','org','token']) $(id).addEventListener('input',()=>{
-  if(selected==='OpenBot'){
+  if(!$('loadChats').hidden){
     const saved=getSaved()
     resetChats()
     $('token').required=!saved || saved.origin!==$('origin').value.trim() || saved.org!==$('org').value.trim()

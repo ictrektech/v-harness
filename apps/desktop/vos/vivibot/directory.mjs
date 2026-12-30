@@ -1,4 +1,4 @@
-import {randomUUID} from 'node:crypto'
+import {randomUUID,createHmac,randomBytes} from 'node:crypto'
 import {validate} from './providers.mjs'
 
 // Console #13 is provisional. Only a dedicated OAuth client may supply this
@@ -42,21 +42,34 @@ export async function services(data,transport=fetch){
   return {items}
 }
 
+// Keep only opaque fingerprints, never credentials or approval arguments.
+const writes=new Map()
+function writeKey(token,url,body){
+  const now=Date.now()
+  for(const [id,item] of writes)if(item.expires<=now)writes.delete(id)
+  const id=createHmac('sha256',scopeKey).update(JSON.stringify([token,url,body])).digest('hex')
+  if(!writes.has(id))writes.set(id,{key:randomUUID(),expires:now+86400000})
+  return {id,key:writes.get(id).key}
+}
 async function organizationPage(data,transport,resource,method="GET",body){
   const {origin,org,token}=validate({...data,engine:'OpenBot',target:'list',botId:''})
   const url=new URL('/api/v2/organizations/'+encodeURIComponent(org)+'/'+resource,origin)
   if (data.cursor) url.searchParams.set('cursor',data.cursor)
+  const write=method==="POST"?writeKey(token,url.href,body):null
   const response=await transport(url.href,{redirect:'error',cache:'no-store',credentials:'omit',
     method,body:body&&JSON.stringify(body),signal:AbortSignal.timeout(15000),
-    headers:{Authorization:'Bearer '+token,...(method==='POST'?{'Content-Type':'application/json','Idempotency-Key':randomUUID()}:{})}})
+    headers:{Authorization:'Bearer '+token,...(method==='POST'?{'Content-Type':'application/json','Idempotency-Key':write.key}:{})}})
   if (!response.ok) throw Error('HTTP '+response.status)
+  const limit=resource.startsWith("artifacts/")?9*1024*1024:4000000
   let size=0
   const chunks=[]
   for await (const chunk of response.body) {
-    if ((size+=chunk.length)>4000000) throw Error('size')
+    if ((size+=chunk.length)>limit) throw Error('size')
     chunks.push(chunk)
   }
-  return JSON.parse(Buffer.concat(chunks).toString())
+  const result=JSON.parse(Buffer.concat(chunks).toString())
+  if(write&&writes.get(write.id)?.key===write.key)writes.delete(write.id)
+  return result
 }
 export async function conversations(data,transport=fetch){
   const page=await organizationPage(data,transport,'conversations')
@@ -66,7 +79,17 @@ export async function conversations(data,transport=fetch){
 }
 
 // App credentials and action grants stay in OpenBot. Only expose the fields used by the picker.
+const scopeKey=randomBytes(32)
 export async function connectors(config,input={},transport=fetch){
+  if(!config)throw Error('setup')
+  // Keep a stale screen from using the new account after credentials change.
+  const binding=createHmac('sha256',scopeKey).update(JSON.stringify([config.origin,config.org,config.token,config.target,config.botId])).digest('hex')
+  const listing=collections.has(input.action)||(input.action??'list')==='list'
+  if(!listing&&input.binding!==binding)throw Object.assign(Error('stale'),{status:409})
+  const result=await directoryRequest(config,input,transport)
+  return listing?{...result,binding}:result
+}
+async function directoryRequest(config,input,transport){
   if(!config)throw Error('setup')
   const {action='list',appId}=input
   if(action==='list'){
@@ -86,7 +109,8 @@ export async function connectors(config,input={},transport=fetch){
     }while(cursor)
     return {items:[...rows.values()]}
   }
-  if(!['connect','confirm'].includes(action)||typeof appId!=='string'||!appId||appId.length>500||/^\.{1,2}$/.test(appId))throw Error('invalid')
+  if(!['connect','confirm'].includes(action))return workspaceRequest(config,input,transport)
+  if(typeof appId!=='string'||!appId||appId.length>500||/^\.{1,2}$/.test(appId))throw Error('invalid')
   const data=await organizationPage(config,transport,'people/me/connections/'+encodeURIComponent(appId)+'/'+action,'POST',
     action==='connect'?{returnTo:'connections'}:undefined)
   if(action==='confirm')return {next:'refresh'}
@@ -97,4 +121,56 @@ export async function connectors(config,input={},transport=fetch){
   }
   if(!['connected','form'].includes(data.next))throw Error('invalid')
   return {next:data.next}
+}
+
+// Only these organization resources are reachable from the renderer. Never accept a URL.
+const collections=new Map([['bots','bots'],['approvals','people/me/approvals'],['artifacts','artifacts']])
+const decisions=['allow_once','allow_conversation','allow_always','deny','handled']
+async function workspaceRequest(config,input,transport){
+  const {action,id,decision}=input
+  const page=(resource,method,body)=>organizationPage({...config,cursor:''},transport,resource,method,body)
+  if(collections.has(action)){
+    const resource=collections.get(action)
+    const seen=new Set(),items=[]
+    let cursor=''
+    do{
+      if(seen.has(cursor)||seen.size>=100)throw Error('cursor')
+      seen.add(cursor)
+      const result=await organizationPage({...config,cursor},transport,resource)
+      if(!Array.isArray(result[action]))throw Error('response')
+      for(const row of result[action]){
+        if(typeof row?.id!=='string'||!row.id)continue
+        if(action==='bots')items.push({id:row.id,title:row.name||row.title||row.id,detail:row.roleDescription||row.title,pinned:row.pinned===true})
+        if(action==='artifacts')items.push({id:row.id,title:row.title,detail:row.kind})
+        if(action==='approvals'&&row.status==='pending'&&row.action){
+          const {botId,toolRef,effect,scope,account,args,target,threadId}=row.action
+          items.push({id:row.id,title:toolRef,detail:[botId,account,effect,scope].filter(Boolean).join(' · '),
+            context:JSON.stringify({threadId,target,args},null,2),
+            choices:(Array.isArray(row.allowedDecisions)?row.allowedDecisions:[]).filter(key=>decisions.includes(key))})
+        }
+      }
+      cursor=result.nextCursor
+      if(cursor!=null&&typeof cursor!=='string')throw Error('cursor')
+    }while(cursor)
+    if(action==='bots')items.sort((a,b)=>Number(b.pinned)-Number(a.pinned))
+    return {items}
+  }
+  if(typeof id!=='string'||!id||id.length>500||/^\.{1,2}$/.test(id))throw Error('invalid')
+  const key=encodeURIComponent(id)
+  if(action==='pin'||action==='unpin'){
+    await page('bots/'+key+'/'+action,'POST')
+    return {next:'refresh'}
+  }
+  if(action==='decide'&&decisions.includes(decision)){
+    const result=await page('people/me/approvals/'+key+'/decide','POST',{decision})
+    if(result.id!==id||result.decision!==decision)throw Error('response')
+    return {next:'refresh'}
+  }
+  if(action==='content'){
+    const row=await page('artifacts/'+key+'/content')
+    if(row.artifactId!==id||!row.content)throw Error('response')
+    const text=row.content.markdown??row.content.source
+    return {text:typeof text==='string'?text:JSON.stringify(row.content,null,2)}
+  }
+  throw Error('invalid')
 }
