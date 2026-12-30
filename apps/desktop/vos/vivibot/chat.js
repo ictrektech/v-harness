@@ -60,6 +60,10 @@ function settings() {
   $('token').required=!model || !current?.configured
   $('token').placeholder=model && current?.configured ? t('Leave blank to reuse saved key','留空使用已保存的 Key') : t('Import API key','导入 API Key')
   $('models').hidden=!model
+  $('consoleDevices').textContent=t('View linked devices in Console ↗','在 Console 查看绑定设备 ↗')
+  $('loadChats').hidden=selected!=='OpenBot'
+  resetChats()
+  if(selected==='OpenBot') $('hint').textContent=t('In OpenBot → Settings → API keys, create a key for this organization. Load and choose a conversation. Saving clears local history.','在 OpenBot 设置 → API keys 创建当前组织的密钥，加载并选择对话。保存会清空本地记录。')
   $('createKey').hidden=selected!=='Mesh'
   $('catalogue').replaceChildren()
   if(model){
@@ -229,4 +233,49 @@ quote.onclick=async()=>{
     input.setSelectionRange(input.value.length,input.value.length)
     $('status').textContent=t('Review and edit before sending to ','请核对摘录，发送目标为 ')+dest
   }catch{$('status').textContent=t('No single visible conversation found.','未找到唯一可见的对话。')}
+}
+
+let chatRevision=0, cursor=''
+function resetChats(){
+  chatRevision++
+  cursor=''
+  $('chatList').hidden=true
+  $('chatList').replaceChildren(new Option(t('Choose a conversation','选择对话'),''))
+  $('loadChats').disabled=false
+  $('loadChats').textContent=t('Load OpenBot conversations','加载 OpenBot 对话')
+  $('chatList').ariaLabel=t('OpenBot conversation','OpenBot 对话')
+}
+for(const id of ['origin','org','token']) $(id).addEventListener('input',()=>{
+  if(selected==='OpenBot'){resetChats();if(id!=='token'){$('target').value='';$('botId').value=''}}
+})
+$('panel').addEventListener('close',resetChats)
+$('consoleDevices').onclick=()=>window.viviBot('consoleDevices',{})
+$('chatList').onchange=()=>{
+  const option=$('chatList').selectedOptions[0]
+  $('target').value=option.value
+  $('botId').value=option.dataset.bot||''
+}
+$('loadChats').onclick=async()=>{
+  const ticket=++chatRevision
+  $('loadChats').disabled=true
+  try {
+    const data={cursor}
+    for(const id of ['origin','org','token']) data[id]=$(id).value.trim()
+    const page=await window.viviBot('conversations',data)
+    if(ticket!==chatRevision)return
+    for(const chat of page.items){
+      const option=new Option(chat.name,chat.id)
+      option.dataset.bot=chat.botId
+      $('chatList').add(option)
+    }
+    cursor=page.cursor
+    $('chatList').hidden=$('chatList').length===1
+    $('warning').textContent=$('chatList').hidden?t('No active conversations found','未找到活跃对话'):''
+    $('loadChats').textContent=cursor?t('Load more','加载更多'):t('Conversations loaded','已加载对话')
+    $('loadChats').disabled=!cursor
+  } catch {
+    if(ticket!==chatRevision)return
+    $('loadChats').disabled=false
+    $('warning').textContent=t('Check your OpenBot address, organization ID and API key.','请检查 OpenBot 地址、组织 ID 和 API Key。')
+  }
 }

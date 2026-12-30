@@ -1,3 +1,4 @@
+import {conversations} from './directory.mjs'
 import {app, WebContentsView, ipcMain, safeStorage, shell} from 'electron'
 import {existsSync, readFileSync, writeFileSync, renameSync, rmSync} from 'node:fs'
 import {join} from 'node:path'
@@ -29,6 +30,8 @@ function save(engine,value) {
 ipcMain.handle('vivi:bot',(event,command,data)=>{
   if (!current || event.sender!==current.webContents || event.senderFrame!==event.sender.mainFrame ||
       event.senderFrame?.url.split('?')[0]!==new URL('chat.html',import.meta.url).href) throw Error('denied')
+  if(command==='consoleDevices') return shell.openExternal('https://console.ictrek.com/console/devices/list')
+  if(command==='conversations' && policy?.()) return conversations(data)
   if(command==='createKey') return shell.openExternal('https://token.ictrek.com/#/console/keys')
   if(command==='context') return owner?.webContents.executeJavaScript('window.viviBotDock?.context()')
   return chat.request(command,data)
