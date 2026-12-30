@@ -101,3 +101,7 @@ For image builds, sync `.github/vai_notify.py` with the source and install Pytho
 ViviBot 设置 → Console 可自愿登记本机、刷新同账号设备及退出解绑，依赖 Console 设备接口。OpenBot 可单独刷新本人在当前组织连接的服务，标记已撤销项，不导出邮箱凭据。
 
 In ViviBot settings, use Console to register this computer, refresh devices or sign out and unregister. This requires the Console directory API. OpenBot independently lists personal service connections and revocations for the selected organization without exporting mailbox credentials.
+
+For DSH 0.4.0-rc.1, the bundled Media Desk 2.7.2 manifest adds this exact runtime to the supported range on desktop and VOS. Recheck the host and browser plugin tests before changing either pin. New VOS voice profiles default to V-Voice through V-Scheduler. Explicit provider choices remain available.
+
+桌面和 VOS 对自媒体工作台的兼容调整仅适用于当前固定版本组合。VOS 新配置默认通过 V-Scheduler 使用 V-Voice，仍可手动选择语音服务。

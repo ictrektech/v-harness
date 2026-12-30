@@ -14,8 +14,12 @@ writeFileSync(voiceManifestPath, JSON.stringify(voiceManifest, null, 2) + '\n')
 const voicePatchPath = join(voiceRoot, 'cordis.patch.yml')
 const voicePatch = readFileSync(voicePatchPath, 'utf8')
 const localRow = /    - id: speech-to-text-sensevoice\n[\s\S]*?(?=    - id:)/u
-if (!localRow.test(voicePatch)) throw new Error('Recheck the VOS voice composition before deploying')
-writeFileSync(voicePatchPath, voicePatch.replace(localRow, '').replace('defaultProvider: sensevoice-local', 'defaultProvider: v-scheduler-voice'))
+const defaults = 'defaultProvider: auto\n        autoOrder: [deepseek-asr, sensevoice-local]'
+if (!localRow.test(voicePatch) || !voicePatch.includes(defaults)) {
+  throw new Error('Recheck the VOS voice composition before deploying')
+}
+writeFileSync(voicePatchPath, voicePatch.replace(localRow, '').replace(defaults,
+  'defaultProvider: v-scheduler-voice\n        autoOrder: [v-scheduler-voice, deepseek-asr]'))
 const path = join(root, 'apps/cli/package.json')
 const manifest = JSON.parse(readFileSync(path, 'utf8'))
 const packages = readWorkspacePackages(root)

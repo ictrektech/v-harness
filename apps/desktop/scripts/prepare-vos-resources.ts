@@ -47,6 +47,8 @@ function skipResidue(source: string): boolean {
 function patchRegistryPlugins(modules: string): void {
   run(process.execPath, [join(REPOSITORY_ROOT, 'gateway/agent-plugins/set-billion-context-bind.mjs'),
     join(modules, 'billion-context/dist/agent/dsh-native.js')])
+  run(process.execPath, [join(REPOSITORY_ROOT, 'gateway/agent-plugins/set-media-desk-runtime.mjs'),
+    join(modules, 'dsh-media-desk/package.json')])
   run(process.execPath, [join(REPOSITORY_ROOT, 'gateway/agent-plugins/set-market-default.mjs'),
     join(modules, 'dshmarket/lib/routes.js')])
   run(process.execPath, [join(REPOSITORY_ROOT, 'gateway/agent-plugins/set-im-artifact-dedupe.mjs'),
