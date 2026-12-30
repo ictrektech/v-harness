@@ -3,8 +3,9 @@ import {models,complete,endpoints} from './models.mjs'
 import { engines, exchange, validate } from './providers.mjs'
 import { setTimeout as sleep } from 'node:timers/promises'
 
-export function controller({load,save,allowed,notify,host,transport,delay=2000}) {
+export function controller({load,save,allowed,notify,host,transport,delay=500}) {
   const active = new Map()
+  const live = new Map()
   const names = [...(host ? ['Local'] : []), ...engines.map(e=>'VOS-'+e), ...engines]
   const read = engine => {
     if (!names.includes(engine)) throw Error('invalid')
@@ -15,7 +16,7 @@ export function controller({load,save,allowed,notify,host,transport,delay=2000})
     const summary=(id,items)=>({id,title:items.find(m=>m.user)?.text.slice(0,100)||''})
     const chats=archive.map(row=>summary(row.id,row.history))
     if(history.length)chats.unshift({...summary(chatId||'active',history),active:true})
-    return {engine, history, chats, chatId:chatId||'active', busy:active.has(engine), canPause:!!state.pending && active.has(engine), paused:!!state.pending && !active.has(engine),
+    return {engine, history, partial:live.get(engine)?.text, thinking:live.get(engine)?.thinking, chats, chatId:chatId||'active', busy:active.has(engine), canPause:!!state.pending && active.has(engine), paused:!!state.pending && !active.has(engine),
       error, configured:engine==='Local' || !!config,
       origin:config?.origin, org:config?.org, botId:config?.botId, target:config?.target}
   }
@@ -23,6 +24,27 @@ export function controller({load,save,allowed,notify,host,transport,delay=2000})
     const abort = new AbortController()
     active.set(engine,abort)
     const signal = AbortSignal.any([abort.signal,AbortSignal.timeout(660000)])
+    let timer, last=0
+    const publish=()=>{
+      timer=undefined
+      if(signal.aborted||active.get(engine)!==abort||!allowed())return
+      last=Date.now()
+      notify(engine)
+    }
+    const progress=(value,phase)=>{
+      if(phase==='thinking' && !live.has(engine) && !signal.aborted && allowed()){
+        live.set(engine,{thinking:true})
+        publish()
+        return
+      }
+      if(typeof value!=='string'||!value||signal.aborted||active.get(engine)!==abort||!allowed())return
+      live.set(engine,{text:value.slice(0,64000)})
+      if(!timer){
+        const wait=60-(Date.now()-last)
+        if(wait<=0)publish()
+        else timer=setTimeout(publish,wait)
+      }
+    }
     const commit = () => { save(engine,record); notify(engine) }
     try {
       record.error = ''
@@ -34,12 +56,15 @@ export function controller({load,save,allowed,notify,host,transport,delay=2000})
       const answer = record.history.at(-1)
       do {
         const result = engine === 'Local'
-          ? await host(record.state,text,signal)
+          ? await host(record.state,text,signal,undefined,progress)
           : Object.hasOwn(endpoints,engine)
-          ? await complete(record.config,record.history,allowed,signal,transport)
+          ? await complete(record.config,record.history,allowed,signal,transport,progress)
           : await exchange(record.config,record.state,text,allowed,signal,transport)
         if (!allowed()) throw Error('blocked')
-        if (typeof result.reply === 'string') answer.text = result.reply.slice(0,64000)
+        if (typeof result.reply === 'string') {
+          if(result.pending && result.reply.length>(live.get(engine)?.text?.length??0))progress(result.reply)
+          answer.text = result.reply.slice(0,64000)
+        }
         record.error = ''
         record.state = {...result,reply:undefined}
         if (result.failed || (!result.pending && !answer.text)) record.error='failed'
@@ -49,9 +74,15 @@ export function controller({load,save,allowed,notify,host,transport,delay=2000})
         text = undefined
       } while (record.state.pending)
     } catch (e) {
+      const partial=live.get(engine)?.text
+      if(partial && allowed() && record.history.at(-1)?.user===undefined && partial.length>record.history.at(-1)?.text.length)
+        record.history.at(-1).text=partial
       record.error = signal.aborted && record.state.pending ? 'paused' : /^HTTP \d{3}$/.test(e.message) ? e.message : 'uncertain'
       save(engine,record)
     } finally {
+      clearTimeout(timer)
+      live.delete(engine)
+      abort.abort()
       active.delete(engine)
       notify(engine)
     }

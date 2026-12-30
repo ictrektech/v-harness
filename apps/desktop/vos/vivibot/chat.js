@@ -127,9 +127,21 @@ function paint(view) {
     if (!last || bottom) thread.scrollTop = thread.scrollHeight
     last=key
   }
+  const partial=thread.querySelector('article[data-stream]')
+  if(view.busy && view.partial){
+    const bubble=partial || document.createElement('article')
+    if(!partial){
+      bubble.dataset.stream='true'
+      if(view.history.at(-1)?.text&&!view.history.at(-1)?.user)thread.lastElementChild?.remove()
+      thread.append(bubble)
+    }
+    if(window.viviMarkdown)window.viviMarkdown(bubble,view.partial,true)
+    else bubble.textContent=view.partial
+    if(bottom)requestAnimationFrame(()=>{if(bubble.isConnected)thread.scrollTop=thread.scrollHeight})
+  }else partial?.remove()
   const status = $('status')
   status.replaceChildren()
-  if (view.busy) status.append(t('Working…','处理中…'))
+  if (view.busy) status.append(view.thinking?t('Thinking…','思考中…'):t('Working…','处理中…'))
   else if (view.error && view.error!=='paused') status.append(/^HTTP /.test(view.error) ? view.error :
     view.error==='failed' ? t('Task failed or returned no text','任务失败或没有返回文本') :
     t('Could not confirm delivery. Check the service before sending again.','未确认处理结果，请先到服务端查看，避免重复发送。'))
@@ -212,7 +224,10 @@ async function switchBot() {
   try{options=await window.viviBot('catalogue',{id})}catch{}
   if(ticket!==lookup)return
   choice.replaceChildren()
-  if(local)choice.add(new Option(t('App default','跟随主应用'),'Local'))
+  if(local){
+    const empty=['No active model · Mail','未启用模型 · 邮箱','未啟用模型 · 信箱','モデルなし · メール','모델 없음 · 메일','Нет модели · Почта','Aucun modèle · Mail'][ui.index()]
+    choice.add(new Option(options?.length===0 ? empty : t('App default','跟随主应用'),'Local'))
+  }
   if(Array.isArray(options))for(const item of options)choice.add(new Option(item.label,item.name))
   if(!choice.length){
     choice.add(new Option(options?t('No chat models','暂无对话模型'):t('Connection failed','连接失败'),''))

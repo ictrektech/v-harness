@@ -1,3 +1,4 @@
+import {completionBody} from './models.mjs'
 import {deviceDirectory} from './directory.mjs'
 import {randomUUID,createHash} from 'node:crypto'
 import {controller} from './controller.mjs'
@@ -12,7 +13,7 @@ export function linked({accounts,local,allowed,load,save,notify}) {
   async function hosts(){
     return (await accounts().loadHosts()).map(h=>({id:identity(h),label:[h.name||h.origin,h.username].filter(Boolean).join(' · ')}))
   }
-  async function call(id,path,signal,body){
+  async function call(id,path,signal,body,progress){
     const api=accounts()
     const h=(await api.loadHosts()).find(h=>identity(h)===id)
     if(!h||!allowed()||api.conflict?.(h))throw Error('removed')
@@ -26,6 +27,7 @@ export function linked({accounts,local,allowed,load,save,notify}) {
       body:body&&JSON.stringify(body)
     })
     if(!response.ok)throw Error('HTTP '+response.status)
+    if(progress)return completionBody(response,progress)
     const result=await response.json()
     return result.data??result
   }
@@ -45,8 +47,8 @@ export function linked({accounts,local,allowed,load,save,notify}) {
     return options.map(({label,value})=>{
       const name='linked-'+key(id,value)
       if(!routes.has(name)){
-        const host=async(state,text,signal)=>{
-          if(id==='Local')return local()(state,text,signal,value)
+        const host=async(state,text,signal,_model,progress)=>{
+          if(id==='Local')return local()(state,text,signal,value,progress)
           if(text&&!(await list(id,signal)).some(m=>key(m.value)===key(value)))throw Error('unavailable')
           if(typeof value==='object'){
             const path='/app/com.ictrek.vivibot/api/tasks'
@@ -57,7 +59,7 @@ export function linked({accounts,local,allowed,load,save,notify}) {
             return {id:result.id,pending,reply:result.output,failed:!pending&&result.status!=='completed'}
           }
           const messages=load(name).history.filter(m=>m.text).slice(-11).map(m=>({role:m.user?'user':'assistant',content:m.text}))
-          const result=await call(id,base+'v1/chat/completions',signal,{model:value,messages,stream:false,max_tokens:2048})
+          const result=await call(id,base+'v1/chat/completions',signal,{model:value,messages,stream:true,max_tokens:2048},progress)
           return {reply:result.choices?.[0]?.message?.content}
         }
         const route=controller({host,allowed,load:()=>load(name),save:(_,v)=>save(name,v),notify:()=>notify(name)})

@@ -624,6 +624,7 @@ const terms={
   'Revoked':'已撤銷|取消済み|취소됨|Отозвано|Révoqué',
   'Online':'線上|オンライン|온라인|В сети|En ligne',
   'Offline':'離線|オフライン|오프라인|Не в сети|Hors ligne',
+  'Thinking…':'思考中…|考え中…|생각 중…|Обдумываю…|Réflexion en cours…',
   'Working…':'處理中…|処理中…|처리 중…|Обработка…|En cours…',
   'Connecting… Check VOS authorization.':'連線中，請檢查 VOS 授權。|接続中。VOS の認証をご確認ください。|연결 중입니다. VOS 인증을 확인하세요.|Подключение. Проверьте разрешения VOS.|Connexion en cours. Vérifiez les droits VOS.',
   'OpenChamber tools and permissions apply.':'使用 OpenChamber 的工具與權限。|OpenChamber のツールと権限を使用します。|OpenChamber 도구와 권한을 사용합니다.|Используются инструменты и права OpenChamber.|Les outils et droits OpenChamber s’appliquent.',
