@@ -125,3 +125,9 @@ In the ViviBot sidebar, select OpenBot and open connection settings. Load conver
 Open MiniSkydive / Freefall settings, select an engine, check the model and speech destinations, and confirm launch. On Mac, open the floating bar’s More menu. Read Selection adds focused accessibility text to the draft. Recognize Window Text uses local OCR on macOS 14 or later and requires one visible normal window of the front app. Review the first 4,000 characters before sending. These commands need Accessibility, OCR also needs Screen Recording. They are disabled while listening. Use only on non-sensitive windows. The engine's ordinary screen sharing is independent.
 
 Stop on App Switch and Stop on Manual Input are optional for this control session. The former stops the helper on an application change. The latter requires Input Monitoring and reacts to detected physical key presses, mouse clicks and scrolling outside the helper. They cannot undo an action already dispatched and do not restrict capture to one app. Session Activity shows recent safeguard and import notices without captured content. The square Stop button ends control. The Freefall live voice command uses the engine’s existing provider consent and availability checks. No new desktop control endpoint is exposed.
+
+### ViviBot workspace · 工作区
+
+在 ViviBot 左侧切换对话、服务、应用、云电脑和设备。可独立建立会话的连接支持新建、搜索和恢复对话。未发送的草稿按会话分开。固定绑定的 NAS 对话沿用远端历史。回答支持 Markdown 排版。
+
+Use the ViviBot sidebar to switch between chats, services, apps, cloud computers and devices. Search and resume chats where separate sessions are supported. Each chat has its own draft. Fixed NAS conversations follow remote history. Answers render Markdown.

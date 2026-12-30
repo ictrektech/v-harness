@@ -2,8 +2,8 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; script-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ViviBot</title><link rel="stylesheet" href="chat.css"><link rel="stylesheet" href="picker.css"></head>
-<body>
+<title>ViviBot</title><link rel="stylesheet" href="chat.css"><link rel="stylesheet" href="picker.css"><link rel="stylesheet" href="vivi.css"></head>
+<body><aside id="workspace"></aside>
 <header><div class="topbar"><strong class="brand"><img src="mascot.png" alt="">ViviBot</strong>
 <button id="connectors"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m14 9 3-3M18 13l3-3M5 19l4-4M7 13l5-5 6 6-5 5zM3 21l2-2"/></svg><span id="connectorLabel"></span></button><button id="settings" aria-label="Settings"><svg width="23" height="23" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.65" stroke-linecap="round"><path d="M3 6h4m6 0h8M3 17h10m6 0h2"/><circle cx="10" cy="6" r="3"/><circle cx="16" cy="17" r="3"/></svg></button></div><div class="toolbar"><div class="control"><label id="sourceLabel" for="route"></label><select id="route" aria-label="Connection"><option value="Local"></option><option value="direct">Direct</option><option>VOS</option><option value="Mesh">Token Mesh</option><option value="Zen">OpenCode</option></select></div><div class="control"><span>ViviBot</span><select id="engine" aria-label="VOS"><option>OpenBot</option><option value="Mesh">Token Mesh</option><option value="Zen">OpenCode</option></select></div><button id="manageHosts" hidden type="button"></button><div id="picker" class="control" hidden><label for="choice" id="modelLabel"></label>
 <select id="choice"></select><button id="reload" type="button">↻</button></div>
@@ -39,4 +39,4 @@
 <div class="actions"><button id="forget" type="button"></button><button id="cancel" type="button"></button><button id="save"></button></div>
 </form></dialog>
 <script src="interface.js"></script><script src="openbot-sidebar.js"></script><script src="conversation-picker.js"></script><script src="chat.js"></script>
-</body></html>
+<script src="vivi.js"></script></body></html>

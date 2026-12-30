@@ -25,6 +25,8 @@ const ui=(()=>{
     reply:['Draft a reply','起草回复','草擬回覆','返信を作成','답장 작성','Черновик ответа','Rédiger une réponse'],
     browse:['Browse OpenBot apps ↗','浏览 OpenBot 应用 ↗','瀏覽 OpenBot 應用 ↗','OpenBot アプリ ↗','OpenBot 앱 탐색 ↗','Приложения OpenBot ↗','Applications OpenBot ↗'],
     guide:['Connect an app, sign in, then verify. Access depends on the Bot’s permissions.','选择应用并登录，返回后点「验证」。可用操作取决于 Bot 权限。','選擇應用程式並登入，返回後驗證。可用操作依 Bot 權限而定。','ログイン後に確認してください。操作は Bot の権限によります。','로그인 후 확인하세요. 작업은 Bot 권한에 따라 달라집니다.','После входа проверьте связь. Действия зависят от прав бота.','Connectez-vous puis vérifiez. Les actions dépendent des droits du Bot.'],
+    example:['Examples · Availability depends on your organization','示例应用 · 实际可用范围由组织授权决定','範例應用 · 依組織授權而定','例 · 組織の権限によります','예시 · 조직 권한에 따라 다름','Примеры · доступ зависит от организации','Exemples selon les droits de votre organisation'],
+    onboard:['Connect OpenBot to authorize this app','连接 OpenBot 后可授权此应用','連線 OpenBot 後可授權此應用','OpenBot 接続後に認証','OpenBot 연결 후 승인','Сначала подключите OpenBot','Connectez OpenBot pour autoriser cette application'],
     setup:['Configure OpenBot','配置 OpenBot','設定 OpenBot','OpenBot 設定','OpenBot 설정','Настроить OpenBot','Configurer OpenBot'],
     retry:['Retry','重试','重試','再試行','다시 시도','Повторить','Réessayer'],
     refresh:['Refresh','刷新','重新整理','更新','새로고침','Обновить','Actualiser'],
@@ -69,12 +71,42 @@ const ui=(()=>{
       for(const row of list.children)row.hidden=!row.textContent.toLowerCase().includes(value)
     }
     filter.oninput=search
+    function showSources(){
+      const source=by(desktop?'route':'engine')
+      list.append(make('small',say(desktop?'source':'service')))
+      for(const option of source.options){
+        if(option.hidden||option.disabled||['direct','OpenBot'].includes(option.value))continue
+        const row=make('section')
+        const open=button(option.text,async()=>{
+          if(source.disabled)return
+          if(catalog.open)catalog.close()
+          if(desktop)await window.viviWorkspace.choose(option.value,false)
+          else if(source.value!==option.value){source.value=option.value;await source.onchange()}
+          if(source.value===option.value&&['Mesh','Zen'].includes(option.value)&&!by('panel').open)by('settings').click()
+        })
+        open.setAttribute('aria-current',String(source.value===option.value))
+        row.append(open)
+        list.append(row)
+      }
+    }
+    function examples(){
+      list.append(make('small',say('example')))
+      for(const title of ['Gmail','Outlook','Google Calendar','Google Drive','Slack','Microsoft Teams','Notion','GitHub','Linear','HubSpot']){
+        const row=make('section'),info=make('span')
+        info.append(make('strong',title),make('small',say('onboard')))
+        row.append(info,button(say('setup'),setup))
+        list.append(row)
+      }
+      list.append(button(say('browse'),browse))
+      search()
+    }
     async function show(next=section){
       const ticket=++generation
       if(next!==section)filter.value=''
       section=next
       for(const tab of tabs.children)tab.setAttribute('aria-pressed',String(tab.dataset.section===section))
       list.replaceChildren()
+      if(section==='list')showSources()
       status.textContent='…'
       try{
         const {items,binding}=await run({action:section})
@@ -137,7 +169,9 @@ const ui=(()=>{
         if(ticket!==generation)return
         status.textContent=say('unavailable')
         const missing=e.message==='404'||e.message?.endsWith('Error: setup')||e.message==='setup'
-        list.replaceChildren(missing?button(say('setup'),setup):button(say('retry'),()=>show()))
+        if(missing)status.textContent=say('onboard')
+        if(missing&&section==='list')examples()
+        else list.append(missing?button(say('setup'),setup):button(say('retry'),()=>show()))
       }
     }
     for(const key of sections){

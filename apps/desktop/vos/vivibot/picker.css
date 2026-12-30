@@ -46,3 +46,22 @@ dialog::backdrop{background:#091a3240;backdrop-filter:blur(5px)}
 .bot-directory section[hidden],#catalog section[hidden]{display:none}
 #catalog .bot-directory section{flex-wrap:wrap}
 #catalog .bot-directory section span{min-width:min(100%,200px)}
+
+/* Keep the embedded workspace aligned with the host's navigation. */
+body:has(#workspace:not(:empty)){background:var(--surface)}
+#workspace img{border-radius:11px}
+#workspace .vivi-list>button:hover,#workspace nav button:hover{background:color-mix(in srgb,#479cff 11%,transparent)}
+#workspace .vivi-list span{min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#workspace .vivi-list input{background:var(--surface);padding:8px 10px}
+#workspace .vivi-list input:focus{outline:2px solid var(--blue)}
+#workspace .vivi-list button:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+#workspace [data-slot=section-panel]{min-height:0}
+body:has(#workspace) header{padding:0;border-bottom:1px solid var(--line);background:var(--surface)}
+body:has(#workspace) .topbar{padding:10px 16px 4px;border:0;border-radius:0;box-shadow:none;background:none}
+body:has(#workspace) .toolbar{margin:0;padding:6px 16px 12px;justify-content:flex-start}
+body:has(#workspace) .control{background:var(--paper);box-shadow:none;border-radius:9px}
+body:has(#workspace) .control select{max-width:min(24vw,255px)}
+body:has(#workspace) #welcome button{font-size:14px;padding:10px 16px}
+body:has(#workspace) #context{font-size:13px;color:var(--sub)}
+@media(min-width:651px){body:has(#workspace:not(:empty)) .brand img{display:none}}
+@media(max-width:650px){body:has(#workspace) .toolbar{padding:5px 8px 9px;justify-content:center}body:has(#workspace) .control select{max-width:44vw}}

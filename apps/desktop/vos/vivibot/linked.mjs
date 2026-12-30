@@ -60,7 +60,9 @@ export function linked({accounts,local,allowed,load,save,notify}) {
           const result=await call(id,base+'v1/chat/completions',signal,{model:value,messages,stream:false,max_tokens:2048})
           return {reply:result.choices?.[0]?.message?.content}
         }
-        routes.set(name,controller({host,allowed,load:()=>load(name),save:(_,v)=>save(name,v),notify:()=>notify(name)}))
+        const route=controller({host,allowed,load:()=>load(name),save:(_,v)=>save(name,v),notify:()=>notify(name)})
+        route.canOpenChat=id==='Local'||typeof value==='string'
+        routes.set(name,route)
       }
       return {label,name}
     })
@@ -71,9 +73,10 @@ export function linked({accounts,local,allowed,load,save,notify}) {
     if(command==='hosts')return hosts()
     if(command==='catalogue')return catalogue(data.id)
     const route=routes.get(data.engine)
-    if(!route||!['view','send','resume','pause','forget'].includes(command))throw Error('invalid')
+    if(!route||!['view','send','resume','pause','forget','openChat'].includes(command))throw Error('invalid')
+    if(command==='openChat'&&!route.canOpenChat)throw Error('unavailable')
     const view=route.request(command,{...data,engine:'Local'})
-    return view&&{...view,engine:data.engine}
+    return view&&{...view,engine:data.engine,canOpenChat:route.canOpenChat}
   }
   request.stop=()=>{
     for(const route of routes.values())route.stop()
