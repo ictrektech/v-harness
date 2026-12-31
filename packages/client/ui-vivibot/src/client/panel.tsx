@@ -54,21 +54,27 @@ export function ViviBotPanel({ t }: PropsLocale<'vivibot'>) {
     return () => { Reflect.deleteProperty(element, 'readViviConversation') }
   }, [excerpt])
   const [failed, setFailed] = useState(false)
-  const desktop = location.protocol === 'dsh-app:'
-  const language = t('language')
+  const [attempt, retry] = useState(0)
   useEffect(() => {
-    if (!desktop) return
-    const abort = new AbortController()
-    void fetch('/__vh/vivibot/open', {
-      method: 'POST', redirect: 'error', signal: abort.signal,
-      headers: { 'x-vivibot': 'open', 'x-vivibot-language': language },
-    }).then(result => {
-      if (!abort.signal.aborted) setFailed(!result.ok)
-    }).catch(() => { if (!abort.signal.aborted) setFailed(true) })
-    return () => abort.abort()
-  }, [desktop, language])
+    let active = true
+    const sidebar = (window as Window & {
+      dshDesktop?: { desktopVos?: { sidebar?: (input: unknown) => Promise<unknown> } }
+    }).dshDesktop?.desktopVos?.sidebar
+    async function launch() {
+      try {
+        const result = await sidebar?.({ op: 'open-bot' })
+        if (active) setFailed(!result || typeof result !== 'object' || !('ok' in result) || result.ok !== true)
+      } catch {
+        if (active) setFailed(true)
+      }
+    }
+    void launch()
+    return () => { active = false }
+  }, [attempt])
   return <section ref={seat} className={css.panel} data-vivibot-seat="">
-    {desktop ? failed && <p role="alert">{t('failed')}</p>
-      : <iframe className={css.chat} title={t('panel')} src="/app/com.ictrek.vivibot/" />}
+    {failed && <div role="alert">
+      <p>{t('failed')}</p>
+      <button type="button" onClick={() => { setFailed(false); retry(n => n + 1) }}>{t('retry')}</button>
+    </div>}
   </section>
 }

@@ -10,12 +10,12 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 
 export const en = {
   panel: 'ViviBot',
-  failed: 'Could not open ViviBot. Try again or restart ViviHarness.',
-  language: 'en',
+  failed: 'Could not open the ViviBot panel.',
+  retry: 'Retry',
 }
 
 export const zh = {
   panel: 'ViviBot',
-  failed: '无法打开 ViviBot，请重试或重启 ViviHarness。',
-  language: 'zh',
+  failed: 'ViviBot 面板未能打开。',
+  retry: '重试',
 } satisfies Record<keyof typeof en, string>

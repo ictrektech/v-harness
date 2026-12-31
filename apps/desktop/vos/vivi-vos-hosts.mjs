@@ -396,6 +396,15 @@ export async function vosSidebar(owner, input, language) {
     return;
   }
   if (!networkAllowed()) throw new Error('Network access is disabled');
+  if (op === 'open-bot') {
+    // The desktop IPC handler verifies the sender and supplies its owning window.
+    const allowed = () => networkAllowed() && !owner.isDestroyed() &&
+      owner.webContents.getURL().startsWith('dsh-app://app/');
+    if (!allowed()) throw new Error('ViviBot requires the desktop application window');
+    const { openBot } = await import('./vivibot/main.mjs');
+    await openBot(owner, language, allowed, undefined, botAccounts);
+    return { ok: true };
+  }
   if (op === 'list') {
     monitorLan();
     return (await loadHosts()).map(host => ({

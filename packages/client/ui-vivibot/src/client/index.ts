@@ -16,6 +16,7 @@ export const inject = ['slots', 'locale']
  * @param ctx - DSH client context.
  */
 export function apply(ctx: Context): void {
+  if (globalThis.location?.protocol !== 'dsh-app:') return
   ctx.effect(trackConversation, 'ui-vivibot: conversation excerpt')
   const id = 'vivibot' as MainPanelId
   const t = ctx.locale.bind('vivibot')

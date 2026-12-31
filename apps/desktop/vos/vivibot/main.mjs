@@ -3,7 +3,7 @@ import {direct} from './apps.mjs'
 import {linked} from './linked.mjs'
 import {consoleClient} from './console.mjs'
 import {services,conversations,connectors} from './directory.mjs'
-import {app, WebContentsView, ipcMain, safeStorage, shell} from 'electron'
+import {app, dialog, WebContentsView, ipcMain, safeStorage, shell} from 'electron'
 import {existsSync, readFileSync, writeFileSync, renameSync, rmSync} from 'node:fs'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -116,7 +116,15 @@ export async function openBot(hostWindow,locale,allowed,host,accounts) {
   turn=host
   const notify=engine=>current?.webContents.send('vivi:changed',engine)
   savedHosts=accounts
-  linkedRequest ??= linked({accounts:()=>savedHosts,local:()=>turn,allowed:()=>policy(),load,save,notify})
+  linkedRequest ??= linked({approve:async(label,request)=>{
+    const win=owner
+    if(!win||win.isDestroyed())return false
+    const zh=app.getLocale().startsWith('zh')
+    const {response}=await dialog.showMessageBox(win,{type:'question',defaultId:0,cancelId:0,
+      buttons:zh?['取消','确认执行']:['Cancel','Run action'],message:label+' · '+request.method,
+      detail:JSON.stringify(request,null,2)})
+    return response===1&&owner===win&&!win.isDestroyed()
+  },accounts:()=>savedHosts,local:()=>turn,allowed:()=>policy(),load,save,notify})
   chat ??= controller({load,save,allowed:()=>policy(),host:host?(...args)=>turn(...args):undefined,notify})
   if(!current){
     current=new WebContentsView({webPreferences:{preload:local('preload.cjs'),partition:'vivibot',sandbox:true,contextIsolation:true,nodeIntegration:false}})

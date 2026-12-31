@@ -149,6 +149,24 @@ async function main() {
     const workspaceFailures = watchWorkspaceInitialization(browser.contexts()[0])
     stage('wait for Desktop window')
     await verifyConversation(browser, mock, prompt, reply, key, progress, stage, workspaceFailures)
+    const page = progress.page
+    if (await page.evaluate(() => Boolean(window.dshDesktop?.desktopVos?.sidebar))) {
+      stage('open ViviBot from the desktop sidebar')
+      await page.getByRole('button', { name: 'ViviBot', exact: true }).click({ timeout: 10_000 })
+      await page.locator('[data-vivibot-seat]').waitFor({ timeout: 10_000 })
+      const end = Date.now() + 15_000
+      let opened = false
+      while (Date.now() < end) {
+        if (await page.locator('[data-vivibot-seat] [role=alert]').isVisible()) throw new Error('ViviBot launch rejected')
+        for (const view of browser.contexts().flatMap(context => context.pages())) {
+          if (!view.url().startsWith('file:') || !new URL(view.url()).pathname.endsWith('/vivibot/chat.html')) continue
+          if (await view.locator('#route').isVisible() && await view.locator('#message').isVisible()) opened = true
+        }
+        if (opened) break
+        await delay(150)
+      }
+      if (!opened) throw new Error('ViviBot opened without a working composer')
+    }
   } catch (error) {
     const failure = `${process.platform}/${process.arch} run ${values.run} attempt ${values.attempt}: ${progress.stage}`
     report.failureStage = progress.stage

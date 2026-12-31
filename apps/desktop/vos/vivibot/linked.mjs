@@ -2,19 +2,19 @@ import {completionBody} from './models.mjs'
 import {deviceDirectory} from './directory.mjs'
 import {randomUUID,createHash} from 'node:crypto'
 import {controller} from './controller.mjs'
-import {perform,intent,butlerContext,normalizeApps,withButler} from './butler.mjs'
+import {operationResult,hostTurn,planner,perform,intent,butlerContext,normalizeApps,withButler} from './butler.mjs'
 
 const key = (...values) => createHash('sha256').update(JSON.stringify(values)).digest('hex')
 const identity = h => key(h.id,h.origin,h.username,h.sessionSuffix,h.pin)
 const base = '/api/com.ictrek.v-scheduler/'
 
 // Only the main process resolves saved accounts and talks to their pinned origins.
-export function linked({accounts,local,allowed,load,save,notify}) {
+export function linked({accounts,local,allowed,load,save,notify,approve}) {
   const routes=new Map(), operations=new Set()
   async function hosts(){
     return (await accounts().loadHosts()).map(h=>({id:identity(h),label:[h.name||h.origin,h.username].filter(Boolean).join(' · ')}))
   }
-  async function call(id,path,signal,body,progress,write=false){
+  async function call(id,path,signal,body,progress,write=false,method){
     const api=accounts()
     const h=(await api.loadHosts()).find(h=>identity(h)===id)
     if(!h||!allowed()||api.conflict?.(h))throw Error('removed')
@@ -24,14 +24,14 @@ export function linked({accounts,local,allowed,load,save,notify}) {
     signal.throwIfAborted()
     if(!token||!await valid()||signal.aborted)throw Error('blocked')
     const response=await api.hostSession(h).fetch(h.origin+path,{
-      method:write?'PUT':body?'POST':'GET',redirect:'error',credentials:'omit',
+      method:method??(write?'PUT':body?'POST':'GET'),redirect:'error',credentials:'omit',
       signal:AbortSignal.any([signal,AbortSignal.timeout(body?180000:15000)]),
       headers:{authorization:'Bearer '+token,'content-type':write?'application/octet-stream':'application/json'},
       body:write?body:body&&JSON.stringify(body)
     })
     if(!response.ok)throw Error('HTTP '+response.status)
     if(progress)return completionBody(response,progress)
-    const result=await response.json()
+    const result=method?await operationResult(response):response.status===204?{status:204}:await response.json()
     if(!await valid()||signal.aborted||result.success===false||typeof result.code==='number'&&result.code!==0)throw Error('blocked')
     return result.data??result
   }
@@ -81,6 +81,14 @@ export function linked({accounts,local,allowed,load,save,notify}) {
             return {reply,hostOnly:true}
           }
           if(text&&!(await list(id,signal)).some(m=>key(m.value)===key(value)))throw Error('unavailable')
+          const reply=text&&await hostTurn({text,progress,read:path=>call(id,path,signal),
+            plan:typeof value==='object'?undefined:planner(body=>call(id,base+'v1/chat/completions',signal,{...body,model:value})),
+            approve:async request=>{
+              const h=(await hosts()).find(x=>x.id===id)
+              return h&&allowed()&&!signal.aborted&&approve?.(h.label,request)
+            },
+            execute:req=>call(id,req.path,signal,req.body,null,false,req.method)})
+          if(reply)return {reply,hostOnly:true}
           if(typeof value==='object'){
             const path='/app/com.ictrek.vivibot/api/tasks'
             const result=text?await call(id,path,signal,{device:value.engine,text,requestId:randomUUID()})
