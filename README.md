@@ -153,3 +153,12 @@ ViviBot displays incoming answer text while a supported chat model is generating
 On desktop, choose **Run on → Direct chat only**, select Token Mesh or OpenCode Zen under **Provider**, then open settings to load models with your API key. These providers also appear in the local model picker. Selecting one switches to a separate chat without local agent tools. Return to the local agent to resume its draft. The public API is unchanged.
 
 在桌面版选择「运行位置 → 仅模型对话」，在「模型服务」中选择 Token Mesh 或 OpenCode Zen，然后打开设置，用自己的 API 密钥加载模型。也可从本机模型列表选择这两项。直连会打开独立对话，无法调用本机工具。切回本机助手可恢复原草稿。公开 API 没有变化。
+
+
+### ViviBot · VOS
+
+在桌面端选择「运行位置」中的具体 VOS 主机，或在 VOS 和 VAI 空间的 ViviBot 中选择 OpenChamber 或 V-Scheduler，点击「主机应用」。当前账号可直接查已安装应用、算力节点、调度任务、V-Office 文件、Image Studio 任务和结果、HybRAG 知识库。也可以在已连接的对话中输入「查看算力节点」或「这台 VOS 上安装了什么」。列表不交给模型整理。普通模型对话仍会附带主机信息。写入时选「新建文档」，核对主机、文件名和正文后点「确认创建」。仅新建 .md 或 .txt 文件，不覆盖同名文件。没有权限请检查当前主机账号。未确认保存时，请先查询文件，避免重复提交。 沿用各应用现有 VOS Bearer 接口，配对令牌不可用。列表显示最多 100 条，任务按服务默认页返回。正文最多 64000 字符，UTF-8 二进制传输，校验返回的名称和字节数。
+
+On desktop, select a saved VOS host under Run on. In ViviBot on VOS or in VAI Space, choose OpenChamber or V-Scheduler. Open Host apps to check installed apps, compute nodes, scheduled tasks, V-Office files, Image Studio jobs and outputs, or HybRAG knowledge bases as the current user. In a connected chat, try “List compute nodes” or “What is installed on this VOS?”. Direct lists bypass model processing. Ordinary model conversations still include host context. Choose New document, review the host, filename and body, then Confirm creation. Only new .md or .txt files are allowed. Check the host account if access is denied. If the outcome is unknown, check Office files before retrying. Uses existing app APIs with the VOS user bearer, without paired device access. Up to 100 rows are shown. Tasks use the service default page. The UTF-8 binary body is limited to 64,000 characters. Name and byte count are checked against the response.
+
+GET /v1000/app/list?page=0&page_size=100 · GET /api/com.ictrek.v-scheduler/scheduler/api/v1/{nodes,tasks} · GET /api/com.ictrek.v-office/api/v1/files · GET /api/com.ictrek.image-studio/api/v1/{jobs,outputs} · GET /app/com.ictrek.hybrag/api/v1/knowledge-bases · PUT /api/com.ictrek.v-office/api/v1/files/{name}?if-match-token=new

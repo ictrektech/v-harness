@@ -64,6 +64,10 @@ export function controller({load,save,allowed,notify,host,transport,delay=500}) 
         if (typeof result.reply === 'string') {
           if(result.pending && result.reply.length>(live.get(engine)?.text?.length??0))progress(result.reply)
           answer.text = result.reply.slice(0,64000)
+          if(result.hostOnly){
+            answer.hostOnly=true
+            record.history.at(-2).hostOnly=true
+          }
         }
         record.error = ''
         record.state = {...result,reply:undefined}

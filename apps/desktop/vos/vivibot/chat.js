@@ -199,11 +199,20 @@ function activate(next) {
   if(selected)return request('view')
 }
 async function switchBot() {
+  document.querySelector('dialog.vos-actions')?.close()
   const ticket=++lookup
   const vos=route.value==='VOS'||route.value.startsWith('nas-')
   sessionStorage.setItem('route',route.value)
   $('cloudModel').hidden=true
   $('manageHosts').hidden=!vos
+  $('hostActions').hidden=!route.value.startsWith('nas-')
+  $('hostActions').textContent=t('Host apps','主机应用')
+  $('hostActions').onclick=async()=>{
+    const id=route.value.slice(4), valid=()=>lookup===ticket&&route.value==='nas-'+id
+    const {actionPanel}=await import('./butler.mjs')
+    if(valid())await actionPanel({zh:locale.startsWith('zh'),label:route.selectedOptions[0].text,valid,draft:box.value,
+      call:(action,input)=>window.viviBot('hostAction',{id,action,input,zh:locale.startsWith('zh')})})
+  }
   engine.hidden=$('picker').hidden=true
   $('reload').title=$('reload').ariaLabel=t('Refresh models and hosts','刷新模型与主机')
   $('modelLabel').textContent=t('Model','模型')

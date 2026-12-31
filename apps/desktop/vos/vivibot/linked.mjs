@@ -2,7 +2,7 @@ import {completionBody} from './models.mjs'
 import {deviceDirectory} from './directory.mjs'
 import {randomUUID,createHash} from 'node:crypto'
 import {controller} from './controller.mjs'
-import {butlerContext,normalizeApps,withButler} from './butler.mjs'
+import {perform,intent,butlerContext,normalizeApps,withButler} from './butler.mjs'
 
 const key = (...values) => createHash('sha256').update(JSON.stringify(values)).digest('hex')
 const identity = h => key(h.id,h.origin,h.username,h.sessionSuffix,h.pin)
@@ -10,30 +10,35 @@ const base = '/api/com.ictrek.v-scheduler/'
 
 // Only the main process resolves saved accounts and talks to their pinned origins.
 export function linked({accounts,local,allowed,load,save,notify}) {
-  const routes=new Map()
+  const routes=new Map(), operations=new Set()
   async function hosts(){
     return (await accounts().loadHosts()).map(h=>({id:identity(h),label:[h.name||h.origin,h.username].filter(Boolean).join(' · ')}))
   }
-  async function call(id,path,signal,body,progress){
+  async function call(id,path,signal,body,progress,write=false){
     const api=accounts()
     const h=(await api.loadHosts()).find(h=>identity(h)===id)
     if(!h||!allowed()||api.conflict?.(h))throw Error('removed')
+    const valid=async()=>allowed()&&!signal.aborted&&
+      (await api.loadHosts()).some(row=>identity(row)===id&&!api.conflict?.(row))
     const token=await api.platformToken(h)
     signal.throwIfAborted()
-    if(!allowed()||!token)throw Error('blocked')
+    if(!token||!await valid()||signal.aborted)throw Error('blocked')
     const response=await api.hostSession(h).fetch(h.origin+path,{
-      method:body?'POST':'GET',redirect:'error',credentials:'omit',
+      method:write?'PUT':body?'POST':'GET',redirect:'error',credentials:'omit',
       signal:AbortSignal.any([signal,AbortSignal.timeout(body?180000:15000)]),
-      headers:{authorization:'Bearer '+token,'content-type':'application/json'},
-      body:body&&JSON.stringify(body)
+      headers:{authorization:'Bearer '+token,'content-type':write?'application/octet-stream':'application/json'},
+      body:write?body:body&&JSON.stringify(body)
     })
     if(!response.ok)throw Error('HTTP '+response.status)
     if(progress)return completionBody(response,progress)
     const result=await response.json()
+    if(!await valid()||signal.aborted||result.success===false||typeof result.code==='number'&&result.code!==0)throw Error('blocked')
     return result.data??result
   }
   // The butler answers from observed host facts. A host that stays silent must not
   // block the conversation, so the facts are cached and every failure degrades.
+  const execute=(id,signal,action,zh,input)=>perform(action,
+    (path,content)=>call(id,path,signal,content,null,content!==undefined),zh,input)
   const facts=new Map()
   async function hostFacts(id,signal){
     const api=accounts()
@@ -44,7 +49,7 @@ export function linked({accounts,local,allowed,load,save,notify}) {
     const host={name:h.name||'',origin:h.origin||'',username:h.username||''}
     let value
     try{
-      const payload=await call(id,'/v1000/app/list?page_num=1&page_size=200',signal)
+      const payload=await call(id,'/v1000/app/list?page=0&page_size=100',signal)
       value={host,apps:normalizeApps(payload)}
     }catch{
       value={host,unreachable:'the host did not answer'}
@@ -70,6 +75,11 @@ export function linked({accounts,local,allowed,load,save,notify}) {
       if(!routes.has(name)){
         const host=async(state,text,signal,_model,progress)=>{
           if(id==='Local')return local()(state,text,signal,value,progress)
+          const action=intent(text)
+          if(action){
+            const {reply}=await execute(id,signal,action,/[一-鿿]/.test(text))
+            return {reply,hostOnly:true}
+          }
           if(text&&!(await list(id,signal)).some(m=>key(m.value)===key(value)))throw Error('unavailable')
           if(typeof value==='object'){
             const path='/app/com.ictrek.vivibot/api/tasks'
@@ -79,7 +89,7 @@ export function linked({accounts,local,allowed,load,save,notify}) {
             const pending=!!text||result.status==='working'
             return {id:result.id,pending,reply:result.output,failed:!pending&&result.status!=='completed'}
           }
-          const history=load(name).history.filter(m=>m.text).slice(-11).map(m=>({role:m.user?'user':'assistant',content:m.text}))
+          const history=load(name).history.filter(m=>m.text&&!m.hostOnly).slice(-11).map(m=>({role:m.user?'user':'assistant',content:m.text}))
           const observed=await hostFacts(id,signal)
           if(!allowed())throw Error('blocked')
           const messages=withButler(history,butlerContext({...observed,
@@ -98,6 +108,11 @@ export function linked({accounts,local,allowed,load,save,notify}) {
   function request(command,data){
     if(!allowed())throw Error('blocked')
     if(command==='boundDevices')return deviceDirectory(path=>call(data.id,path.replace('/api/v1/vivi/','/v1000/vivi/'),new AbortController().signal)).then(result=>({...result,connected:true}))
+    if(command==='hostAction'){
+      const op=new AbortController()
+      operations.add(op)
+      return execute(data.id,op.signal,data.action,data.zh,data.input).finally(()=>operations.delete(op))
+    }
     if(command==='hosts')return hosts()
     if(command==='catalogue')return catalogue(data.id)
     const route=routes.get(data.engine)
@@ -106,7 +121,9 @@ export function linked({accounts,local,allowed,load,save,notify}) {
     const view=route.request(command,{...data,engine:'Local'})
     return view&&{...view,engine:data.engine,canOpenChat:route.canOpenChat}
   }
+  request.stopActions=()=>{for(const op of operations)op.abort()}
   request.stop=()=>{
+    request.stopActions()
     for(const route of routes.values())route.stop()
     routes.clear()
   }

@@ -13,6 +13,7 @@ import {mountBot} from './dock.mjs'
 let manager
 let current, chat, owner, generation=0, turn, policy
 function detach() {
+  linkedRequest?.stopActions()
   manager?.('close')
   manager=undefined
   generation++
@@ -93,7 +94,8 @@ ipcMain.handle('vivi:bot',async (event,command,data)=>{
     }
     try{await manager('show');return true}catch{manager=undefined;throw Error('manager')}
   }
-  if(command==='boundDevices'||command==='hosts'||command==='catalogue'||data?.engine?.startsWith?.('linked-'))return linkedRequest(command,data)
+  if(command==='hostAction'&&!owner)throw Error('detached')
+  if(command==='hostAction'||command==='boundDevices'||command==='hosts'||command==='catalogue'||data?.engine?.startsWith?.('linked-'))return linkedRequest(command,data)
   return chat.request(command,data)
 })
 app.once('before-quit',event=>{
