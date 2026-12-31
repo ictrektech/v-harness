@@ -439,4 +439,8 @@ node apps/desktop/node_modules/pnpm/bin/pnpm.mjs --dir apps/desktop run test:upd
 
 点击已保存的主机即可在右侧打开 VOS 页面，点击「返回聊天」回到会话。在主机管理器中点击「重新连接」会清除该主机缓存的会话、重新登录并刷新已打开的 VOS 视图。局域网地址变化后，客户端会核对已保存的 HTTPS 证书再重连。若证书发生变化，请联系管理员核实指纹后手动更新主机。此功能仅适用于桌面端，公开 API 保持不变。
 
-每个会话通过输入栏的 **VOS 主机** 选择器绑定一台已保存的 VOS 主机。绑定按会话 id 保存在 `userData/vivi-vos-session-hosts.json`；未绑定的会话使用最后保存且已登录的主机。每个指明调用会话的 VOS 请求——技能与工具携带 `x-dsh-session-id`、MCPHub 通过 MCP 客户端的 `sessionIdHeader`、浏览器请求携带 `x-dsh-session-id` 或 `sessionId` 路由参数——都按该绑定解析主机，因此 V-Office、知识库、MCPHub、VOS 运维和生成的应用技能都作用于所选主机上已安装的应用。所选主机被移除的会话返回 `vos-host-unavailable`，不会静默回退到其它主机。绑定在应用重启后保留；VOS 网关登录失效时下一次请求会重新认证，VOS 运维会重建一次失效的会话映射。模型选择仍按会话保存，可使用所选主机的调度器模型或用户自行配置的 provider。
+每个会话通过输入栏的 **VOS 主机** 选择器绑定一台已保存的 VOS 主机。选择按会话 id 连同最近一次选中的主机保存在 `userData/vivi-vos-session-hosts.json`；未自行选择过的会话——包括新对话、未选择过的旧对话和子会话——继承最近一次选中的主机，仅当从未记录过选择，或继承的主机已被移除/没有保存登录时才回退到最后保存且已登录的主机。每个指明调用会话的 VOS 请求——技能与工具携带 `x-dsh-session-id`、MCPHub 通过 MCP 客户端的 `sessionIdHeader`、浏览器请求携带 `x-dsh-session-id` 或 `sessionId` 路由参数——都按该绑定解析主机，因此 V-Office、知识库、MCPHub、VOS 运维和生成的应用技能都作用于所选主机上已安装的应用。所选主机被移除的会话返回 `vos-host-unavailable`，不会静默回退到其它主机。绑定在应用重启后保留；VOS 网关登录失效时下一次请求会重新认证，VOS 运维会重建一次失效的会话映射。模型选择仍按会话保存，可使用所选主机的调度器模型或用户自行配置的 provider。
+
+### ViviBot · OpenBot
+
+没有 NAS 时，在 ViviBot 中选择 OpenBot，填写服务地址、组织 ID 和 OpenBot 设置里创建的 API Key。点击「加载 OpenBot 对话」，选择对话后保存。保存会替换本地对话记录。Console 入口单独查看绑定设备，消息不会自动转发。

@@ -287,12 +287,13 @@ async function refreshCredentials(host) {
 
 async function hostForSession(sessionId) {
   const hosts = await loadHosts();
-  const selection = await sessionHostStore().load();
-  return selectVosHost(hosts, selection, sessionId);
+  const state = await sessionHostStore().loadState();
+  return selectVosHost(hosts, state.sessions, sessionId, state.lastSelected);
 }
 
 export async function listVosHostOptions() {
-  return hostOptionsOf(await loadHosts());
+  const state = await sessionHostStore().loadState();
+  return hostOptionsOf(await loadHosts(), state.lastSelected);
 }
 
 export async function getVosSessionHost(sessionId) {

@@ -2,12 +2,17 @@
  * Per-Session VOS host selection for the Desktop VOS runtime.
  *
  * A Session binds to at most one saved VOS host; every VOS request that names
- * that Session resolves its target host here. A Session without a recorded
- * selection keeps the historical fallback: the last saved host with a password.
+ * that Session resolves its target host here. A Session without its own
+ * selection inherits the most recently selected host, so a new conversation
+ * starts on the host the previous conversation used; without any recorded
+ * selection the historical fallback remains the last saved host with a
+ * password.
  *
  * The selection map lives in `userData/vivi-vos-session-hosts.json` (0600,
- * atomic replace) keyed by Session id. It is Desktop-local state: Session logs
- * stay in DSH_HOME and the host list stays in `vivi-vos-hosts.json`.
+ * atomic replace) as a versioned envelope carrying per-Session host ids and
+ * the global `lastSelected` host id; legacy flat maps remain readable. It is
+ * Desktop-local state: Session logs stay in DSH_HOME and the host list stays
+ * in `vivi-vos-hosts.json`.
  */
 
 import fs from 'node:fs/promises'
@@ -18,6 +23,9 @@ const SESSION_ID = /^[A-Za-z0-9_-]{1,160}$/
 
 /** Saved host ids that may name a selection. */
 const HOST_ID = /^[A-Za-z0-9_-]{1,160}$/
+
+/** Envelope version written by {@link createSessionHostStore}. */
+const STORE_VERSION = 1
 
 /** A Session selected a host that is no longer configured or has no sign-in. */
 export class VosSessionHostUnavailableError extends Error {
@@ -59,13 +67,18 @@ export function fallbackVosHost(hosts) {
 
 /**
  * Resolve the VOS host one Session uses.
+ *
+ * An explicit selection for the Session is authoritative and reports unusable
+ * hosts; otherwise the most recent selection of any Session applies, and when
+ * that host is gone or unsigned the last saved host with a password is used.
  * @param hosts - saved hosts.
  * @param selection - Session id to host id map.
  * @param sessionId - calling Session, or undefined for host-wide callers.
- * @returns the selected (or fallback) host, or undefined when none is prepared.
+ * @param lastSelected - most recently selected host id, or null/undefined when none was recorded.
+ * @returns the selected (inherited, or fallback) host, or undefined when none is prepared.
  * @throws VosSessionHostUnavailableError when the Session selected a host that cannot be used.
  */
-export function selectVosHost(hosts, selection, sessionId) {
+export function selectVosHost(hosts, selection, sessionId, lastSelected) {
   const selectedId = sessionId === undefined ? undefined : selection[sessionId]
   if (typeof selectedId === 'string' && selectedId !== '') {
     const host = hosts.find(item => item.id === selectedId)
@@ -76,6 +89,11 @@ export function selectVosHost(hosts, selection, sessionId) {
       throw new VosSessionHostUnavailableError(`The selected VOS host "${String(host.name ?? host.origin)}" has no saved VOS sign-in.`)
     }
     return host
+  }
+  if (typeof lastSelected === 'string' && lastSelected !== '') {
+    const inherited = hosts.find(item => item.id === lastSelected
+      && typeof item.password === 'string' && item.password !== '')
+    if (inherited !== undefined) return inherited
   }
   return fallbackVosHost(hosts)
 }
@@ -88,32 +106,44 @@ export function selectVosHost(hosts, selection, sessionId) {
 export function createSessionHostStore(filePath) {
   let writes = Promise.resolve()
 
-  async function readMap() {
+  function normalizeSelection(value) {
+    const map = {}
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return map
+    for (const [sessionId, hostId] of Object.entries(value)) {
+      if (isSessionId(sessionId) && typeof hostId === 'string' && HOST_ID.test(hostId)) map[sessionId] = hostId
+    }
+    return map
+  }
+
+  async function readState() {
+    const empty = { sessions: {}, lastSelected: null }
     let text
     try {
       text = await fs.readFile(filePath, 'utf8')
     } catch (error) {
-      if (error.code === 'ENOENT') return {}
+      if (error.code === 'ENOENT') return empty
       throw error
     }
     let parsed
     try {
       parsed = JSON.parse(text)
     } catch {
-      return {}
+      return empty
     }
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {}
-    const map = {}
-    for (const [sessionId, hostId] of Object.entries(parsed)) {
-      if (isSessionId(sessionId) && typeof hostId === 'string' && HOST_ID.test(hostId)) map[sessionId] = hostId
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return empty
+    if (parsed.version !== STORE_VERSION) {
+      return { sessions: normalizeSelection(parsed), lastSelected: null }
     }
-    return map
+    const lastSelected = typeof parsed.lastSelected === 'string' && HOST_ID.test(parsed.lastSelected)
+      ? parsed.lastSelected : null
+    return { sessions: normalizeSelection(parsed.sessions), lastSelected }
   }
 
-  async function writeMap(map) {
+  async function writeState(state) {
     const tmp = `${filePath}.${randomUUID()}.tmp`
     try {
-      await fs.writeFile(tmp, `${JSON.stringify(map, null, 2)}\n`, { mode: 0o600, flag: 'wx' })
+      const envelope = { version: STORE_VERSION, lastSelected: state.lastSelected, sessions: state.sessions }
+      await fs.writeFile(tmp, `${JSON.stringify(envelope, null, 2)}\n`, { mode: 0o600, flag: 'wx' })
       await fs.rename(tmp, filePath)
     } finally {
       await fs.rm(tmp, { force: true }).catch(() => {})
@@ -122,29 +152,33 @@ export function createSessionHostStore(filePath) {
 
   return {
     /**
-     * Load the complete selection map.
-     * @returns Session id to host id selections.
+     * Load per-Session selections and the most recently selected host.
+     * @returns Session id to host id selections plus the global `lastSelected` host id.
      */
-    load() {
-      return readMap()
+    loadState() {
+      return readState()
     },
 
     /**
      * Read one Session's selected host id.
      * @param sessionId - Session whose selection is read.
-     * @returns the selected host id, or null while the Session uses the fallback host.
+     * @returns the selected host id, or null while the Session inherits the default host.
      */
     async get(sessionId) {
       if (!isSessionId(sessionId)) return null
       await writes.catch(() => {})
-      const map = await readMap()
-      return map[sessionId] ?? null
+      const { sessions } = await readState()
+      return sessions[sessionId] ?? null
     },
 
     /**
      * Record or clear one Session's selected host.
+     *
+     * Selecting a host also records it as `lastSelected` for Sessions without
+     * their own selection; clearing a Session's selection leaves `lastSelected`
+     * unchanged.
      * @param sessionId - Session whose selection changes.
-     * @param hostId - saved host id to bind, or null to return to the fallback host.
+     * @param hostId - saved host id to bind, or null to return the Session to the default host.
      * @param hosts - saved hosts, used to validate a non-null host id.
      * @returns the stored host id, or null when cleared.
      */
@@ -159,10 +193,14 @@ export function createSessionHostStore(filePath) {
         }
       }
       const result = writes.catch(() => {}).then(async () => {
-        const map = await readMap()
-        if (hostId === null || hostId === undefined) delete map[sessionId]
-        else map[sessionId] = hostId
-        await writeMap(map)
+        const state = await readState()
+        if (hostId === null || hostId === undefined) {
+          delete state.sessions[sessionId]
+        } else {
+          state.sessions[sessionId] = hostId
+          state.lastSelected = hostId
+        }
+        await writeState(state)
         return hostId ?? null
       })
       writes = result.catch(() => {})
@@ -174,10 +212,15 @@ export function createSessionHostStore(filePath) {
 /**
  * Sanitized hosts offered by the Session host selector.
  * @param hosts - saved hosts.
- * @returns ids, names, origins, and the fallback host id.
+ * @param lastSelected - most recently selected host id, or null/undefined when none was recorded.
+ * @returns ids, names, origins, and the host id a Session without its own selection uses.
  */
-export function hostOptionsOf(hosts) {
-  const active = fallbackVosHost(hosts)
+export function hostOptionsOf(hosts, lastSelected) {
+  const inherited = typeof lastSelected === 'string' && lastSelected !== ''
+    ? hosts.find(host => host.id === lastSelected
+      && typeof host.password === 'string' && host.password !== '')
+    : undefined
+  const active = inherited ?? fallbackVosHost(hosts)
   return {
     activeId: active?.id ?? null,
     hosts: hosts.map(({ id, name, origin, username }) => ({

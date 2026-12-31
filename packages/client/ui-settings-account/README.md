@@ -28,7 +28,7 @@ A new account-model sign-in-required event displays “Model unavailable. Please
 <a id="use-this-package"></a>
 ## Use this package
 
-Desktop also registers VOS hosts and MiniSkydive sections when the preload exposes `dshDesktop.desktopVos`; they open the desktop-owned VOS host manager and MiniSkydive settings windows through that bridge. When that bridge also exposes `listHosts`, `sessionHost`, and `setSessionHost`, the composer tool row registers a **VOS host** selector bound to the current Session; changing it stores the choice through the desktop runtime and dispatches `dsh-vos-host-changed` in the page so VOS lists cached for the previous host refetch.
+Desktop also registers VOS hosts and MiniSkydive sections when the preload exposes `dshDesktop.desktopVos`; they open the desktop-owned VOS host manager and MiniSkydive settings windows through that bridge. When that bridge also exposes `listHosts`, `sessionHost`, and `setSessionHost`, the composer tool row registers a **VOS host** selector bound to the current Session; a Session without its own choice displays the most recently selected host. Changing the selector stores the choice through the desktop runtime and dispatches `dsh-vos-host-changed` in the page so VOS lists cached for the previous host refetch.
 
 Settings, feedback and sign-in actions use 14px shared Regular icons with 1px strokes. The package-local logout icon uses the same size and fixed stroke weight without a separately positioned inner SVG. The sign-in dialog aligns the trailing edges of its close button and footer actions with a shared 24px inset.
 
