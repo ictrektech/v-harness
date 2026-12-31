@@ -11,6 +11,8 @@ const thread = $('thread')
 let selected, revision = 0, last, current
 const route = $('route')
 route.options[0].text=query.get('host') || 'Local'
+const providers={Mesh:'Token Mesh',Zen:'OpenCode Zen'}
+const chatMode=()=>['Direct chat only','仅模型对话','僅模型對話','モデルとの対話のみ','모델 채팅 전용','Только чат с моделью','Discussion sans agent'][ui.index()]
 const hasHost = !!query.get('host')
 route.options[0].disabled = route.options[0].hidden = !hasHost
 route.value=hasHost?'Local':'direct'
@@ -31,6 +33,7 @@ function labels() {
   $('services').textContent=t('Refresh my OpenBot services','刷新我的 OpenBot 服务')
   $('createKey').textContent=t('Sign in with Console and create a Token Mesh key','使用 Console 登录并创建 Token Mesh 密钥')
   for(const [id,en,zh] of directoryLabels)$(id).textContent=t(en,zh)
+  route.querySelector('option[value="chat"]').text=chatMode()
   route.options[1].text=t('OpenBot Cloud / self-hosted','OpenBot 云端或自托管')
   route.ariaLabel=t('Connection','连接位置')
   $('settings').title = $('settings').ariaLabel = t('Connection settings','连接设置')
@@ -79,7 +82,7 @@ function settings() {
   $('createKey').hidden=selected!=='Mesh'
   $('catalogue').replaceChildren()
   if(model){
-    $('name').textContent=route.selectedOptions[0].text
+    $('name').textContent=providers[selected]
     $('destination').textContent=t('Chat model ID','对话模型 ID')
     $('hint').textContent=t('Import your key and load models. Direct chat sends messages to the selected provider.','导入个人密钥后加载模型。直接问答会向所选服务发送消息。')
   }
@@ -106,7 +109,7 @@ function paint(view) {
       const empty = document.createElement('div')
       empty.className = 'empty'
       const title = document.createElement('strong')
-      title.textContent = view.configured ? t('What can I help with?','今天想做什么？') : t('Connect ','连接 ')+route.selectedOptions[0].text
+      title.textContent = view.configured ? t('What can I help with?','今天想做什么？') : t('Connect ','连接 ')+(providers[selected]||route.selectedOptions[0].text)
       empty.append(title,view.configured ? (route.selectedOptions[0].text) :
         t('Set up the selected connection.','请配置所选连接。'))
       if (!view.configured) empty.append(button(t('Set up connection','设置连接'),settings))
@@ -116,8 +119,15 @@ function paint(view) {
         thread.append(welcome)
       }else thread.append(empty)
     }
-    for (const item of view.history) {
-      if (!item.text) continue
+    for (const [i,item] of view.history.entries()) {
+      if (!item.text) {
+        if(!item.user&&i<view.history.length-1){
+          const missing=document.createElement('small')
+          missing.textContent=t('Task failed or returned no text','任务失败或没有返回文本')
+          thread.append(missing)
+        }
+        continue
+      }
       const bubble = document.createElement('article')
       if (item.user) bubble.className='user'
       if(!item.user&&window.viviMarkdown)window.viviMarkdown(bubble,item.text)
@@ -151,6 +161,8 @@ function paint(view) {
   $('cloudModel').hidden=!['Mesh','Zen'].includes(selected)
   $('cloudModel').textContent=t('Model','模型')+' · '+(view.target||t('Choose model','选择模型'))
   $('cloudModel').disabled=view.busy
+  if(Object.hasOwn(providers,selected)&&!status.textContent)
+    status.textContent=chatMode()+' · '+providers[selected]+' · '+(selected==='Zen'?'opencode.ai':'token.ictrek.com')
   choice.disabled=view.busy || view.paused || !choice.value
   $('settings').disabled=view.busy
   $('send').disabled=view.busy || view.paused || !box.value.trim()
@@ -196,6 +208,19 @@ async function switchBot() {
   $('reload').title=$('reload').ariaLabel=t('Refresh models and hosts','刷新模型与主机')
   $('modelLabel').textContent=t('Model','模型')
   const local=route.value==='Local'
+  $('reload').hidden=route.value==='chat'
+  if(route.value==='chat'){
+    $('picker').hidden=false
+    $('modelLabel').textContent=['Provider','模型服务','模型服務','モデル提供元','모델 제공자','Провайдер','Fournisseur'][ui.index()]
+    choice.replaceChildren(...Object.entries(providers).map(([id,name])=>new Option(name,id)))
+    const saved=sessionStorage.getItem('chat-provider')
+    if(Object.hasOwn(providers,saved))choice.value=saved
+    choice.onchange=()=>{
+      sessionStorage.setItem('chat-provider',choice.value)
+      return activate(choice.value)
+    }
+    return choice.onchange()
+  }
   if(!vos&&!local){
     return activate(route.value==='direct'?'OpenBot':route.value)
   }
@@ -234,6 +259,12 @@ async function switchBot() {
     $('status').textContent=t('Check VOS sign-in and V-Scheduler availability, then refresh.','请检查 VOS 登录状态和 V-Scheduler 服务，然后刷新。')
     return
   }
+  if(local){
+    const group=document.createElement('optgroup')
+    group.label=chatMode()
+    for(const [id,name] of Object.entries(providers))group.append(new Option(name,id))
+    choice.append(group)
+  }
   const saved=sessionStorage.getItem('model-'+id)
   if(saved && [...choice.options].some(o=>o.value===saved))choice.value=saved
   else if(!local||saved){
@@ -243,6 +274,11 @@ async function switchBot() {
   choice.disabled=false
   choice.onchange=()=>{
     if(!choice.value)return activate(null)
+    if(local&&Object.hasOwn(providers,choice.value)){
+      sessionStorage.setItem('chat-provider',choice.value)
+      route.value='chat'
+      return switchBot()
+    }
     sessionStorage.setItem('model-'+id,choice.value)
     activate(choice.value)
   }
@@ -250,7 +286,11 @@ async function switchBot() {
   if(!choice.value)thread.append(ui.welcome())
 }
 async function reloadHosts(){
-  const wanted=sessionStorage.getItem('route')||route.value
+  let wanted=sessionStorage.getItem('route')||route.value
+  if(Object.hasOwn(providers,wanted)){
+    sessionStorage.setItem('chat-provider',wanted)
+    wanted='chat'
+  }
   const group=document.createElement('optgroup')
   group.label=t('VOS hosts','VOS 主机')
   try{
@@ -369,7 +409,7 @@ quote.onclick=async()=>{
     input.dispatchEvent(new Event('input'))
     input.focus()
     input.setSelectionRange(input.value.length,input.value.length)
-    $('status').textContent=t('Review and edit before sending to ','请核对摘录，发送目标为 ')+route.selectedOptions[0].text
+    $('status').textContent=t('Review and edit before sending to ','请核对摘录，发送目标为 ')+(providers[selected]||route.selectedOptions[0].text)
   }catch{$('status').textContent=t('No single visible conversation found.','未找到唯一可见的对话。')}
 }
 
