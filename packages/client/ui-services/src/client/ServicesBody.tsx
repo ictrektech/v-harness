@@ -78,6 +78,8 @@ export function ServicesBody({ useTabInfo, useStore, actions, t, useSessions }: 
   /** The row whose menu is open, or undefined while every menu is closed. */
   const [menuPort, setMenuPort] = useState<number | undefined>(undefined)
   const mounted = useRef(true)
+  /** Monotonic read token so a late answer from the previous VOS host is dropped. */
+  const readSeq = useRef(0)
 
   useEffect(() => {
     mounted.current = true
@@ -87,12 +89,13 @@ export function ServicesBody({ useTabInfo, useStore, actions, t, useSessions }: 
   }, [])
 
   const read = useCallback(async (): Promise<void> => {
+    const seq = ++readSeq.current
     try {
       const services = await fetchServices(sessionId)
-      if (!mounted.current || tab.signal.aborted) return
+      if (!mounted.current || tab.signal.aborted || seq !== readSeq.current) return
       actions.set(services)
     } catch (error) {
-      if (!mounted.current || tab.signal.aborted) return
+      if (!mounted.current || tab.signal.aborted || seq !== readSeq.current) return
       actions.failed(t('error.unavailable', { message: error instanceof Error ? error.message : String(error) }))
     }
   }, [tab, actions, sessionId, t])
@@ -101,6 +104,12 @@ export function ServicesBody({ useTabInfo, useStore, actions, t, useSessions }: 
     void read()
     const timer = setInterval(() => { void read() }, REFRESH_MS)
     return () => { clearInterval(timer) }
+  }, [read])
+
+  useEffect(() => {
+    const onHostChanged = (): void => { void read() }
+    window.addEventListener('dsh-vos-host-changed', onHostChanged)
+    return () => { window.removeEventListener('dsh-vos-host-changed', onHostChanged) }
   }, [read])
 
   const run = useCallback((port: number, action: Pending['action'], name: string): void => {

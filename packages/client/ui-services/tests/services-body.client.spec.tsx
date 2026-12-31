@@ -96,6 +96,22 @@ describe('the services panel', () => {
     })
   })
 
+  it('re-reads on a VOS host change and drops the previous host answer', async () => {
+    const pending: Array<(services: readonly ServiceEntry[]) => void> = []
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => {
+      pending.push((services) => { resolve(new Response(JSON.stringify({ services }), { status: 200 })) })
+    })))
+    const { props, actions } = setup([])
+    render(<ServicesBody {...props} />)
+    await waitFor(() => { expect(pending).toHaveLength(1) })
+    window.dispatchEvent(new CustomEvent('dsh-vos-host-changed'))
+    await waitFor(() => { expect(pending).toHaveLength(2) })
+    pending[1]!([service({ name: 'newapp' })])
+    await waitFor(() => { expect(actions.set).toHaveBeenCalledWith([expect.objectContaining({ name: 'newapp' })]) })
+    pending[0]!([service({ name: 'oldapp' })])
+    await waitFor(() => { expect(actions.set).toHaveBeenCalledTimes(1) })
+  })
+
   it('confirms before removing a service and reports a refused removal', async () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {

@@ -133,6 +133,21 @@ describe('the MCPHub service page', () => {
     expect(loadTools).toHaveBeenCalledTimes(1)
   })
 
+  it('reloads the list and drops cached tools when the VOS host changes', async () => {
+    const load = vi.fn(async () => SNAPSHOT)
+    const loadTools = vi.fn(async () => TOOLS)
+    const view = render(<McphubPage {...props(load, { loadTools })} />)
+    await waitFor(() => { expect(view.getByText('amap')).toBeTruthy() })
+    fireEvent.click(view.getAllByRole('button', { name: '工具' })[0]!)
+    await waitFor(() => { expect(loadTools).toHaveBeenCalledTimes(1) })
+
+    window.dispatchEvent(new CustomEvent('dsh-vos-host-changed'))
+    await waitFor(() => { expect(load).toHaveBeenCalledTimes(2) })
+    fireEvent.click(view.getAllByRole('button', { name: '工具' })[0]!)
+    await waitFor(() => { expect(loadTools).toHaveBeenCalledTimes(2) })
+    await waitFor(() => { expect(view.getByText('amap-maps_geo')).toBeTruthy() })
+  })
+
   it('records the chosen services and tells the reader a restart applies them', async () => {
     const saveSelection = vi.fn(async () => undefined)
     const view = render(<McphubPage {...props(vi.fn(async () => SNAPSHOT), { saveSelection })} />)

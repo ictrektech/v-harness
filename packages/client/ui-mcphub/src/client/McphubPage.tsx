@@ -128,6 +128,8 @@ export function McphubPage({ load, loadTools, loadSelection, saveSelection, act:
   const [toolsPending, setToolsPending] = useState(false)
   const [toolsFailure, setToolsFailure] = useState<string | undefined>(undefined)
   const [open, setOpen] = useState<readonly string[]>([])
+  /** Invalidates in-flight tool previews when the Session switches VOS host. */
+  const toolsEpoch = useRef(0)
 
   const [saved, setSaved] = useState<readonly string[] | null>(null)
   const [mode, setMode] = useState<MountMode>('all')
@@ -182,6 +184,19 @@ export function McphubPage({ load, loadTools, loadSelection, saveSelection, act:
     return () => { live.current?.abort() }
   }, [refresh])
 
+  useEffect(() => {
+    const onHostChanged = (): void => {
+      toolsEpoch.current += 1
+      setTools(undefined)
+      setToolsFailure(undefined)
+      setToolsPending(false)
+      setOpen([])
+      refresh()
+    }
+    window.addEventListener('dsh-vos-host-changed', onHostChanged)
+    return () => { window.removeEventListener('dsh-vos-host-changed', onHostChanged) }
+  }, [refresh])
+
   const reload = useCallback((): void => {
     // A quiet re-read after an action: the list stays on screen (no reading
     // state), and the mounting choice the user may still be editing keeps
@@ -197,18 +212,23 @@ export function McphubPage({ load, loadTools, loadSelection, saveSelection, act:
       ? current.filter(entry => entry !== name)
       : [...current, name]))
     if (tools !== undefined || toolsPending) return
+    const epoch = toolsEpoch.current
     setToolsPending(true)
     setToolsFailure(undefined)
     void (sessionId === undefined ? loadTools() : loadTools(undefined, sessionId))
       .then((answer) => {
+        if (epoch !== toolsEpoch.current) return
         setTools(new Map(answer.servers.map(server => [server.name, server.tools])))
         if (!answer.available) setToolsFailure(t('unavailable'))
         else if (!answer.authorized) setToolsFailure(t('unauthorized'))
         else if (answer.error !== undefined) setToolsFailure(t('tools.failed', { message: answer.error }))
       }, (error: unknown) => {
+        if (epoch !== toolsEpoch.current) return
         setToolsFailure(t('tools.failed', { message: error instanceof Error ? error.message : String(error) }))
       })
-      .finally(() => { setToolsPending(false) })
+      .finally(() => {
+        if (epoch === toolsEpoch.current) setToolsPending(false)
+      })
   }, [tools, toolsPending, loadTools, sessionId, t])
 
   const pick = useCallback((name: string): void => {
