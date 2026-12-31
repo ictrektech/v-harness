@@ -6,7 +6,7 @@ import { once } from 'node:events';
 import { appendFile, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { exchangeCookie, isJailRefusal, LaunchRefusedError, waitForLaunchUrl } from './instances.mjs';
+import { exchangeCookie, isJailRefusal, LaunchRefusedError, LaunchTimeoutError, stopLaunchGroup, waitForLaunchUrl } from './instances.mjs';
 
 /**
  * Reserve a loopback port and hand it back unused, so a test can listen on it
@@ -85,7 +85,11 @@ test('fails fast when dsh exits and times out when no URL arrives', async () => 
 
     const alive = aliveProcess();
     try {
-      await assert.rejects(waitForLaunchUrl(alive, path, 0, 250), /timed out/);
+      await assert.rejects(waitForLaunchUrl(alive, path, 0, 250), (error) => {
+        assert.match(error.message, /timed out/);
+        assert.ok(error instanceof LaunchTimeoutError, 'a timeout is not a configuration error');
+        return true;
+      });
     } finally {
       alive.kill('SIGKILL');
     }
@@ -140,6 +144,36 @@ test('a jail refusal is reported instead of stepping the configuration ladder', 
   assert.equal(isJailRefusal(new LaunchRefusedError('exited by itself', 0)), false);
   assert.equal(isJailRefusal(new LaunchRefusedError('killed', null)), false);
   assert.equal(isJailRefusal(new Error('vh-jail: refused')), false);
+  assert.equal(isJailRefusal(new LaunchTimeoutError('timed out waiting for the dsh launch URL')), false);
+});
+
+test('stopping a timed-out launch kills the whole process group', async () => {
+  const child = spawn(process.execPath, ['-e',
+    "const { spawn } = require('node:child_process');" +
+    "const inner = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });" +
+    "process.stdout.write(String(inner.pid));" +
+    "setInterval(() => {}, 1000);"], { detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
+  let text = '';
+  child.stdout.on('data', (chunk) => { text += chunk; });
+  try {
+    while (!/^\d+$/.test(text)) await new Promise((resolve) => { setTimeout(resolve, 20); });
+    const innerPid = Number(text);
+    await stopLaunchGroup(child);
+    let alive = true;
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      try {
+        process.kill(innerPid, 0);
+        await new Promise((resolve) => { setTimeout(resolve, 25); });
+      } catch {
+        alive = false;
+        break;
+      }
+    }
+    assert.equal(alive, false, 'the inner process must not survive the launch group');
+  } finally {
+    try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ }
+    child.stdout.destroy();
+  }
 });
 
 test('retries a refused dial until the freshly printed listener answers', async () => {

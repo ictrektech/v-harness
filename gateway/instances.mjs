@@ -24,7 +24,7 @@ import { join } from 'node:path';
 import { lookup } from 'node:dns/promises';
 import { instanceAddress, tenantLoopback } from './addressing.mjs';
 import { rememberProfile, restoreProfile } from './last-good.mjs';
-import { capabilitiesPluginShipped, syncPlugins } from './plugins.mjs';
+import { capabilitiesPluginShipped, refreshProfileLockfileInBackground, syncPlugins } from './plugins.mjs';
 import { deploymentTrustPatch, dropTrustPatch } from './deployment-trust.mjs';
 import {
   CAPABILITY_ENV,
@@ -45,11 +45,13 @@ import {
   readRegistry, writeRegistry,
 } from './instance-state.mjs';
 
-// A cold dsh boot spends tens of seconds on plugin and session setup before it
-// announces its listener. A tight budget turns a merely slow boot into a
-// sign-in failure, and the retry it triggers competes with the boot it just
-// abandoned.
-const LAUNCH_TIMEOUT_MS = 90_000;
+// A cold dsh boot reads the runtime and the plugin tree from disk before it
+// announces its listener; on a slow deployment that takes far longer than a
+// warm restart, and a tight budget turns a merely slow boot into a sign-in
+// failure. A timeout is retried once with the same configuration (the first
+// attempt's reads are cached by then) and never walks the configuration ladder,
+// which exists for a launch that exits with an error.
+const LAUNCH_TIMEOUT_MS = 300_000;
 /** One loopback round trip: a slow exchange means the instance is not answering. */
 const EXCHANGE_TIMEOUT_MS = 15_000;
 /**
@@ -260,6 +262,72 @@ export function isJailRefusal(error) {
 }
 
 /**
+ * A launch that was still running when the boot budget ran out.
+ *
+ * This is not a configuration error: the child is alive and its own reads are
+ * cached by the time it is stopped, so the same configuration is retried once
+ * instead of stepping the configuration ladder.
+ */
+export class LaunchTimeoutError extends Error {
+  /**
+   * @param {string} message
+   */
+  constructor(message) {
+    super(message);
+    this.name = 'LaunchTimeoutError';
+  }
+}
+
+/**
+ * Signal the whole process group of a jail launch.
+ *
+ * The jail is spawned detached, so it leads its own process group and dsh
+ * inherits that group. Signalling only the outer vh-jail shell leaves dsh
+ * running inside its pid namespace, where it later binds the port a retry
+ * already took (EADDRINUSE).
+ * @param {import('node:child_process').ChildProcess} child - the spawned jail.
+ * @param {NodeJS.Signals} signal
+ * @returns {void}
+ */
+function signalLaunchGroup(child, signal) {
+  if (child.pid === undefined) return;
+  try {
+    process.kill(-child.pid, signal);
+  } catch (error) {
+    if (/** @type {{ code?: string }} */ (error)?.code !== 'ESRCH') throw error;
+  }
+}
+
+/**
+ * Wait for the outer jail process to exit.
+ * @param {import('node:child_process').ChildProcess} child
+ * @param {number} timeoutMs
+ * @returns {Promise<boolean>} whether the process exited within the budget.
+ */
+async function waitForExit(child, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null || child.signalCode !== null) return true;
+    await new Promise((resolve) => { setTimeout(resolve, 25); });
+  }
+  return child.exitCode !== null || child.signalCode !== null;
+}
+
+/**
+ * Stop a launch that will not be adopted, signalling its whole process group.
+ * @param {import('node:child_process').ChildProcess} child - the spawned jail.
+ * @returns {Promise<void>} resolves once the process group was signalled and
+ *   the outer process exited (or the kill budget elapsed).
+ */
+export async function stopLaunchGroup(child) {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  signalLaunchGroup(child, 'SIGTERM');
+  if (await waitForExit(child, 3_000)) return;
+  signalLaunchGroup(child, 'SIGKILL');
+  await waitForExit(child, 1_000);
+}
+
+/**
  * The last line this attempt appended to its log.
  *
  * A process that never reached dsh has no error object to report: vh-jail
@@ -347,7 +415,7 @@ export async function waitForLaunchUrl(child, logPath, fromOffset, timeoutMs) {
     }
     await new Promise((resolve) => { setTimeout(resolve, 100); });
   }
-  throw new Error('timed out waiting for the dsh launch URL');
+  throw new LaunchTimeoutError('timed out waiting for the dsh launch URL');
 }
 
 /**
@@ -941,7 +1009,9 @@ async function launch(options) {
     /** @type {import('node:child_process').ChildProcess} */
     let child;
     try {
-      child = spawn(JAIL_BIN, argv, { ...launchOptions, stdio: ['ignore', logFd, logFd] });
+      // Detached so the jail leads its own process group and a failed launch
+      // can stop the whole tree (see stopLaunchGroup).
+      child = spawn(JAIL_BIN, argv, { ...launchOptions, detached: true, stdio: ['ignore', logFd, logFd] });
     } finally {
       closeSync(logFd);
     }
@@ -954,7 +1024,7 @@ async function launch(options) {
       console.log(`instance spawn for ${account} took ${String(Date.now() - spawnedAt)}ms`);
       return { child, launchUrl };
     } catch (error) {
-      child.kill('SIGTERM');
+      await stopLaunchGroup(child);
       throw error;
     }
   };
@@ -985,16 +1055,40 @@ async function launch(options) {
       launchFailures.set(record.subject, reason);
       throw new Error(`${reason} (log: ${paths.log})`);
     };
+    let timeoutRetried = false;
+    /**
+     * Spawn once; a timeout retries the same configuration once.
+     *
+     * A timeout is not evidence that the configuration is wrong: a cold boot
+     * can outlast the budget on a slow disk, and the timed-out process's own
+     * reads are cached by the time the retry starts. The configuration ladder
+     * below exists for a launch that exits with an error, not for a slow one.
+     * @param {string[]} argv
+     * @returns {Promise<{ child: import('node:child_process').ChildProcess, launchUrl: string }>}
+     */
+    const startWithTimeoutRetry = async (argv) => {
+      try {
+        return await startOnce(argv);
+      } catch (error) {
+        if (error instanceof LaunchTimeoutError && !timeoutRetried) {
+          timeoutRetried = true;
+          console.error(`launch timed out for ${account}, retrying the same launch:`, note(error));
+          return startOnce(argv);
+        }
+        throw error;
+      }
+    };
 
     try {
       Object.assign(launchOptions.env, mcphubChoice.env ?? {});
-      return await startOnce(launchArgsFor(mcphubChoice));
+      return await startWithTimeoutRetry(launchArgsFor(mcphubChoice));
     } catch (error) {
       console.error(`launch failed for ${account}:`, note(error));
       // The jail refused the host, not the configuration: every rung below would
       // rewrite a setting this tenant is entitled to keep, for a cause none of
-      // them can change.
-      if (isJailRefusal(error)) giveUp();
+      // them can change. A timeout is the same: a slow cold boot is not a bad
+      // configuration, so it reports itself instead of stepping down.
+      if (isJailRefusal(error) || error instanceof LaunchTimeoutError) giveUp();
     }
 
     // The service choice is a preference, so it goes first: an owner who picked
@@ -1010,6 +1104,7 @@ async function launch(options) {
         return await startOnce(launchArgsFor({}));
       } catch (error) {
         console.error(`launch without the MCP service choice failed for ${account}:`, note(error));
+        if (error instanceof LaunchTimeoutError) giveUp();
       }
     }
 
@@ -1025,6 +1120,7 @@ async function launch(options) {
         return await startOnce(launchArgsFor({}));
       } catch (error) {
         console.error(`launch without the plugin trust overlay failed for ${account}:`, note(error));
+        if (error instanceof LaunchTimeoutError) giveUp();
       }
     }
 
@@ -1041,6 +1137,7 @@ async function launch(options) {
       }
     } catch (error) {
       console.error(`last known good profile not restored for ${account}:`, note(error));
+      if (error instanceof LaunchTimeoutError) giveUp();
     }
 
     return giveUp();
@@ -1088,6 +1185,10 @@ async function launch(options) {
       console.error(`last known good profile not recorded for ${account}:`, error?.message ?? error);
     });
     launchFailures.delete(record.subject);
+    // The lockfile refresh only matters to later plugin installs and can take
+    // tens of seconds on a slow uplink; run it now that dsh is serving instead
+    // of holding the cold boot on pnpm. The sync wrote the marker this reads.
+    void refreshProfileLockfileInBackground({ home: paths.home, linuxName: account, uid: record.uid });
     return {
       subject: record.subject,
       linuxName: account,
@@ -1101,7 +1202,7 @@ async function launch(options) {
       starting: undefined,
     };
   } catch (error) {
-    child.kill('SIGTERM');
+    await stopLaunchGroup(child);
     const detail = error instanceof Error ? error.message : String(error);
     // The jail can die without writing anything to its own log, so the log path
     // is the only pointer an operator has from the gateway's line.

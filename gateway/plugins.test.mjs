@@ -42,9 +42,11 @@ async function packageDir(dir, name, version) {
 const plugins = await mkdtemp(join(tmpdir(), 'vh-plugins-'));
 const agent = await mkdtemp(join(tmpdir(), 'vh-agent-plugins-'));
 const installation = await mkdtemp(join(tmpdir(), 'vh-installation-'));
+const stampsFile = join(await mkdtemp(join(tmpdir(), 'vh-plugin-stamps-')), 'plugin-stamps.json');
 process.env.VH_PLUGIN_DIR = plugins;
 process.env.VH_AGENT_PLUGIN_DIR = agent;
 process.env.VH_DSH_MODULES_DIR = installation;
+process.env.VH_PLUGIN_STAMPS_FILE = stampsFile;
 for (const name of MANAGED) {
   await packageDir(join(plugins, name), name, '0.2.1-rc.2');
   await packageDir(join(installation, name), name, '0.2.1-rc.2');
@@ -62,12 +64,13 @@ await writeFile(join(agent, 'node_modules', 'dsh-mnemon', 'package.json'), JSON.
 await packageDir(join(agent, 'node_modules', 'dsh-mnemon-source-runtime'), 'dsh-mnemon-source-runtime', '0.5.21');
 await packageDir(join(agent, 'node_modules', 'vh-agent-plugins'), 'vh-agent-plugins', '0.0.0');
 
-const { syncPlugins } = await import('./plugins.mjs');
+const { refreshProfileLockfileInBackground, syncPlugins, writePluginStamps } = await import('./plugins.mjs');
 
 // Module-level fixtures used to leak a fresh set of temp directories on every
 // test run; the suite is run often enough that /tmp filled with them.
 after(async () => {
   await Promise.all([plugins, agent, installation].map((dir) => rm(dir, { recursive: true, force: true })));
+  await rm(join(stampsFile, '..'), { recursive: true, force: true });
 });
 
 /**
@@ -203,6 +206,81 @@ test('a stage that failed inside the sync is reported, not swallowed', async () 
     assert.equal(await syncPlugins(user), false);
   } finally {
     await writeFile(manifestPath, original);
+    await rm(user.home, { recursive: true, force: true });
+  }
+});
+
+test('a build-time stamp manifest is written and used instead of walking the payload', async () => {
+  const report = await writePluginStamps({ pluginRoot: plugins, agentRoot: agent, out: stampsFile });
+  for (const name of MANAGED) {
+    assert.equal(typeof report.client[name], 'string', name);
+  }
+  assert.equal(typeof report.agent['vh-agent-plugins'], 'string');
+  assert.equal(typeof report.agent['dshmarket'], 'string');
+  const written = JSON.parse(await readFile(stampsFile, 'utf8'));
+  assert.deepEqual(written, report);
+
+  const user = await tenant();
+  assert.equal(await syncPlugins(user), true);
+  const layerStamps = JSON.parse(await readFile(join(user.home, '.dsh', 'profiles', 'node_modules', '@deepseek-ai', '.vh-sync.json'), 'utf8'));
+  assert.equal(layerStamps[MANAGED[0]], report.client[MANAGED[0]], 'the layer ledger records the build-time stamp');
+  const agentStamps = JSON.parse(await readFile(join(user.profile, '.vh-agent-sync.json'), 'utf8'));
+  assert.equal(agentStamps['vh-agent-plugins'], report.agent['vh-agent-plugins'], 'the profile ledger records the build-time stamp');
+
+  // With the manifest present the sync trusts it instead of re-walking the
+  // payload: a source edit the image build did not stamp is not seen as stale.
+  const source = join(agent, 'node_modules', 'vh-agent-plugins', 'lib', 'index.js');
+  await writeFile(source, 'unrecorded');
+  try {
+    assert.equal(await syncPlugins(user), true);
+    assert.equal(
+      await readFile(join(user.home, '.dsh', 'profiles', 'node_modules', 'vh-agent-plugins', 'lib', 'index.js'), 'utf8'),
+      '',
+      'the recorded stamp decides, not a source walk',
+    );
+  } finally {
+    await writeFile(source, '');
+    await rm(user.home, { recursive: true, force: true });
+  }
+});
+
+test('a manifest change marks the lockfile stale instead of running pnpm during the sync', async () => {
+  const user = await tenant();
+  process.env.VH_LOCKFILE_REFRESH = 'on';
+  try {
+    assert.equal(await syncPlugins(user), true);
+    assert.equal(existsSync(join(user.profile, '.vh-lockfile-stale')), true, 'the refresh is pending');
+    assert.equal(existsSync(join(user.profile, 'pnpm-lock.yaml')), false, 'pnpm did not run before the launch');
+  } finally {
+    process.env.VH_LOCKFILE_REFRESH = 'off';
+    await rm(user.home, { recursive: true, force: true });
+  }
+});
+
+test('the background refresh clears the marker and keeps it when pnpm fails', async () => {
+  const bin = await mkdtemp(join(tmpdir(), 'vh-pnpm-bin-'));
+  const originalPath = process.env.PATH;
+  const user = await tenant();
+  process.env.VH_LOCKFILE_REFRESH = 'on';
+  try {
+    assert.equal(await syncPlugins(user), true);
+    const marker = join(user.profile, '.vh-lockfile-stale');
+    assert.equal(existsSync(marker), true);
+    await writeFile(join(bin, 'pnpm'), '#!/bin/sh\nprintf "lockfileVersion: 9\\n" > pnpm-lock.yaml\n', { mode: 0o755 });
+    process.env.PATH = `${bin}:${originalPath}`;
+    await refreshProfileLockfileInBackground(user);
+    assert.equal(existsSync(marker), false, 'a successful refresh clears the marker');
+    assert.equal(existsSync(join(user.profile, 'pnpm-lock.yaml')), true, 'pnpm ran in the profile directory');
+
+    // A failed refresh leaves the marker so the next launch retries.
+    await writeFile(marker, 'pending\n');
+    await writeFile(join(bin, 'pnpm'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+    await refreshProfileLockfileInBackground(user);
+    assert.equal(existsSync(marker), true, 'a failed refresh keeps the marker');
+  } finally {
+    process.env.VH_LOCKFILE_REFRESH = 'off';
+    process.env.PATH = originalPath;
+    await rm(bin, { recursive: true, force: true });
     await rm(user.home, { recursive: true, force: true });
   }
 });

@@ -37,6 +37,9 @@ const PLUGIN_ROOT = process.env.VH_PLUGIN_DIR ?? '/opt/v-harness/plugins'
 /** Where the image puts the built agent-side tool plugins and their carrier. */
 export const AGENT_PLUGIN_ROOT = process.env.VH_AGENT_PLUGIN_DIR ?? '/opt/v-harness/agent-plugins'
 
+/** Per-package payload stamps written at image build time, so a launch does not walk the trees. */
+const PLUGIN_STAMPS_FILE = process.env.VH_PLUGIN_STAMPS_FILE ?? '/opt/v-harness/plugin-stamps.json'
+
 /** The carrier bundle that mounts the agent-side plugin rows. */
 const AGENT_BUNDLE_NAME = 'vh-agent-plugins'
 
@@ -288,17 +291,16 @@ export async function syncPlugins(user) {
   // The stages above may have moved manifest versions the profile's lockfile
   // cannot know about. dsh's plugin updater refuses to operate while the
   // lockfile and node_modules disagree — it cannot prove where the installed
-  // package came from, so a failed update could not be rolled back. Refresh
-  // the lockfile last, once the manifest is final; node_modules is untouched.
+  // package came from, so a failed update could not be rolled back. The
+  // refresh resolves the whole dependency graph and cost 12-30s on a slow
+  // uplink, while dsh boots without a current lockfile: a marker records the
+  // need and the launch refreshes in the background once the instance serves.
   if ((agentPluginsCopied || bundlesChanged) && process.env.VH_LOCKFILE_REFRESH !== 'off') {
     try {
       const profile = join(user.home, '.dsh', 'profiles', 'web')
-      await timed('lockfile', () => refreshProfileLockfile(profile))
-      await chownTo(join(profile, 'pnpm-lock.yaml'), user.uid, user.linuxName)
+      await timed('lockfile', () => markLockfileStale(profile))
     } catch (error) {
-      // A failed refresh only leaves the updater's own refusal in place; the
-      // next boot retries. It must not turn capability delegation off.
-      console.error(`profile lockfile refresh failed for ${user.linuxName}:`, error.message)
+      console.error(`profile lockfile marker failed for ${user.linuxName}:`, error.message)
     }
   }
   // One line per sync, with its stages: a cold boot is the slowest path a user
@@ -321,7 +323,7 @@ export async function syncPlugins(user) {
  * @param {string} root - source directory.
  * @returns {Promise<string>} a comparable stamp.
  */
-async function treeStamp(root) {
+export async function treeStamp(root) {
   let count = 0
   let bytes = 0
   /** @param {string} dir */
@@ -357,6 +359,30 @@ async function readStamps(path) {
     return parsed !== null && typeof parsed === 'object' ? parsed : {}
   } catch {
     return {}
+  }
+}
+
+/**
+ * Read the per-package payload stamps the image build wrote.
+ *
+ * The manifest summarizes every payload package (file count, total bytes,
+ * package version) at image build time, so a launch compares against it
+ * instead of stat-walking both payload trees on a slow disk. A deployment
+ * without the manifest falls back to walking the source trees.
+ * @param {string} path - the manifest file.
+ * @returns {Promise<{client: Record<string, string>, agent: Record<string, string>} | undefined>}
+ *   the recorded stamps, or undefined when the file is absent or unusable.
+ */
+async function readPluginStamps(path) {
+  try {
+    const parsed = JSON.parse(await readFile(path, 'utf8'))
+    const client = parsed?.client
+    const agent = parsed?.agent
+    if (client === null || typeof client !== 'object') return undefined
+    if (agent === null || typeof agent !== 'object') return undefined
+    return { client, agent }
+  } catch {
+    return undefined
   }
 }
 
@@ -488,6 +514,7 @@ export async function syncClientPlugins(user) {
   }
   const stampPath = join(modules, '.vh-sync.json')
   const stamps = await readStamps(stampPath)
+  const builtStamps = await readPluginStamps(PLUGIN_STAMPS_FILE)
   const declaredDeps = await readProfileDependencies(profile)
   let copied = false
   let stampDirty = false
@@ -495,7 +522,7 @@ export async function syncClientPlugins(user) {
     for (const name of deployed) {
       const target = join(modules, name)
       const source = join(PLUGIN_ROOT, name)
-      const stamp = await treeStamp(source)
+      const stamp = builtStamps?.client?.[name] ?? await treeStamp(source)
       if (stamps[name] === stamp && (await exists(join(target, 'package.json')))) {
         await clearLegacyCopy(profile, `@deepseek-ai/${name}`, declaredDeps)
         continue
@@ -578,6 +605,7 @@ async function syncAgentPlugins(user) {
   await chownDir(profileModules, user.uid, user.linuxName)
   const agentStampPath = join(profile, '.vh-agent-sync.json')
   const stamps = await readStamps(agentStampPath)
+  const builtStamps = await readPluginStamps(PLUGIN_STAMPS_FILE)
   const declaredDeps = await readProfileDependencies(profile)
   let copiedLayer = false
   let copiedProfile = false
@@ -604,7 +632,7 @@ async function syncAgentPlugins(user) {
     // manifest entry goes away this boot, so stage the layer copy now instead
     // of trusting a stamp recorded for the old profile-scoped copy.
     const migrating = !declared && PAYLOAD_ONLY_PLUGINS.has(name) && declaredDeps[name] !== undefined
-    const stamp = await treeStamp(join(payloadModules, relative))
+    const stamp = builtStamps?.agent?.[relative] ?? await treeStamp(join(payloadModules, relative))
     const stale = migrating || stamps[relative] !== stamp || !(await exists(join(target, 'package.json')))
     if (stale) {
       try {
@@ -639,6 +667,12 @@ async function syncAgentPlugins(user) {
 /** How long the lockfile-only refresh may run before it counts as failed. */
 const LOCKFILE_REFRESH_TIMEOUT_MS = 120_000
 
+/** Marker file that records a pending lockfile refresh for one profile. */
+const LOCKFILE_MARKER = '.vh-lockfile-stale'
+
+/** Single-flight background lockfile refreshes, keyed by profile directory. */
+const lockfileRefreshes = new Map()
+
 /**
  * Regenerate one profile's pnpm lockfile against its manifest, without
  * touching node_modules.
@@ -671,6 +705,57 @@ function refreshProfileLockfile(profile) {
 }
 
 /**
+ * Record that one profile's lockfile needs a refresh after a manifest change.
+ * @param {string} profile - the tenant profile directory.
+ * @returns {Promise<void>}
+ */
+async function markLockfileStale(profile) {
+  await writeFile(join(profile, LOCKFILE_MARKER), `${new Date().toISOString()}\n`, { mode: 0o600 })
+}
+
+/**
+ * Refresh a tenant profile's pnpm lockfile once its dsh is serving.
+ *
+ * Runs after the launch instead of before the spawn: the refresh resolves the
+ * whole dependency graph and cost 12-30s on a slow uplink, while dsh boots
+ * without a current lockfile. The marker written by the sync keeps a failed or
+ * interrupted refresh pending for the next launch. Failures are logged and
+ * leave the marker in place; the caller never has to await this.
+ * @param {{
+ *   home: string,
+ *   linuxName: string,
+ *   uid: number,
+ * }} user - the tenant whose profile lockfile to refresh.
+ * @returns {Promise<void>} resolves once the marker is cleared, the refresh
+ *   failed (marker kept), or there was nothing to do.
+ */
+export async function refreshProfileLockfileInBackground(user) {
+  if (process.env.VH_LOCKFILE_REFRESH === 'off') return
+  const profile = join(user.home, '.dsh', 'profiles', 'web')
+  const marker = join(profile, LOCKFILE_MARKER)
+  if (!(await exists(marker))) return
+  const running = lockfileRefreshes.get(profile)
+  if (running !== undefined) {
+    await running
+    return
+  }
+  const pending = (async () => {
+    try {
+      await refreshProfileLockfile(profile)
+      await chownTo(join(profile, 'pnpm-lock.yaml'), user.uid, user.linuxName)
+      await rm(marker, { force: true })
+      console.log(`profile lockfile refreshed for ${user.linuxName}`)
+    } catch (error) {
+      console.error(`profile lockfile refresh failed for ${user.linuxName}:`, error instanceof Error ? error.message : error)
+    } finally {
+      lockfileRefreshes.delete(profile)
+    }
+  })()
+  lockfileRefreshes.set(profile, pending)
+  await pending
+}
+
+/**
  * Staged payload package paths: top-level entries, with @scopes expanded.
  * @param {string} root - the payload's node_modules directory.
  * @returns {Promise<string[]>} package paths relative to the modules root,
@@ -695,6 +780,37 @@ async function stagedPackagePaths(root) {
     }
   }
   return paths.sort()
+}
+
+/**
+ * Write the per-package stamp manifest the gateway reads at launch.
+ *
+ * Run by the image build after the payload roots are in place. The stamps use
+ * the same {@link treeStamp} summary the sync ledger records, so a package is
+ * copied exactly when its image build changed, without the gateway walking the
+ * payload trees on every tenant launch.
+ * @param {{
+ *   pluginRoot: string,
+ *   agentRoot: string,
+ *   out: string,
+ * }} options - the client payload root, the agent payload root, and the
+ *   manifest path to write.
+ * @returns {Promise<{client: Record<string, string>, agent: Record<string, string>}>}
+ *   the written stamps.
+ */
+export async function writePluginStamps({ pluginRoot, agentRoot, out }) {
+  const client = {}
+  const deployed = (await readdir(pluginRoot, { withFileTypes: true }).catch(() => []))
+    .filter(entry => entry.isDirectory())
+    .map(entry => entry.name)
+  for (const name of deployed) client[name] = await treeStamp(join(pluginRoot, name))
+  const agent = {}
+  const modules = join(agentRoot, 'node_modules')
+  for (const relative of await stagedPackagePaths(modules)) {
+    agent[relative] = await treeStamp(join(modules, relative))
+  }
+  await writeFile(out, `${JSON.stringify({ client, agent })}\n`)
+  return { client, agent }
 }
 
 /**

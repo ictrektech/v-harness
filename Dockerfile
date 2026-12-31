@@ -436,6 +436,10 @@ COPY --from=plugins /build/apps/web/dist/ /usr/local/lib/node_modules/@deepseek-
 # plugins); gateway/plugins.mjs copies them into each tenant profile and
 # mounts the carrier before dsh starts.
 COPY --from=agent-plugins /build/agent-plugins/ /opt/v-harness/agent-plugins/
+# Per-package stamps the gateway compares against each tenant's sync ledger,
+# so a launch reads one manifest instead of stat-walking both payload trees.
+RUN node /opt/v-harness/gateway/plugin-stamps.mjs \
+      /opt/v-harness/plugins /opt/v-harness/agent-plugins /opt/v-harness/plugin-stamps.json
 COPY --from=openmotion /build/openmotion/app/ /usr/local/share/vh-openmotion/
 
 RUN chmod 0755 /opt/v-harness/bin/vh-userctl /opt/v-harness/bin/vh-file /opt/v-harness/bin/vh-jail \
