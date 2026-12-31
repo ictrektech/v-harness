@@ -2,6 +2,7 @@ import {completionBody} from './models.mjs'
 import {deviceDirectory} from './directory.mjs'
 import {randomUUID,createHash} from 'node:crypto'
 import {controller} from './controller.mjs'
+import {butlerContext,normalizeApps,withButler} from './butler.mjs'
 
 const key = (...values) => createHash('sha256').update(JSON.stringify(values)).digest('hex')
 const identity = h => key(h.id,h.origin,h.username,h.sessionSuffix,h.pin)
@@ -31,6 +32,26 @@ export function linked({accounts,local,allowed,load,save,notify}) {
     const result=await response.json()
     return result.data??result
   }
+  // The butler answers from observed host facts. A host that stays silent must not
+  // block the conversation, so the facts are cached and every failure degrades.
+  const facts=new Map()
+  async function hostFacts(id,signal){
+    const api=accounts()
+    const h=(await api.loadHosts()).find(h=>identity(h)===id)
+    if(!h)return {unreachable:'the host is no longer available'}
+    const cached=facts.get(id)
+    if(cached&&cached.until>Date.now())return cached.value
+    const host={name:h.name||'',origin:h.origin||'',username:h.username||''}
+    let value
+    try{
+      const payload=await call(id,'/v1000/app/list?page_num=1&page_size=200',signal)
+      value={host,apps:normalizeApps(payload)}
+    }catch{
+      value={host,unreachable:'the host did not answer'}
+    }
+    facts.set(id,{until:Date.now()+(value.unreachable?15000:60000),value})
+    return value
+  }
   async function list(id,signal){
     if(id==='Local')return await local()?.models?.()??[]
     const remote=await call(id,'/app/com.ictrek.vivibot/api/status',signal).catch(()=>null)
@@ -58,7 +79,12 @@ export function linked({accounts,local,allowed,load,save,notify}) {
             const pending=!!text||result.status==='working'
             return {id:result.id,pending,reply:result.output,failed:!pending&&result.status!=='completed'}
           }
-          const messages=load(name).history.filter(m=>m.text).slice(-11).map(m=>({role:m.user?'user':'assistant',content:m.text}))
+          const history=load(name).history.filter(m=>m.text).slice(-11).map(m=>({role:m.user?'user':'assistant',content:m.text}))
+          const observed=await hostFacts(id,signal)
+          if(!allowed())throw Error('blocked')
+          const messages=withButler(history,butlerContext({...observed,
+            models:options.filter(o=>typeof o.value==='string').map(o=>o.value),
+            engines:options.filter(o=>typeof o.value!=='string').map(o=>o.label)}))
           const result=await call(id,base+'v1/chat/completions',signal,{model:value,messages,stream:true,max_tokens:2048},progress)
           return {reply:result.choices?.[0]?.message?.content}
         }
